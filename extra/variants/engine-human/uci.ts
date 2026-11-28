@@ -63,7 +63,7 @@ for await (const line of lines(Bun.stdin.stream())) {
   const words = line.trim().split(/\s+/);
   switch (words[0]) {
     case "uci":
-      console.log(`id name Pedagog human (${model.set ?? "squares"})\nid author Copilot\nuciok`);
+      console.log(`id name Pedagog human (${model.set ?? "squares"})\nid author Oge Nnadi\nuciok`);
       break;
     case "isready":
       console.log("readyok");

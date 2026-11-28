@@ -111,7 +111,7 @@ type Colour = typeof WHITE | typeof BLACK;
 /** Milliseconds. */
 type Millis = number;
 
-const NAME = "Pedagog Random", VERSION = "1.0";
+const NAME = "Pedagog Random";
 
 const WHITE = 0, BLACK = 1;
 const EMPTY = 0, PAWN = 1, KNIGHT = 2, BISHOP = 3;
@@ -747,8 +747,8 @@ function uciCommand(session: Session, line: string, io: Io): Session {
   const { pos, seedKey, chess960 } = session;
   switch (tokens[0]) {
     case "uci":
-      io.out(`id name ${NAME} ${VERSION}`);
-      io.out("id author Copilot (Claude Fable 5.1)");
+      io.out(`id name ${NAME}`);
+      io.out("id author Oge Nnadi");
       io.out("option name Hash type spin default 16 min 1 max 1024");
       io.out("option name Threads type spin default 1 min 1 max 1");
       io.out("option name UCI_Chess960 type check default false");

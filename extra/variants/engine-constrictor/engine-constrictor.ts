@@ -1832,7 +1832,7 @@ function uciCommand(session: Session, line: string, io: Io): Session {
      Constrictor_* the style's weights (Style), for tuning */
 function identify(io: Io): void {
   io.out("id name Pedagog Constrictor");
-  io.out("id author Copilot (Claude Fable 5.1)");
+  io.out("id author Oge Nnadi");
   io.out("option name Hash type spin default 16 min 1 max 1024");
   io.out("option name Threads type spin default 1 min 1 max 1");
   io.out("option name UCI_Chess960 type check default false");

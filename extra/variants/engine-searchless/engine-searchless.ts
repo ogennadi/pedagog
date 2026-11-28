@@ -1321,8 +1321,8 @@ function uciCommand(session: Session, line: string, io: Io): Session {
      UCI_Chess960  castling is written king-takes-rook
      Book_Plies    the ply of a book FEN that says move 1 */
 function identify(io: Io): void {
-  io.out("id name Pedagog Searchless 1.0");
-  io.out("id author Copilot");
+  io.out("id name Pedagog Searchless");
+  io.out("id author Oge Nnadi");
   io.out("option name UCI_Chess960 type check default false");
   io.out("option name Book_Plies type spin default 0 min 0 max 1000");
   io.out("uciok");

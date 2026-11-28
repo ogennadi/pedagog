@@ -1463,8 +1463,8 @@ function uciCommand(session: Session, line: string, io: Io): Session {
      Skill_Level   1 = random mover, SKILL_MAX = strongest
      Skill_Seed    which deterministic opponent; 0 = built-in */
 function identify(io: Io): void {
-  io.out("id name Pedagog Classic 1.0");
-  io.out("id author Copilot (Claude Fable 5.1)");
+  io.out("id name Pedagog Classic");
+  io.out("id author Oge Nnadi");
   io.out("option name Hash type spin default 16 min 1 max 1024");
   io.out("option name Threads type spin default 1 min 1 max 1");
   io.out("option name UCI_Chess960 type check default false");

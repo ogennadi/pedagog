@@ -154,7 +154,7 @@ for await (const line of lines(Bun.stdin.stream())) {
   const words = line.trim().split(/\s+/);
   switch (words[0]) {
     case "uci":
-      console.log(`id name Pedagog searchless (${model.set})\nid author Copilot\nuciok`);
+      console.log(`id name Pedagog searchless (${model.set})\nid author Oge Nnadi\nuciok`);
       break;
     case "isready":
       console.log("readyok");

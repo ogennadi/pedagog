@@ -2,11 +2,12 @@
 // Serves extra/web/ as the site root, plus the licence files (LICENSE, docs/THIRD_PARTY_NOTICES.md),
 // engine.js (engine.ts, or the --engine source, without its types, made afresh for each request)
 // and the style variants as engines/<name>.js, which is the same layout `bun run build` puts in
-// dist/. Sends the cross-origin isolation headers so SharedArrayBuffer is available and "stop" can
-// interrupt a running search.
+// dist/, with index.html's version stamp filled in (see version.js). Sends the cross-origin isolation
+// headers so SharedArrayBuffer is available and "stop" can interrupt a running search.
 import { resolve, dirname, extname, normalize } from "node:path";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, statSync, readFileSync } from "node:fs";
 import { engineJs, engineTs, ENGINE_SOURCES } from "./engine-js.js";
+import { stampVersion } from "./version.js";
 
 const root = resolve(dirname(Bun.main), "..", "..");
 const web = resolve(root, "extra", "web");
@@ -33,6 +34,8 @@ Bun.serve({
       "Cache-Control": "no-cache",
     });
     if (path === "/engine.js") return new Response(engineJs(engine), { headers: headers(path) });
+    if (path === "/index.html")
+      return new Response(stampVersion(readFileSync(resolve(web, "index.html"), "utf8"), engine), { headers: headers(path) });
     if (Object.hasOwn(ENGINE_SOURCES, path.slice(1)))
       return new Response(engineJs(ENGINE_SOURCES[path.slice(1)]), { headers: headers(path) });
     if (Object.hasOwn(LICENCE_FILES, path)) {
