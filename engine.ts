@@ -10,15 +10,21 @@
    Runs in Bun, which runs TypeScript directly (`bun engine.ts`), or
    in a browser Web Worker. Browsers cannot run TypeScript, so the
    web app gets engine.js, this file with its types removed
-   (src/tools/engine-js.js does that for `bun run web` and
+   (extra/tools/engine-js.js does that for `bun run web` and
    `bun run build`). Type-check it with `bun run check`.
+
+   A skill level turns two knobs, depth and vision (S2). This is the
+   two-knob engine, extra/variants/engine-simplehuman/
+   engine-simplehuman-2knob.ts at commit e081f27; the engine.ts
+   before it, whose levels turned five settings, is now
+   extra/variants/engine-classic/engine-classic.ts.
 ================================================================
 
    TABLE OF CONTENTS
    -----------------
    S0  Constants           Pieces, squares, board layout, moves
    S1  Search              Iterative deepening, alpha-beta, ordering
-   S2  Skill Levels        Depth ceiling, blunders, vision
+   S2  Skill Levels        Depth and vision: how far, and what, it sees
    S3  Evaluation          A naive piece-square evaluation
    S4  Chess Rules         Position, copy/make, draws, moves, attacks
    S5  Zobrist Hashing     Position keys for repetition detection
@@ -230,9 +236,8 @@ function now(): Millis {
    overlooked root moves) and the only things it changes: the node
    count, the stop flag and the depth being searched.
 
-   Without the skill (the three calls marked "skill"), search() is
-   the Chess Programming Wiki's fail-soft Alpha-Beta, with judge() in
-   place of Evaluate.
+   Without the skill (the calls to overlooks()), search() is the
+   Chess Programming Wiki's fail-soft Alpha-Beta.
 
    Scores are always from the point of view of the side to move
    (negamax): +100 means "the side to move is a pawn up". A child's
@@ -305,7 +310,7 @@ function think(
   }
 
   const unseen = overlookedRootMoves(pos, skill, rootMoves);
-  const maxDepth = Math.min(limits.depth, depthFor(pos, skill));
+  const maxDepth = Math.min(limits.depth, skill.depth);
   const search = new Search(limits, skill, io, unseen, startTime);
   let best: Result = {
     bestMove: rootMoves.find((move) => !unseen.includes(move)) ?? rootMoves[0],
@@ -370,7 +375,7 @@ class Search {
     if (this.countNodeAndCheckStop()) return STOPPED;
     if (ply > 0 && isDraw(pos)) return { score: DRAW, pv: NO_LINE };
     const atLeaf = depth === 0 || ply >= MAX_PLY - 1;
-    if (atLeaf) return { score: judge(pos, this.skill), pv: NO_LINE };
+    if (atLeaf) return { score: evaluate(pos), pv: NO_LINE };
 
     let bestScore = -INF, pv = NO_LINE;
     let raisedAlpha = alpha; // alpha, raised as better moves are found
@@ -399,7 +404,7 @@ class Search {
       return { score: inCheck(pos) ? -MATE + ply : DRAW, pv: NO_LINE };
     const overlookedAll = bestScore === -INF;
     if (overlookedAll)
-      return { score: judge(pos, this.skill), pv: NO_LINE };
+      return { score: evaluate(pos), pv: NO_LINE };
     return { score: bestScore, pv };
   }
 
@@ -409,7 +414,7 @@ class Search {
   overlooks(next: Position, move: Move, ply: number): boolean {
     return ply === 0
       ? this.unseen.includes(move)
-      : !seesMove(next, this.skill, move, ply);
+      : !seesMove(next, this.skill, move);
   }
 
   /* Count a node and say whether to stop. The limits are checked
@@ -502,101 +507,85 @@ function limitsFor(go: Go, side: Colour, level: number): Limits {
    S2  SKILL LEVELS
    ================================================================
 
-   Deliberately weakened play, for opponents meant to be beatable,
-   after Gaia (jromang/gaiachess, src/skill.rs). Every level is
-   weakened: the top one only searches less far, to match Maia-1900;
-   the full search would be far stronger.
+   Deliberately weakened play, for opponents meant to be beatable.
+   A level turns two knobs: how deep it searches, and its vision, the
+   chance that it so much as notices a move. A move it fails to
+   notice is simply not tried, at the root or deeper in its own
+   calculation, and for either side. So the weak levels leave pieces
+   hanging, miss threats against them and miss mates in one, and the
+   evaluation itself is never distorted. Captures are hard to miss,
+   so they get a second chance; checks, even mating ones, are easier
+   to miss than other moves (checkShare() of the vision), as people
+   both miss their own mates and walk into the opponent's.
 
-   Searching less far is not enough on its own: a shallow but
-   otherwise flawless player is dull, never careless. So a level
-   turns three settings at once:
+   (The classic engine, extra/variants/engine-classic, turns five
+   settings per level: depth, a share of deeper searches, the size
+   and frequency of misjudged positions, and vision, which also fades
+   with distance from the root. Here only depth and vision are left;
+   see extra/variants/engine-simplehuman/README.md.)
 
-     depth      how far ahead it looks, plus a chance of one extra
-                ply on some positions so a level can sit between two
-                whole depths (a ply is a very coarse unit);
-     blunder    now and then it misjudges a position by a lot, which
-                is how human mistakes are actually distributed: the
-                odd catastrophe rather than a constant drizzle;
-     vision     the chance that it so much as considers a move. This
-                is what makes the low levels leave pieces hanging,
-                and miss mates in one. Captures and checks are hard
-                to miss, so they get two chances. Vision fades with
-                distance from the root: a move six plies away is
-                harder to picture than one two plies away.
-
-   (Gaia has a fourth setting, evaluation fidelity, and a small error
-   on every position. Both were measured here and found to be worth
-   nothing with this evaluation, so they were left out; see
-   docs/COLOPHON.md.)
-
-   Every choice is drawn from the position's key and the Skill_Seed,
-   never from the clock or a random generator, so a level misjudges
-   the same position the same way every time: stable blind spots, not
-   a tremor. Level 1 is apart: it plays a random legal move, but
-   always mates in one when it can. Levels 2..SKILL_MAX come from
-   LEVEL_SETTINGS below, which also lists their measured ratings.
+   Every choice is drawn from the position's key, the move and the
+   Skill_Seed, never from the clock or a random generator, so a level
+   overlooks the same move in the same position every time: stable
+   blind spots, not a tremor. Level 1 is apart: it plays a random
+   legal move, but always mates in one when it can. Levels
+   2..SKILL_MAX come from LEVEL_SETTINGS below.
 
    A skill is a frozen value made by skillFor(level, seed); the
    functions below take it as an argument.
 */
 
 const SKILL_MAX = 10;
-const FULL_VISION = 1024;
-const VISION_SLOPE = 16, VISION_FLOOR = 160;
-// Vision lost per ply, and its minimum.
+
+/* A check's vision, as a share of the level's: 0.53 at level 2
+   rising to 0.85 at level 10. Weaker players miss more mates in one
+   (theirs and the opponent's); a single share left the lower levels
+   finding them far more often than people at their rating do. */
+function checkShare(level: number): number {
+  return 0.45 + 0.04 * level;
+}
 
 /* Hashing constants, here and in zobristKeys(). The two multipliers
-   were chosen for how well they scramble bits. The seeds and the
-   salt are arbitrary (any distinct nonzero values would do), but
-   changing any of them changes which positions each skill level
-   misjudges. */
+   were chosen for how well they scramble bits. The seeds are
+   arbitrary (any distinct nonzero values would do), but changing
+   them changes which moves each skill level overlooks. */
 const GOLDEN = 0x9E3779B9;          // 2^32 / golden ratio (Fibonacci hashing)
 const MIX_MULTIPLIER = 0x45d9f3b;   // from a well-known 32-bit integer hash
 const BUILT_IN_SEED = 0x9E3779B9;   // stands in for Skill_Seed 0
-const DEPTH_SALT = 0xA5A55A5A;      // keeps the depth draw apart from others
 const ZOBRIST_SEED = 0x2545F491;    // seeds zobristKeys()
 
-/** One level's settings. */
-interface LevelSettings {
-  readonly depth: number;
-  readonly deeperPermille: number;  // share of positions searched a ply deeper
-  readonly blunderWindow: Score;    // largest misjudgement, either way
-  readonly blunderPermille: number; // share of positions misjudged
-  readonly vision: number;          // chance, out of 1024, of noticing a move
-}
-
-/* One level's settings; each argument is one setting. */
-function settings(depth: number, deeperPermille: number, blunderWindow: Score,
-  blunderPermille: number, vision: number): LevelSettings {
-  return { depth, deeperPermille, blunderWindow, blunderPermille, vision };
-}
-
-/* Settings for each level, from a beginner's opponent up to
-   Maia-1900's strength, evenly spaced about 100 Elo apart. The
-   ratings are on the Lichess classical scale: Maia-1900's bot (maia9)
-   was rated 1755 there, and the fit is anchored on it (see
-   docs/COLOPHON.md). Measured in 28 pairings of 300 games: each level
-   against the one below and against Maia-1100, -1500 and -1900, fitted
-   by src/tools/elo.js. Every level is a depth, never a time budget, so it
-   plays the same on any machine. Level n is at index n - 1; level 1,
-   the random mover, ignores its settings. */
+/* Each level's depth, in plies, and vision, the chance out of 1024 of
+   noticing a move, placed on the classic engine's targets (ratings
+   on its scale, Maia-1900 = 1755). Measured: level 10 against
+   Maia-1900 over 1000 games; levels 2..9 against the classic engine
+   at the same level over 400 to 1000 games, read off that level's
+   measured rating (about +-35 at 400 games).
+   Level n is at index n - 1; level 1, the random mover, ignores its
+   settings. */
 const LEVEL_SETTINGS: readonly LevelSettings[] = [
-  //       depth  deeper  blunder  b/1000  vision           target  measured
-  settings(0,       0,       0,      0,       0),    //  1    ~170
-  settings(2,      99,     507,     46,     850),    //  2     945      905
-  settings(2,     199,     465,     41,     888),    //  3    1046     1026
-  settings(2,     370,     414,     35,     931),    //  4    1148     1149
-  settings(2,     554,     394,     30,     949),    //  5    1249     1219
-  settings(2,     829,     361,     23,     971),    //  6    1350     1351
-  settings(3,     164,     311,     17,     989),    //  7    1451     1442
-  settings(3,     646,     221,     10,    1004),    //  8    1553     1543
-  settings(4,     117,     115,      5,    1015),    //  9    1654     1646
-  settings(4,     450,       0,      0,    1024),    // 10    1755     1741
+  //                               level  target  measured
+  { depth: 0, vision: 0 },        //  1
+  { depth: 2, vision: 1024 },     //  2    945     948
+  { depth: 3, vision: 795 },      //  3   1046    1018
+  { depth: 3, vision: 872 },      //  4   1148    1168
+  { depth: 3, vision: 940 },      //  5   1249    1242
+  { depth: 3, vision: 998 },      //  6   1350    1344
+  { depth: 4, vision: 965 },      //  7   1451    1447
+  { depth: 5, vision: 942 },      //  8   1553    1536
+  { depth: 5, vision: 1003 },     //  9   1654    1684
+  { depth: 6, vision: 1024 },     // 10   1755    1744
 ];
+
+/** A level's two knobs. */
+interface LevelSettings {
+  readonly depth: number;          // plies it looks ahead
+  readonly vision: number;         // chance, out of 1024, of noticing a move
+}
 
 /** One seeded opponent: a level's settings. */
 interface Skill extends LevelSettings {
   readonly level: number;
+  readonly checkVision: number;    // chance, out of 1024, of noticing a check
   readonly seed: number;
   readonly seedKey: number;        // the seed, hashed
 }
@@ -607,54 +596,32 @@ interface Skill extends LevelSettings {
    configures still plays the same game twice. */
 function skillFor(level: number, seed: number): Skill {
   const clamped = Math.min(SKILL_MAX, Math.max(1, Math.trunc(level)));
+  const { depth, vision } = LEVEL_SETTINGS[clamped - 1];
   return Object.freeze({
-    ...LEVEL_SETTINGS[clamped - 1],
     level: clamped,
+    depth,
+    vision,
+    checkVision: Math.round(vision * checkShare(clamped)),
     seed,
     seedKey: mix32(seed === 0 ? BUILT_IN_SEED : seed),
   });
 }
 
-/* Depth ceiling for `pos`: the level's depth, and one more on the
-   level's share of positions, decided by the hash. */
-function depthFor(pos: Position, skill: Skill): number {
-  if (skill.deeperPermille === 0) return skill.depth;
-  const hash = mix32(pos.key ^ skill.seedKey ^ DEPTH_SALT);
-  return skill.depth + (hash % 1000 < skill.deeperPermille ? 1 : 0);
-}
-
-/* What this skill makes of `pos`: the evaluation and, now and then,
-   a misjudgement. This is what the search sees at a leaf. */
-function judge(pos: Position, skill: Skill): Score {
-  return evaluate(pos) + blunder(pos, skill);
-}
-
-/* The occasional misjudgement, added to the evaluation of the level's
-   share of positions: up to blunderWindow centipawns either way. Mate
-   scores never pass through here, since they come from the search,
-   not from evaluate(). */
-function blunder(pos: Position, skill: Skill): Score {
-  if (skill.blunderWindow === 0) return 0;
-  const hash = mix32(pos.key ^ skill.seedKey);
-  if (hash % 1000 >= skill.blunderPermille) return 0;
-  return (mix32(hash) % (2 * skill.blunderWindow + 1)) - skill.blunderWindow;
-}
-
-/* Does the player notice `move`, made `ply` plies below the root?
-   `after` is the position the move leads to, so its key and whether
-   the move gives check are known. Two independent 10-bit draws from
-   one hash: the first chance, and the second one that captures and
-   checks get. */
-function seesMove(
-  after: Position, skill: Skill, move: Move, ply: number,
-): boolean {
-  if (skill.vision >= FULL_VISION) return true;
-  const chance = Math.max(skill.vision - VISION_SLOPE * ply, VISION_FLOOR);
+/* Does the player notice `move`? `after` is the position the move
+   leads to, so its key, whether it gives check and what it captured
+   are known. Two independent 10-bit draws come from one hash, and
+   each kind of move gets its own number of looks:
+     check    one look, at the check vision (even if it also captures)
+     capture  two looks at the vision: a second chance
+     quiet    one look at the vision */
+function seesMove(after: Position, skill: Skill, move: Move): boolean {
   const hash = mix32(after.key ^ Math.imul(move, GOLDEN) ^ skill.seedKey);
-  if (((hash >>> 20) & 1023) < chance) return true;
-  const easy = after.capturedPiece !== EMPTY ||
-    moveType(move) === FLAG_EP || inCheck(after);
-  return easy && ((hash >>> 8) & 1023) < chance;
+  const firstLook = (hash >>> 20) & 1023;
+  const secondLook = (hash >>> 8) & 1023;
+  const capture = after.capturedPiece !== EMPTY || moveType(move) === FLAG_EP;
+  if (inCheck(after)) return firstLook < skill.checkVision;
+  if (capture) return firstLook < skill.vision || secondLook < skill.vision;
+  return firstLook < skill.vision;
 }
 
 /* The root moves the player overlooks. If it would overlook them all,
@@ -662,9 +629,8 @@ function seesMove(
 function overlookedRootMoves(
   pos: Position, skill: Skill, rootMoves: Pv,
 ): Move[] {
-  if (skill.vision >= FULL_VISION) return [];
   const unseen = rootMoves.filter((move) =>
-    !seesMove(makeLegalMove(pos, move), skill, move, 0));
+    !seesMove(makeLegalMove(pos, move), skill, move));
   return unseen.length === rootMoves.length ? [] : unseen;
 }
 
@@ -704,8 +670,7 @@ function mix32(x: number): number {
    evaluate(pos) simply walks the board and adds up material and
    placement. (Real engines keep these sums up to date as each move
    is made, which is faster but spreads the evaluation over more
-   than one function.) The skill level's occasional blunder is added
-   separately, by judge().
+   than one function.) The skill level never touches it.
 */
 
 /** Piece-square bonuses, by piece * 64 + index64(sq). */
@@ -1410,7 +1375,7 @@ function newSession(): Session {
    Unknown commands are ignored. */
 function uciCommand(session: Session, line: string, io: Io): Session {
   const tokens = words(line);
-  const { pos, skill, chess960 } = session;
+  const { pos, chess960 } = session;
   switch (tokens[0]) {
     case "uci":
       identify(io);
@@ -1441,10 +1406,10 @@ function uciCommand(session: Session, line: string, io: Io): Session {
       perftDivide(pos, toInteger(tokens[1], 4), chess960, io);
       return session;
     case "d":
-      printBoard(pos, skill, chess960, io.out);
+      printBoard(pos, chess960, io.out);
       return session;
     case "eval":
-      io.out(`eval ${judge(pos, skill)} (side to move)`);
+      io.out(`eval ${evaluate(pos)} (side to move)`);
       return session;
     default:
       return session;
@@ -1620,8 +1585,7 @@ function bench(depth: number, io: Io): void {
 
 /* The "d" command: the board, its FEN, key and evaluation. */
 function printBoard(
-  pos: Position, skill: Skill, chess960: boolean,
-  out: (line: string) => void,
+  pos: Position, chess960: boolean, out: (line: string) => void,
 ): void {
   for (let rank = 7; rank >= 0; rank--) {
     let row = `${rank + 1} `;
@@ -1632,13 +1596,13 @@ function printBoard(
   out("   a b c d e f g h");
   out(`fen ${toFen(pos, chess960)}`);
   out(`key ${(pos.key >>> 0).toString(16).padStart(8, "0")}`);
-  out(`eval ${judge(pos, skill)} (side to move)`);
+  out(`eval ${evaluate(pos)} (side to move)`);
 }
 
 /* ---- Start-up and I/O ---------------------------------------------
    Search is single-threaded, but normal UCI operation uses two
    threads: the main thread reads input and the worker searches.
-   In a browser, the page is the main thread (see src/web/index.html).
+   In a browser, the page is the main thread (see extra/web/index.html).
    The direct Bun bench command below runs without a worker.
 
    Search is synchronous: the worker cannot process another message

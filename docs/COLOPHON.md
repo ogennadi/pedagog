@@ -320,7 +320,7 @@ standalone engine (`engine.ts`) is independent of the web dependencies. See
 
 ### Tools
 
-`match.js` (cutechess wrapper; see the [tools README](../src/tools/README.md) for executable
+`match.js` (cutechess wrapper; see the [tools README](../extra/tools/README.md) for executable
 configuration, seeded runs, fixed `st=1`, and previous-engine comparisons;
 also `L10@6` for a fixed depth without a clock),
 `elo.js` (joint Elo fit), `blunders.py` (Stockfish judge),
@@ -447,7 +447,7 @@ and PeSTO only if the engine turned out too weak, and it did not.
 - `engine.ts` — the engine, one file, read top to bottom (called `pedagog.js` before Part III and
   `engine.js` until it moved to TypeScript; the browser still loads `engine.js`, which
   the tools make from `engine.ts` by removing the types).
-- `src/` — all other code: the web app (Part II: pages, scripts, styles, the service worker
+- `extra/` — all other code: the web app (Part II: pages, scripts, styles, the service worker
   and the vendored libraries; `bun run web` serves it with the engine beside it), the tests
   and the tools (match runner, Elo fit, blunder judge, plot, server, build).
 - `dist/` — generated, ignored: `bun run build` assembles the deployable site there.
