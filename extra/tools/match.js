@@ -185,6 +185,14 @@ const cmd = [cutechess, ...players,
   "-resign", "movecount=3", "score=600", "twosided=true",
   "-maxmoves", "250", "-recover", "-ratinginterval", "0", "-pgnout", pgn];
 
+// Keep Windows from sleeping mid-match; the OS drops the request when this process exits.
+if (process.platform === "win32") {
+  const { dlopen, FFIType } = await import("bun:ffi");
+  const ES_CONTINUOUS = 0x80000000, ES_SYSTEM_REQUIRED = 0x00000001;
+  dlopen("kernel32.dll", { SetThreadExecutionState: { args: [FFIType.u32], returns: FFIType.u32 } })
+    .symbols.SetThreadExecutionState((ES_CONTINUOUS | ES_SYSTEM_REQUIRED) >>> 0);
+}
+
 const started = Date.now();
 const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe" });
 const [text, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);

@@ -77,6 +77,11 @@ repeatable scheduling matters. Outputs are never replaced unless `--force`
 is explicitly supplied; use a new tag for each run. Match summaries are no
 longer appended to a shared history file.
 
+On Windows a running match keeps the PC from sleeping
+(`SetThreadExecutionState`); Windows drops the request when the match exits,
+so there is nothing to undo. Closing the lid or pressing the power button can
+still sleep the PC.
+
 ## Analyzing results
 
 `extra/variants/engine-aggressive/style.py` summarises how each player in a set of PGNs plays: an
