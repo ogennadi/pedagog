@@ -19,7 +19,7 @@
 
    Based on engine-simplehuman-2knob.ts (engine.ts since commit
    e081f27), itself based on the classic engine.ts at commit 6ff3255
-   (2026-11-15, "Move code under extra/; drop tsconfig.json").
+   (2026-11-15, "Move code under src/; drop tsconfig.json").
 
    Runs in Bun, which runs TypeScript directly
    (`bun extra/variants/engine-habits/engine-habits.ts`),
@@ -589,25 +589,27 @@ const BUILT_IN_SEED = 0x9E3779B9;   // stands in for Skill_Seed 0
 const ZOBRIST_SEED = 0x2545F491;    // seeds zobristKeys()
 
 /* Each level's depth, in plies, and vision, the chance out of 1024 of
-   noticing a move, placed on the classic engine's targets (ratings
-   on its scale, Maia-1900 = 1755). Measured: level 10 against
-   Maia-1900 over 1000 games; levels 2..9 against the classic engine
-   at the same level over 400 to 1000 games, read off that level's
-   measured rating (about +-35 at 400 games).
+   noticing a move. engine.ts places its levels on the classic
+   engine's targets (ratings on its scale, Maia-1900 = 1755). The
+   habits make levels 2..9 stronger at engine.ts's vision, so each
+   one's vision was lowered until it scored about 50 % against
+   engine.ts at the same level ("score", over the last 200 games,
+   about +-7 %; see README.md). Level 10 keeps engine.ts's settings:
+   it scored 0 +- 51 Elo against engine.ts level 10.
    Level n is at index n - 1; level 1, the random mover, ignores its
    settings. */
 const LEVEL_SETTINGS: readonly LevelSettings[] = [
-  //                               level  target  measured
+  //                               level  target  engine.ts  score
   { depth: 0, vision: 0 },        //  1
-  { depth: 2, vision: 1024 },     //  2    945     948
-  { depth: 3, vision: 795 },      //  3   1046    1018
-  { depth: 3, vision: 872 },      //  4   1148    1168
-  { depth: 3, vision: 940 },      //  5   1249    1242
-  { depth: 3, vision: 998 },      //  6   1350    1344
-  { depth: 4, vision: 965 },      //  7   1451    1447
-  { depth: 5, vision: 942 },      //  8   1553    1536
-  { depth: 5, vision: 1003 },     //  9   1654    1684
-  { depth: 6, vision: 1024 },     // 10   1755    1744
+  { depth: 2, vision: 985 },      //  2    945     1024     51 %
+  { depth: 3, vision: 734 },      //  3   1046      795     49 %
+  { depth: 3, vision: 816 },      //  4   1148      872     53 %
+  { depth: 3, vision: 910 },      //  5   1249      940     52 %
+  { depth: 3, vision: 977 },      //  6   1350      998     53 %
+  { depth: 4, vision: 932 },      //  7   1451      965     50 %
+  { depth: 5, vision: 904 },      //  8   1553      942     53 %
+  { depth: 5, vision: 968 },      //  9   1654     1003     51 %
+  { depth: 6, vision: 1024 },     // 10   1755
 ];
 
 /** A level's two knobs. */

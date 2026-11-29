@@ -14,8 +14,9 @@
    material it is behind (constrictorBonus(), S3). Only the engine's
    own side is judged in the style (oneSided), so it never breaks its
    own bind. At a leaf up to QSEARCH_PLIES captures are played out
-   (Search.qsearch()). Levels 1..9 are engine.ts's; level 10 is its
-   own (LEVEL_SETTINGS).
+   (Search.qsearch()). Levels 2..9 have engine.ts's depths, with
+   vision set to match engine.ts's strength; level 10 is its own
+   (LEVEL_SETTINGS).
 
    HISTORY. Until it was rebased onto the two-knob engine (after
    e081f27), this file was engine.ts as it stood at 160be98 (with the
@@ -645,25 +646,29 @@ const BUILT_IN_SEED = 0x9E3779B9;   // stands in for Skill_Seed 0
 const ZOBRIST_SEED = 0x2545F491;    // seeds zobristKeys()
 
 /* Each level's depth, in plies, and vision, the chance out of 1024 of
-   noticing a move. Levels 1..9 are engine.ts's (placed on the
-   classic engine's targets, Maia-1900 = 1755), not re-tuned for this
-   style. Level 10 was measured against Maia-1900 over 200 games
+   noticing a move. engine.ts places its levels on the classic
+   engine's targets (ratings on its scale, Maia-1900 = 1755). At
+   engine.ts's vision this style scored 80 to 95 % against engine.ts
+   at the same level, so each level's vision was lowered until it
+   scored about 50 % against engine.ts at that level ("score", over
+   the last 200 games, about +-7 %; see CONSTRICTOR-TUNING.md).
+   Level 10 was measured against Maia-1900 over 200 games
    (extra/tools/match.js, tag con2k-d5-v1024): +104 -68 =28,
    +63 +/- 45 Elo, so about 1818. A middlegame move takes some 4 s.
    Level n is at index n - 1; level 1, the random mover, ignores its
    settings. */
 const LEVEL_SETTINGS: readonly LevelSettings[] = [
-  //                               level  target  measured
+  //                               level  target  engine.ts  score
   { depth: 0, vision: 0 },        //  1
-  { depth: 2, vision: 1024 },     //  2    945
-  { depth: 3, vision: 795 },      //  3   1046
-  { depth: 3, vision: 872 },      //  4   1148
-  { depth: 3, vision: 940 },      //  5   1249
-  { depth: 3, vision: 998 },      //  6   1350
-  { depth: 4, vision: 965 },      //  7   1451
-  { depth: 5, vision: 942 },      //  8   1553
-  { depth: 5, vision: 1003 },     //  9   1654
-  { depth: 5, vision: 1024 },     // 10   1755    1818
+  { depth: 2, vision: 815 },      //  2    945     1024     49 %
+  { depth: 3, vision: 680 },      //  3   1046      795     53 %
+  { depth: 3, vision: 734 },      //  4   1148      872     52 %
+  { depth: 3, vision: 758 },      //  5   1249      940     49 %
+  { depth: 3, vision: 791 },      //  6   1350      998     49 %
+  { depth: 4, vision: 908 },      //  7   1451      965     54 %
+  { depth: 5, vision: 878 },      //  8   1553      942     53 %
+  { depth: 5, vision: 905 },      //  9   1654     1003     51 %
+  { depth: 5, vision: 1024 },     // 10   1755    measured 1818
 ];
 
 /** A level's two knobs. */

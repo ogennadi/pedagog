@@ -287,3 +287,30 @@ its first rank with 1 or fewer safe moves), worstPiece (4 minus the safe moves o
 - Z2 kingZone 50: 60%, bind 47, sac 26, storm 45
 
 None of these moves the feel metrics beyond noise (about 10 points). Scores lean slightly up (55-60%), which is within noise of 54.5%.
+
+## Levels 2-9 (strength)
+
+After the rebase onto engine.ts, levels 2-9 kept engine.ts's settings and the style made each
+one much stronger than engine.ts at the same level: 80 to 95 % over 100 games. Each level's
+vision was lowered until it scored about 50 % against engine.ts at the same level, from the
+8-move book, 2026-11-28. Probes of 100 games (one seed, so the same openings) were fitted with
+a logistic curve of score against vision, then 200-game checks with new seeds were played until
+one landed within 4 % of 50 %:
+
+    bun extra/tools/match.js L5 prev:L5 200 --engine <copy with L5's vision changed> \
+      --previous-engine engine.ts --seed 1705 --concurrency 14
+
+| Level | Depth | engine.ts vision | Constrictor vision | Last 200 games | Games in all |
+|---|---|---|---|---|---|
+| L2 | 2 | 1024 | 815 | 49 % | 800 |
+| L3 | 3 | 795 | 680 | 53 % | 800 |
+| L4 | 3 | 872 | 734 | 52 % | 700 |
+| L5 | 3 | 940 | 758 | 49 % | 1100 |
+| L6 | 3 | 998 | 791 | 49 % | 500 |
+| L7 | 4 | 965 | 908 | 54 % | 400 |
+| L8 | 5 | 942 | 878 | 53 % | 700 |
+| L9 | 5 | 1003 | 905 | 51 % | 514 |
+
+The style is worth the most at depth 3 (L5-6 dropped about 200 vision points) and least at
+depth 4-5. A 200-game score is good to about +-7 %; the opening sample matters as much as
+small vision changes (L9 at 897 scored 42.5 %, at 905 with another seed 51 %).

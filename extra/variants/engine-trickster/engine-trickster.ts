@@ -16,7 +16,7 @@
    for the design and the measurements.
 
    Based on engine-simplehuman-2knob.ts, itself based on engine.ts
-   at commit 6ff3255 (2026-11-15, "Move code under extra/; drop
+   at commit 6ff3255 (2026-11-15, "Move code under src/; drop
    tsconfig.json").
 
    Runs in Bun, which runs TypeScript directly

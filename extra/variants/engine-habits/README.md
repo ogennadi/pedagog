@@ -116,6 +116,32 @@ error bars: 0 ± 51 Elo.
 Still unlike him: he trades less, finds more tactics (65% against 41%) and never resigns.
 The engine doesn't resign either; match.js adjudicates lost games.
 
+## Levels 2-9 (strength)
+
+At engine.ts's settings the habits made every level from 2 to 9 stronger than engine.ts at the
+same level (52 to 79 % over 100 games; L3 most, L6 least). Each level's vision was lowered
+until it scored about 50 % against engine.ts at the same level, from the 8-move book,
+2026-11-28. Probes of 100 games (one seed, so the same openings) were fitted with a logistic
+curve of score against vision, then 200-game checks with new seeds were played until one
+landed within 4 % of 50 %:
+
+    bun extra/tools/match.js L5 prev:L5 200 --engine <copy with L5's vision changed> \
+      --previous-engine engine.ts --seed 1705 --concurrency 14
+
+| Level | Depth | engine.ts vision | Habits vision | Last 200 games | Games in all |
+|---|---|---|---|---|---|
+| L2 | 2 | 1024 | 985 | 51 % | 500 |
+| L3 | 3 | 795 | 734 | 49 % | 600 |
+| L4 | 3 | 872 | 816 | 53 % | 700 |
+| L5 | 3 | 940 | 910 | 52 % | 800 |
+| L6 | 3 | 998 | 977 | 53 % | 900 |
+| L7 | 4 | 965 | 932 | 50 % | 600 |
+| L8 | 5 | 942 | 904 | 53 % | 400 |
+| L9 | 5 | 1003 | 968 | 51 % | 400 |
+
+A 200-game score is good to about +-7 %. The opening sample matters as much as small vision
+changes: L6 at 998 scored 52 % over 100 games and 59 % over 200 with another seed.
+
 ## Not done yet
 
 - Levels 2-9: a stage per level (0-700 at L2-3, 700-1100 at L4-5, 1100-1550 at L6-7, 1550+
