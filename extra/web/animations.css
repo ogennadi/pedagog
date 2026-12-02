@@ -136,6 +136,191 @@ body:has(.fx.exploding) { overflow: hidden; }
 .block-side.east { top: 0; left: 100%; width: 200%; height: 100%; transform-origin: left; transform: rotateY(90deg); --to: to right; --shade: .45; }
 .block-side.west { top: 0; right: 100%; width: 200%; height: 100%; transform-origin: right; transform: rotateY(-90deg); --to: to left; --shade: .2; }
 
+/* Inverting sunburst: two fans of rays over the Rising blocks stage, turning what shows through
+   them to its negative (through both, back again). They spring from the winning king, held up on
+   his podium round (50%, 32%), and are 180% of the board wide, to reach every corner as they turn;
+   clear round the king. Then the impact frames: a negative, and a stark black-and-white negative
+   with speed lines. */
+.burst-rays {
+  position: absolute; left: 50%; top: 32%; width: 180%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
+  opacity: 0; mix-blend-mode: difference;
+  background: repeating-conic-gradient(#fff 0deg 5deg, transparent 5deg 18deg);
+  mask-image: radial-gradient(circle closest-side, transparent 11%, #000 19%);
+}
+.burst-rays.counter { background: repeating-conic-gradient(from 4deg, #fff 0deg 3deg, transparent 3deg 13deg); }
+.impact { position: absolute; inset: 0; visibility: hidden; }
+.impact.invert { background: #fff; mix-blend-mode: difference; }
+.impact.stark {
+  -webkit-backdrop-filter: grayscale(1) brightness(.8) contrast(6) invert(1);
+  backdrop-filter: grayscale(1) brightness(.8) contrast(6) invert(1);
+}
+.impact.stark { --at: var(--impact-x, 50%) var(--impact-y, 32%); }
+.impact.stark::before {
+  content: ""; position: absolute; inset: 0;
+  background: repeating-conic-gradient(from 0deg at var(--at), #fff 0deg 1deg, transparent 1deg 8deg);
+  mask-image: radial-gradient(circle at var(--at), transparent 10%, #000 35%);
+}
+
+/* Throne stairs: the winning king and his crown grow together from his feet; the sunburst behind
+   him needn't reach as far as Sunburst's. */
+.stairs-king { position: absolute; inset: 0; transform-origin: 50% 90%; }
+.sunburst.stairs-sunburst { width: 200%; }
+
+/* Shatter and rewind: a void under the shards; the shards, each a window (cut to its outline by
+   animations.js) onto a board-sized copy of the board and its pieces, flying in perspective,
+   painted farthest first. Over them: the cracks (a canvas), the mated king's red throb, the
+   winning king and his glow, the VHS rewind and the flash. */
+.shatter-void {
+  position: absolute; inset: 0; opacity: 0;
+  background: radial-gradient(circle at var(--at), hsl(355 75% 28%) 0, hsl(270 45% 9%) 35%, #020105 80%);
+}
+.shatter-space { position: absolute; inset: 0; perspective: 120cqw; }
+.shatter-shard { position: absolute; overflow: hidden; backface-visibility: visible; }
+.shatter-shard cg-board { position: absolute; }
+.fx cg-board.picture piece { will-change: auto; transform: none; }
+.shatter-throb {
+  position: absolute; width: 30%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; z-index: 7; opacity: 0;
+  background: radial-gradient(closest-side, hsl(0 100% 55% / .75), hsl(0 100% 45% / .35) 50%, transparent);
+}
+.shatter-king { position: absolute; width: 12.5%; height: 12.5%; z-index: 7; }
+.shatter-king piece { inset: 0; width: 100%; height: 100%; will-change: auto; }
+.shatter-glow {
+  position: absolute; inset: -80%; border-radius: 50%; opacity: 0;
+  background: radial-gradient(closest-side, hsl(50 100% 80% / .9), hsl(42 100% 55% / .45) 40%, transparent);
+}
+.vhs { position: absolute; inset: 0; z-index: 8; opacity: 0; overflow: hidden; background: rgb(30 0 60 / .15); }
+.vhs-lines {
+  position: absolute; inset: 0;
+  background: repeating-linear-gradient(rgb(0 0 0 / .28) 0 .35cqw, transparent .35cqw .7cqw);
+}
+.vhs-band {
+  position: absolute; left: 0; right: 0; top: 0; height: 10%;
+  background: linear-gradient(transparent, rgb(255 255 255 / .22) 40%, rgb(200 220 255 / .3) 55%, transparent);
+}
+.vhs-label {
+  position: absolute; left: 5%; top: 4%; z-index: 8;
+  font: 700 6cqw/1 ui-monospace, Consolas, monospace; letter-spacing: .1em; color: #fff;
+  text-shadow: .4cqw 0 rgb(255 0 80 / .7), -.4cqw 0 rgb(0 200 255 / .7), 0 0 1.5cqw rgb(0 0 0 / .8);
+}
+.fx > .vhs-label { opacity: 0; }
+.shatter-flash { position: absolute; inset: 0; z-index: 9; background: #fff; opacity: 0; }
+
+/* Pencil sketch: 64 tiles, each a window onto the drawing (--sketch, set when animations.js has
+   made it), a pixel wider than its square so no seams show; and the red marks. */
+.sketch { position: absolute; inset: 0; }
+.sketch-tile {
+  position: absolute; width: calc(12.5% + 1px); height: calc(12.5% + 1px); opacity: 0;
+  background: var(--sketch, #f3efe4) no-repeat; background-size: 100cqw 100cqw;
+}
+.sketch-marks { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.sketch-marks path {
+  fill: none; stroke: hsl(355 80% 45% / .9); stroke-width: .075; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1; stroke-dashoffset: 1;
+}
+
+/* Super cut-in: a dark veil and a flash on the winning king; a slanted frame, half a board wider
+   than the board on each side so it reaches the corners, holding the banner (speed lines, a
+   close-up of the king, CHECKMATE, a shine) and its edge stripes. */
+.cutin-veil {
+  position: absolute; inset: 0; opacity: 0;
+  background: radial-gradient(circle at 50% 50%, rgb(30 10 50 / .45), rgb(5 0 15 / .82) 75%);
+}
+.cutin-flash {
+  position: absolute; width: 60%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; opacity: 0;
+  background: radial-gradient(closest-side, #fff, hsl(50 100% 80% / .7) 35%, transparent);
+}
+.cutin-frame { position: absolute; left: -25%; width: 150%; top: 52%; height: 0; rotate: -9deg; }
+.cutin {
+  position: absolute; left: 0; right: 0; top: -17cqw; height: 34cqw; overflow: hidden;
+  background: linear-gradient(100deg, hsl(355 85% 20%), hsl(356 85% 40%) 45%, hsl(25 100% 50%));
+  box-shadow: inset 0 0 3cqw rgb(0 0 0 / .6);
+}
+.cutin.black { background: linear-gradient(100deg, hsl(260 70% 10%), hsl(265 65% 30%) 45%, hsl(190 90% 42%)); }
+.cutin-lines { position: absolute; left: 0; top: 0; width: 200%; height: 100%; }
+.cutin-portrait { position: absolute; right: 13%; top: -13cqw; width: 58cqw; height: 58cqw; }
+.cutin-portrait piece {
+  left: 0; top: 0; width: 100%; height: 100%; will-change: auto;
+  filter: drop-shadow(0 0 1.5cqw rgb(255 240 200 / .9)) drop-shadow(1.5cqw 1cqw 0 rgb(0 0 0 / .45));
+}
+.cutin-shine {
+  position: absolute; top: 0; bottom: 0; left: 0; width: 20%;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / .5) 50%, transparent);
+}
+.cutin-words {
+  position: absolute; left: 19%; top: 10.5cqw; color: #fff; letter-spacing: -.01em; transform-origin: 30% 50%;
+  font: italic 900 13cqw/1 Impact, "Arial Black", "Franklin Gothic Heavy", sans-serif;
+  -webkit-text-stroke: .5cqw #000; paint-order: stroke fill; text-shadow: .8cqw .8cqw 0 rgb(0 0 0 / .5);
+}
+.cutin-edge {
+  position: absolute; left: 0; right: 0; height: 1.4cqw;
+  background: repeating-linear-gradient(90deg, #ffe14a 0 14cqw, transparent 14cqw 16cqw);
+}
+.cutin-edge.top { top: -20cqw; }
+.cutin-edge.bottom { top: 18.6cqw; }
+
+/* Manga panels: a white page with a faint screentone; each panel cut out of it (black, its border)
+   with a view inset in it, holding the close-up; over the views, speed lines, screentone, gloom
+   and focus lines; over the page, the sound effects and the balloon. */
+.manga-page {
+  position: absolute; inset: 0;
+  background: #fbfaf5 radial-gradient(rgb(0 0 0 / .07) 28%, transparent 30%) 0 0 / 1.2cqw 1.2cqw;
+}
+.manga-panel, .manga-view { position: absolute; inset: 0; }
+.manga-panel { background: #111; }
+.manga-view { overflow: hidden; background: #fff; }
+.manga-shot { position: absolute; }
+.manga-shot cg-board { position: absolute; inset: 0; width: 100%; height: 100%; }
+.manga-speed, .manga-tone, .manga-gloom, .manga-focus { position: absolute; inset: 0; opacity: 0; }
+.manga-speed {
+  background:
+    repeating-linear-gradient(var(--a, 0deg), transparent 0 1.1cqw, rgb(0 0 0 / .75) 1.1cqw 1.35cqw, transparent 1.35cqw 2.9cqw),
+    repeating-linear-gradient(var(--a, 0deg), transparent 0 1.9cqw, rgb(0 0 0 / .5) 1.9cqw 2.05cqw);
+  mask-image: radial-gradient(circle at var(--at), transparent 14%, #000 34%);
+}
+.manga-tone { background: radial-gradient(rgb(20 20 40 / .45) 32%, transparent 36%) 0 0 / 1.1cqw 1.1cqw; }
+.manga-gloom {
+  background: repeating-linear-gradient(90deg, rgb(0 0 0 / .7) 0 .3cqw, transparent .3cqw 1.3cqw);
+  mask-image: linear-gradient(#000, transparent 32%);
+}
+.manga-focus {
+  background: repeating-conic-gradient(from 0deg at var(--at), rgb(0 0 0 / .8) 0deg .8deg, transparent .8deg 5deg);
+  mask-image: radial-gradient(circle at var(--at), transparent 16%, #000 42%);
+}
+.manga-sfx {
+  position: absolute; translate: -50% -50%; white-space: nowrap; color: #111;
+  font: 900 15cqw/1 "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+  -webkit-text-stroke: 2cqw #fff; paint-order: stroke fill;
+}
+.manga-sfx.small { font-size: 11cqw; }
+.manga-balloon { position: absolute; width: 44%; height: 17%; translate: -50% -50%; display: grid; place-items: center; }
+.manga-balloon svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.manga-balloon polygon { fill: #fff; stroke: #111; stroke-width: 3px; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.manga-balloon span { position: relative; font: italic 900 6.5cqw/1 Impact, "Arial Black", sans-serif; color: #111; }
+.manga-flash { position: absolute; inset: 0; background: #fff; opacity: 0; }
+
+/* Paint splash: the paint (splats and their drips, in one layer so it drains away together) and the
+   glob thrown at the mated king. */
+.splash { position: absolute; inset: 0; }
+.splash-splat { position: absolute; aspect-ratio: 1; opacity: 0; }
+.splash-splat canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.splash-drip { position: absolute; overflow: hidden; }
+.splash-run {
+  position: absolute; inset: 0 25%; border-radius: 0 0 50% 50% / 0 0 1.2cqw 1.2cqw;
+  background: var(--paint); box-shadow: inset -.25cqw 0 .3cqw rgb(0 0 0 / .18), inset .2cqw 0 .2cqw rgb(255 255 255 / .35);
+}
+.splash-run::after {
+  content: ""; position: absolute; left: -35%; right: -35%; bottom: 0; aspect-ratio: 1; border-radius: 50%;
+  background: inherit; box-shadow: inherit;
+}
+.splash.white { --paint: #fdfcf8; }
+.splash.black { --paint: #1b1a22; }
+.splash-glob {
+  position: absolute; width: 8.75cqw; aspect-ratio: 1; border-radius: 50%; scale: 0;
+  box-shadow: 0 .6cqw 1.2cqw rgb(0 0 0 / .4);
+}
+.splash-glob.white { background: radial-gradient(circle at 35% 30%, #fff 0 12%, #f6f3ea 30%, #bdb8ab 100%); }
+.splash-glob.black { background: radial-gradient(circle at 35% 30%, #8a8a99 0 10%, #1b1a22 35%, #000 100%); }
+
 /* Thick pieces: each piece a stack of copies of its picture on the Standees stage, spread apart
    by animations.js (scaling the stack's depth). The inner copies are filled in one flat colour
    (whatever the piece set), so the stack reads as one solid edge, not a pile of outlines. */
@@ -167,6 +352,206 @@ body:has(.fx.exploding) { overflow: hidden; }
   left: 12%; top: 12%; width: 76%; height: 76%; will-change: auto;
   filter: drop-shadow(0 0 2cqw hsl(48 100% 85%)) drop-shadow(0 1.5cqw 1cqw rgb(0 0 0 / .45));
 }
+
+/* Rubik's ranks: each square a cubie on the Standees stage, turned about its centre (half a square
+   below the board) by animations.js. Its top is a window onto a copy of the board, with the
+   square's piece; its other faces are stickers on black plastic, facing out. */
+.rubik-cubie { position: absolute; width: 12.5%; height: 12.5%; transform-style: preserve-3d; transform-origin: 50% 50% -6.25cqw; }
+.rubik-face { position: absolute; inset: 0; backface-visibility: hidden; background: #111; }
+.rubik-face.top { overflow: hidden; }
+.rubik-face.top cg-board { width: 800%; height: 800%; }
+.rubik-face.top > piece { left: 0; top: 0; width: 100%; height: 100%; will-change: auto; }
+.rubik-face:not(.top)::before {
+  content: ""; position: absolute; inset: 6%; border-radius: 14%; background: var(--sticker);
+  box-shadow: inset .3cqw .3cqw .4cqw rgb(255 255 255 / .35), inset -.3cqw -.3cqw .5cqw rgb(0 0 0 / .25);
+}
+.rubik-face.bottom { transform: translateZ(-12.5cqw) rotateX(180deg); --sticker: #ffd500; }
+.rubik-face.north { inset: auto 0 100% 0; height: 100%; transform-origin: bottom; transform: rotateX(90deg); --sticker: #c41e3a; }
+.rubik-face.south { inset: 100% 0 auto 0; height: 100%; transform-origin: top; transform: rotateX(-90deg); --sticker: #ff5800; }
+.rubik-face.east { inset: 0 auto 0 100%; width: 100%; transform-origin: left; transform: rotateY(90deg); --sticker: #0051ba; }
+.rubik-face.west { inset: 0 100% 0 auto; width: 100%; transform-origin: right; transform: rotateY(-90deg); --sticker: #009e60; }
+
+/* Manga ink: the charge on the king; the page, drawn by animations.js into --ink, in two torn
+   halves; DON!! (white, thickly outlined) and the narration caption, in the corner set by class. */
+.ink-charge {
+  position: absolute; width: 70cqw; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; opacity: 0;
+  background: radial-gradient(closest-side, #fff 0 22%, rgb(255 255 255 / .75) 45%, transparent);
+}
+.ink-page { position: absolute; inset: 0; opacity: 0; }
+.ink-half { position: absolute; inset: 0; background: #fff var(--ink) 0 0 / 100% 100%; }
+.ink-sfx {
+  position: absolute; translate: -50% -50%; rotate: -10deg; white-space: nowrap;
+  font: 900 12cqw/1 "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, "Arial Black", sans-serif;
+  color: #fff; -webkit-text-stroke: 1.8cqw #111; paint-order: stroke fill; letter-spacing: -.5cqw;
+}
+.ink-caption {
+  position: absolute; padding: 1.4cqw 2cqw; background: #fff; border: .6cqw solid #111;
+  font: 900 3.6cqw/1 "Arial Black", Impact, sans-serif; letter-spacing: .3cqw; color: #111;
+}
+.ink-caption.left { left: 3%; }
+.ink-caption.right { right: 3%; }
+.ink-caption.top { top: 3%; }
+.ink-caption.bottom { bottom: 3%; }
+
+/* 8-bit: canvases shown pixel for pixel; 128 screen pixels to the board. */
+.pixel-frame, .pixel-sprite, canvas.pixel-star, canvas.pixel-box { position: absolute; image-rendering: pixelated; opacity: 0; }
+.pixel-frame { inset: 0; width: 100%; height: 100%; }
+.pixel-sprite { width: 12.5cqw; height: 12.5cqw; }
+.pixel-sprite canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+canvas.pixel-star { width: calc(7 * 100cqw / 128); height: calc(7 * 100cqw / 128); }
+canvas.pixel-box { left: calc(8 * 100cqw / 128); width: calc(112 * 100cqw / 128); height: calc(26 * 100cqw / 128); }
+.pixel-fade { position: absolute; inset: 0; background: rgb(155 188 15); opacity: 0; }
+
+/* Bazooka: points (left, top) are where each part is centred, but the tube and the rocket are
+   placed along the aim from the king's shoulder (.bazooka-aim, a point turned to aim). */
+.bazooka-aim { position: absolute; width: 0; height: 0; perspective: 60cqw; }
+.bazooka { position: absolute; left: 0; top: 0; transform-style: preserve-3d; transform: scale(.01); }
+.bazooka-face {
+  position: absolute; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  background: linear-gradient(to right,
+    hsl(75 20% calc(var(--l) * 18%)) 0 5%, hsl(78 26% calc(var(--l) * 34%)) 5% 64%,
+    hsl(46 80% calc(var(--l) * 46%)) 64% 70%, hsl(78 26% calc(var(--l) * 34%)) 70% 90%,
+    hsl(75 20% calc(var(--l) * 20%)) 90% 100%);
+}
+.bazooka-cap { position: absolute; border-radius: 50%; transform: rotateY(90deg); }
+.bazooka-cap.muzzle { background: radial-gradient(circle closest-side, #0b0b0b 0 62%, #3e4a22 66% 100%); }
+.bazooka-cap.rear { background: radial-gradient(circle closest-side, #1a1a1a 0 55%, #2c3418 60% 100%); }
+.bazooka-rocket {
+  position: absolute; top: 0; width: 6.5cqw; height: 2.3cqw; opacity: 0;
+  background: center / 100% 100% no-repeat;
+}
+.bazooka-flame {
+  position: absolute; right: 92%; top: 15%; width: 5cqw; height: 70%; border-radius: 50%;
+  background: radial-gradient(closest-side at 80% 50%, #fff 0, #ffe066 30%, rgb(255 120 0 / .8) 60%, transparent);
+}
+.bazooka-puff, .bazooka-smoke, .bazooka-cloud {
+  position: absolute; border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle closest-side, rgb(235 232 225 / .95), rgb(170 168 160 / .6) 55%, transparent);
+}
+.bazooka-puff { top: 0; width: 5cqw; height: 5cqw; }
+.bazooka-puff.blast { width: 7cqw; height: 7cqw; }
+.bazooka-smoke {
+  width: 11cqw; height: 11cqw;
+  background: radial-gradient(circle closest-side, rgb(70 68 64 / .95), rgb(110 108 102 / .7) 50%, rgb(150 148 140 / .3) 75%, transparent);
+}
+.bazooka-cloud {
+  width: 34cqw; height: 34cqw; translate: -50% -50%;
+  background: radial-gradient(circle closest-side, rgb(70 62 55 / .9), rgb(60 55 50 / .6) 50%, transparent);
+}
+.bazooka-flash {
+  position: absolute; top: 0; width: 10cqw; height: 10cqw; translate: -50% -50%; opacity: 0;
+  clip-path: polygon(50% 0, 60% 35%, 100% 50%, 60% 65%, 50% 100%, 40% 65%, 0 50%, 40% 35%);
+  background: radial-gradient(circle closest-side, #fff 0, #fff3a0 35%, #ff8a1a 75%, transparent);
+}
+.bazooka-pop {
+  position: absolute; width: 14cqw; height: 14cqw; translate: -50% -50%; opacity: 0;
+  clip-path: polygon(50% 0, 56% 44%, 100% 50%, 56% 56%, 50% 100%, 44% 56%, 0 50%, 44% 44%);
+  background: radial-gradient(circle closest-side, #fff 0, #fff 30%, rgb(255 255 255 / 0));
+}
+.bazooka-reticle {
+  position: absolute; width: 16cqw; height: 16cqw; translate: -50% -50%; opacity: 0;
+  --c: rgb(255 40 40); --w: .9cqw; --len: 28%;
+  background:
+    linear-gradient(var(--c), var(--c)) 0 0 / var(--len) var(--w), linear-gradient(var(--c), var(--c)) 0 0 / var(--w) var(--len),
+    linear-gradient(var(--c), var(--c)) 100% 0 / var(--len) var(--w), linear-gradient(var(--c), var(--c)) 100% 0 / var(--w) var(--len),
+    linear-gradient(var(--c), var(--c)) 0 100% / var(--len) var(--w), linear-gradient(var(--c), var(--c)) 0 100% / var(--w) var(--len),
+    linear-gradient(var(--c), var(--c)) 100% 100% / var(--len) var(--w), linear-gradient(var(--c), var(--c)) 100% 100% / var(--w) var(--len),
+    radial-gradient(circle, var(--c) 0 .9cqw, transparent 1cqw);
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 0 .6cqw rgb(255 0 0 / .8));
+}
+.bazooka-fire {
+  position: absolute; width: 32cqw; height: 32cqw; translate: -50% -50%; opacity: 0; border-radius: 50%;
+  background: radial-gradient(circle closest-side, #fffbe6 0, #ffd84a 22%, #ff7a1a 50%, rgb(210 40 0 / .7) 72%, transparent);
+}
+.bazooka-ring {
+  position: absolute; width: 60cqw; height: 60cqw; translate: -50% -50%; opacity: 0; border-radius: 50%;
+  border: 1cqw solid rgb(255 240 200 / .9); box-shadow: 0 0 2cqw rgb(255 150 40 / .8), inset 0 0 2cqw rgb(255 150 40 / .6);
+}
+.bazooka-scorch {
+  position: absolute; width: 18cqw; height: 14cqw; translate: -50% -50%; opacity: 0; border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(25 14 6 / .25) 0 25%, rgb(25 14 6 / .8) 45%, rgb(35 20 8 / .5) 65%, transparent);
+  mask-size: 100cqw 100cqw; mask-repeat: no-repeat;
+}
+.bazooka-king { position: absolute; width: 12.5cqw; height: 12.5cqw; z-index: 0; }
+.bazooka-king piece { inset: 0; width: 100%; height: 100%; will-change: auto; mask-size: 100% 100%; -webkit-mask-size: 100% 100%; }
+.bazooka-rim { position: absolute; inset: 0; z-index: 3; background: 0 0 / 100% 100% no-repeat; mask-size: 100% 100%; -webkit-mask-size: 100% 100%; }
+
+/* Woodcut: the print (drawn by animations.js into --wc-black and --wc-red), blank paper until the
+   roller passes, the king's woodblock and the red seal. The print peels up from its top edge. */
+.woodcut { position: absolute; inset: 0; opacity: 0; transform-origin: 50% 0; }
+.woodcut-sheet, .woodcut-red, .woodcut-cover { position: absolute; inset: 0; }
+.woodcut-sheet { background: rgb(240 230 208) var(--wc-black) 0 0 / 100% 100%; }
+.woodcut-red { background: var(--wc-red) 0 0 / 100% 100%; opacity: 0; }
+.woodcut-cover { background: rgb(240 230 208); transform-origin: 50% 100%; }
+.woodcut-roller {
+  position: absolute; left: -4%; top: 0; width: 108%; height: 5cqw; opacity: 0; border-radius: 2.5cqw;
+  background: linear-gradient(#050404, #2a2420 25%, #7a7066 40%, #1d1916 62%, #0b0a09);
+  box-shadow: 0 1.2cqw 1.6cqw rgb(0 0 0 / .45);
+}
+.woodcut-block {
+  position: absolute; width: 12.5cqw; height: 12.5cqw; opacity: 0; border-radius: .6cqw;
+  background: repeating-linear-gradient(80deg, #b07a46 0 .8cqw, #a06c3c .8cqw 1.3cqw, #c08a52 1.3cqw 2.2cqw);
+  box-shadow: 0 1.5cqw 2.5cqw rgb(0 0 0 / .5), inset 0 0 0 .4cqw rgb(80 45 20 / .6);
+}
+.woodcut-seal {
+  position: absolute; width: 8.5cqw; height: 8.5cqw; translate: -50% -50%; rotate: -4deg; opacity: 0;
+  display: grid; place-items: center; border-radius: .8cqw; background: rgb(196 48 38); mix-blend-mode: multiply;
+  color: rgb(240 230 208); font: 900 6cqw/1 "Yu Mincho", "Hiragino Mincho ProN", "MS Mincho", serif;
+}
+
+/* Blueprint: the drawing (by animations.js, into --bp) on a sheet in a sliding window, and the
+   drafting over it in an SVG measured in squares. */
+.blueprint-window, .blueprint-sheet { position: absolute; inset: 0; overflow: hidden; }
+.blueprint-window { translate: -100cqw 0; }
+.blueprint-sheet { background: rgb(24 70 138) var(--bp) 0 0 / 100% 100%; translate: 100cqw 0; }
+.blueprint-marks { position: absolute; inset: 0; width: 100%; height: 100%; }
+.blueprint-marks .draw {
+  fill: none; stroke: rgb(235 245 255); stroke-width: .035; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1; stroke-dashoffset: 1;
+}
+.blueprint-marks .block { fill: rgb(24 70 138 / .92); opacity: 0; }
+.blueprint-marks .arrows { opacity: 0; }
+.blueprint-marks path:not(.draw) { fill: rgb(235 245 255); }
+.blueprint-marks text { fill: rgb(235 245 255); font: 700 .22px "Courier New", Courier, monospace; letter-spacing: .01px; opacity: 0; }
+.blueprint-marks .arrows text { opacity: 1; font-size: .22px; }
+.blueprint-marks text.big { font-size: .34px; letter-spacing: .04px; }
+.blueprint-scan {
+  position: absolute; top: 0; left: -1cqw; width: 2cqw; height: 100%; opacity: 0;
+  background: linear-gradient(90deg, transparent, rgb(210 240 255 / .95), transparent);
+  box-shadow: 0 0 3cqw 1cqw rgb(120 200 255 / .55);
+}
+
+/* Stained glass: 64 panes, each a window onto the glass (--glass, drawn by animations.js), turned
+   edge-on until they flip in; sunlight (softly lighting the glass), rays and the king's glow over them. */
+.stained { position: absolute; inset: 0; isolation: isolate; }
+.stained-tile {
+  position: absolute; width: 12.5%; height: 12.5%; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  background: rgb(26 24 28) var(--glass) no-repeat; background-size: 100cqw 100cqw;
+  transform: perspective(60cqw) rotateY(-90deg);
+}
+.stained-light {
+  position: absolute; inset: 0; opacity: 0; mix-blend-mode: soft-light;
+  background: radial-gradient(circle at 10% -10%, #fff, rgb(255 244 210 / .7) 45%, rgb(255 255 255 / .15) 90%);
+}
+.stained-rays {
+  position: absolute; inset: -60%; opacity: 0; mix-blend-mode: screen;
+  background: repeating-conic-gradient(from 95deg at 30% 25%, rgb(255 244 210 / .2) 0deg 2.5deg, transparent 2.5deg 7deg);
+  mask-image: radial-gradient(circle at 30% 25%, #000, rgb(0 0 0 / .5) 35%, transparent 65%);
+}
+.stained-glow {
+  position: absolute; width: 30cqw; height: 30cqw; translate: -50% -50%; opacity: 0; mix-blend-mode: screen; border-radius: 50%;
+  background: radial-gradient(circle closest-side, rgb(255 236 160 / .9), rgb(255 200 60 / .45) 40%, transparent);
+}
+
+/* Halftone: paper, and on it the four plates (by animations.js, into --ht-yellow and so on),
+   multiplied like inks; the speech bubble, in an SVG measured in squares. */
+.halftone { position: absolute; inset: 0; opacity: 0; background: #fbf7ee; isolation: isolate; }
+.halftone-plate { position: absolute; inset: 0; opacity: 0; mix-blend-mode: multiply; background: 0 0 / 100% 100% no-repeat; }
+.halftone-bubble { position: absolute; inset: 0; width: 100%; height: 100%; scale: 0; overflow: visible; }
+.halftone-bubble path, .halftone-bubble ellipse { fill: #fff; }
+.halftone-bubble .line { stroke: #111; stroke-width: .07; stroke-linejoin: round; }
+.halftone-bubble text { fill: #111; font: italic 900 .4px "Arial Black", Impact, sans-serif; letter-spacing: -.01px; }
 
 /* Sunburst: rays turning slowly round the winning king, under a warm glow. */
 /* 300% of the board wide, so the rays reach every corner from any square. Radial stops use

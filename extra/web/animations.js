@@ -50,7 +50,9 @@ function play() {
 const freezeParam = new URLSearchParams(location.search).get("t");
 const freezeAt = freezeParam === null ? null : Number(freezeParam);
 
-$("animation").append(...Object.entries(ANIMATIONS).map(([id, a]) => new Option(a.name, id)));
+$("animation").append(...Object.entries(ANIMATIONS)
+  .sort(([, a], [, b]) => a.name.localeCompare(b.name))
+  .map(([id, a]) => new Option(a.name, id)));
 // animations.html?a=explode starts on that animation.
 const pick = new URLSearchParams(location.search).get("a");
 if (pick in ANIMATIONS) $("animation").value = pick;
