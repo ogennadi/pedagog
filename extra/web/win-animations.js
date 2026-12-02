@@ -737,6 +737,296 @@ function drawDisco(ctx, size, now, visits) {
   });
 }
 
+/* Standees: a fighting game's finish camera. After a hit-stop flash the board tilts back into 3D
+   and swings round the winning king, every piece standing up off its square like a cardboard
+   standee, turned to face the camera so it still looks 2D (like Guilty Gear's sprites on a 3D
+   stage). The mated king wobbles and topples flat, the winner hops, and the camera slams back down
+   to the flat board. The camera is a function of time, sampled into keyframes, so each standee can
+   undo the board's turn exactly. Times in ms. */
+const STAND_MS = 4300;
+const STAND = {
+  whip: 160, tilted: 1000, drift: 3000, flat: 3800, cheer: 1050, wobble: 1250, topple: 1500, toppled: 1950,
+};
+const STAND_TILT = 60;
+// The camera's tilt and orbit (from, to) in degrees, and zoom (from, to), for Standees.
+const STAND_LOOK = { tilt: STAND_TILT, orbit: [-30, 25], zoom: [1.55, 1.7] };
+const STAND_PERSPECTIVE = 2;               // the camera's distance in board widths (animations.css)
+const STAND_KING_AT = { x: 0.5, y: 0.56 }; // where the camera puts the winning king, in board widths
+const STAND_STEP = 25;                     // ms between sampled keyframes
+
+const easeOutCubic = (u) => 1 - (1 - u) ** 3;
+const easeInOutSine = (u) => (1 - Math.cos(Math.PI * u)) / 2;
+
+/* The camera at `t`, on the timeline `times` (whip, tilted, drift, flat), moving as `look` says:
+   how far it has panned to the king (0 to 1), its tilt and orbit in degrees, and its zoom, between
+   `zoom`[0] and [1] while tilted. */
+function standCamera(t, zoom, times = STAND, look = STAND_LOOK) {
+  if (t <= times.whip || t >= times.flat) return { pan: 0, tilt: 0, orbit: 0, zoom: 1 };
+  if (t < times.tilted) {
+    const e = easeOutCubic((t - times.whip) / (times.tilted - times.whip));
+    return { pan: e, tilt: look.tilt * e, orbit: look.orbit[0] * e, zoom: 1 + (zoom[0] - 1) * e };
+  }
+  const v = Math.min(1, (t - times.tilted) / (times.drift - times.tilted));
+  const orbit = look.orbit[0] + (look.orbit[1] - look.orbit[0]) * easeInOutSine(v);
+  const held = zoom[0] + (zoom[1] - zoom[0]) * v;
+  // Back down slowly at first, then slam flat.
+  const k = t < times.drift ? 1 : 1 - ((t - times.drift) / (times.flat - times.drift)) ** 2;
+  return { pan: k, tilt: look.tilt * k, orbit: orbit * k, zoom: 1 + (held - 1) * k };
+}
+
+/* `look`'s zoom, held down so that no corner of the board, turning about the king, comes more than
+   halfway to the camera. */
+function standZoom(king, look = STAND_LOOK) {
+  const sin = Math.sin((look.tilt * Math.PI) / 180);
+  const orbits = Array.from({ length: 12 }, (_, i) => look.orbit[0] + ((look.orbit[1] - look.orbit[0]) * i) / 11);
+  const reach = Math.max(...[0, 1].flatMap((x) => [0, 1].flatMap((y) => orbits.map((o) => {
+    const r = (o * Math.PI) / 180;
+    return (x - king.x) * Math.sin(r) + (y - king.y) * Math.cos(r);
+  }))));
+  const limit = reach > 0 ? (0.5 * STAND_PERSPECTIVE) / (reach * sin) : Infinity;
+  return look.zoom.map((z) => Math.max(1, Math.min(z, limit)));
+}
+
+/* How far the mated king has fallen at `t`, 0 standing to 1 flat, with a bounce as it lands. */
+function toppleFall(t) {
+  if (t < STAND.topple) return 0;
+  const u = Math.min(1, (t - STAND.topple) / (STAND.toppled - STAND.topple));
+  if (u < 0.6) return (u / 0.6) ** 2;
+  if (u < 0.8) return 1 - 0.12 * Math.sin((Math.PI * (u - 0.6)) / 0.2);
+  return 1 - 0.04 * Math.sin((Math.PI * (u - 0.8)) / 0.2);
+}
+
+/* The mated king's rocking before it falls, growing, in degrees. */
+function toppleWobble(t) {
+  if (t < STAND.wobble || t >= STAND.topple) return 0;
+  const u = (t - STAND.wobble) / (STAND.topple - STAND.wobble);
+  return 7 * u * Math.sin(4 * Math.PI * u);
+}
+
+/* Keyframes for `ms`, frame(t) sampled every STAND_STEP ms. */
+function sampleFrames(ms, frame) {
+  const n = Math.ceil(ms / STAND_STEP);
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const t = Math.min(ms, i * STAND_STEP);
+    return { ...frame(t), offset: t / ms };
+  });
+}
+
+/* The 3D stage for Standees and Rising blocks, in the `over` layer: an arena (with turning speed
+   lines) to hide the real board, a camera, the stage it looks at, which turns about the winning
+   king at `centre`, and a flash above it all. */
+function standStage(over, centre) {
+  const lines = element("standee-lines", element("standee-arena", over));
+  const stage = element("standee-stage", element("standee-camera", over));
+  stage.style.transformOrigin = `${centre.x * 100}% ${centre.y * 100}%`;
+  return { stage, lines, flash: element("standee-flash", over) };
+}
+
+/* The stage's turn for the camera `c`: the winning king (at `centre`) panned to STAND_KING_AT. */
+function stageFrame(c, centre) {
+  const dx = c.pan * (STAND_KING_AT.x - centre.x) * 100, dy = c.pan * (STAND_KING_AT.y - centre.y) * 100;
+  return { transform: `translate(${dx}%, ${dy}%) rotateX(${c.tilt}deg) rotateZ(${c.orbit}deg) scale3d(${c.zoom}, ${c.zoom}, ${c.zoom})` };
+}
+
+/* The turn that undoes the stage's, so a standee faces the camera. */
+function billboard(tilt, orbit) {
+  return { transform: `rotateZ(${-orbit}deg) rotateX(${-tilt}deg)` };
+}
+
+/* A copy of the board with its highlights and coordinates, but not its pieces. Chessground
+   places squares in pixels; the copies are placed by their keys, in case the board has been
+   resized since. */
+function floorCopy(cgBoard, coords, orientation) {
+  const floor = cgBoard.cloneNode(true);
+  floor.querySelectorAll("piece").forEach((el) => el.remove());
+  const squares = [...cgBoard.querySelectorAll("square")];
+  floor.querySelectorAll("square").forEach((el, i) => {
+    if (!squares[i].cgKey) return;
+    const corner = squareCorner(squares[i].cgKey, orientation);
+    el.style.transform = "none";
+    el.style.left = `${corner.x * 12.5}%`;
+    el.style.top = `${corner.y * 12.5}%`;
+  });
+  floor.append(...coords.map((el) => el.cloneNode(true)));
+  return floor;
+}
+
+/* A standee's piece cheering or sulking: the winning king hops twice from `cheer` and glows from
+   `glow`[0], fading from [1] to [2]; the rest of its side hop once, one after another by `index`;
+   the losers are dimmed from `dim`[0] (fully by [1]) to [2] (back by [3]). */
+function cheerAnimations(piece, kind, { ms, cheer, glow, dim, index }) {
+  const at = (t) => t / ms;
+  if (kind === "king") return [
+    piece.animate([
+      { translate: "0 0", easing: "ease-out" }, { translate: "0 -32%", offset: 0.22, easing: "ease-in" },
+      { translate: "0 0", offset: 0.45, easing: "ease-out" }, { translate: "0 -32%", offset: 0.67, easing: "ease-in" },
+      { translate: "0 0" },
+    ], { duration: 1100, delay: cheer }),
+    kingGlow(piece, ms, glow),
+  ];
+  if (kind === "winner") return [piece.animate([
+    { translate: "0 0", easing: "ease-out" }, { translate: "0 -18%", offset: 0.5, easing: "ease-in" }, { translate: "0 0" },
+  ], { duration: 360, delay: cheer + 150 + 25 * index })];
+  return [loserDim(piece, ms, dim)];
+}
+
+/* The winning king's glow, over `ms`: on by `glow`[0], fading from [1], gone by [2]. */
+function kingGlow(piece, ms, glow) {
+  const at = (t) => t / ms;
+  const lit = "drop-shadow(0 0 1.5cqw hsl(48 100% 60% / .95))";
+  const unlit = "drop-shadow(0 0 0 hsl(48 100% 60% / 0))";
+  return piece.animate([
+    { filter: unlit }, { filter: lit, offset: at(glow[0]) },
+    { filter: lit, offset: at(glow[1]) }, { filter: unlit, offset: at(glow[2]) }, { filter: unlit },
+  ], { duration: ms });
+}
+
+/* A losing piece greyed, over `ms`: from `dim`[0], fully by [1], back from [2], gone by [3]. */
+function loserDim(piece, ms, dim) {
+  const at = (t) => t / ms;
+  const grey = "brightness(.55) saturate(.4)";
+  return piece.animate([
+    { filter: "none" }, { filter: "none", offset: at(dim[0]) }, { filter: grey, offset: at(dim[1]) },
+    { filter: grey, offset: at(dim[2]) }, { filter: "none", offset: at(dim[3]) }, { filter: "none" },
+  ], { duration: ms });
+}
+
+/* The end of a stage show: the speed lines turn, the opening flash fades, and when the camera
+   lands at `flat` there's a flash and a jolt; then the layer fades, showing the board below. */
+function standFinish({ ms, flat, lines, flash, over, boardEl }) {
+  const at = (t) => t / ms;
+  return [
+    lines.animate([{ rotate: "0deg" }, { rotate: "25deg" }], { duration: ms }),
+    flash.animate([
+      { opacity: 1 }, { opacity: 1, offset: at(40) }, { opacity: 0, offset: at(260) },
+      { opacity: 0, offset: at(flat) }, { opacity: 0.6, offset: at(flat + 30) },
+      { opacity: 0, offset: at(flat + 280) }, { opacity: 0 },
+    ], { duration: ms, fill: "forwards" }),
+    boardEl.animate([
+      { translate: "0 0" }, { translate: "0 1.2%" }, { translate: "0 -.8%" }, { translate: "0 .4%" }, { translate: "0 0" },
+    ], { duration: 300, delay: flat, easing: "linear" }),
+    over.animate([{ opacity: 1 }, { opacity: 1, offset: 0.97 }, { opacity: 0 }], { duration: ms, fill: "forwards" }),
+  ];
+}
+
+/* Rising blocks: Standees' camera, but the squares rise into blocks. A wave from the mated king
+   pushes each square up to its own height, bobbing like an equaliser, the winner's square highest,
+   a podium; the mated king's square drops into a pit, taking the king with it. Then the blocks
+   settle, from the far side in to the winner, and the camera slams down. Each block's sides hang
+   BLOCK_DEPTH squares below its top, so the board looks like a thick slab and the pit has walls.
+   Heights in squares, times in ms. */
+const BLOCK_MS = 4800;
+const BLOCK = {
+  whip: 160, tilted: 1000, drift: 3400, flat: 4200, cheer: 1700,
+  rise: 450, riseStep: 70, riseFor: 450, pit: 1500, pitFor: 500, sink: 2900, sinkSpread: 600, sinkFor: 450,
+};
+const BLOCK_PODIUM = 1.3;
+const BLOCK_PIT = -1.3;
+
+const easeInOutCubic = (u) => (u < 0.5 ? 4 * u ** 3 : 1 - (2 - 2 * u) ** 3 / 2);
+const easeOutBack = (u) => 1 + 2.70158 * (u - 1) ** 3 + 1.70158 * (u - 1) ** 2;
+const clamp01 = (u) => Math.min(1, Math.max(0, u));
+
+/* The height of block `b` at `t`. A pit falls, faster and faster; the others overshoot and bob. */
+function blockHeight(t, b) {
+  const up = clamp01((t - b.up) / b.riseFor);
+  const down = easeInOutCubic(clamp01((t - b.down) / BLOCK.sinkFor));
+  if (b.pit) return b.height * up ** 3 * (1 - down);
+  const bob = 0.18 * up * Math.sin((2 * Math.PI * (t - b.up)) / 900 + b.phase);
+  return b.height * easeOutBack(up) * (1 + bob) * (1 - down);
+}
+
+/* Thick pieces: every piece pops up off the tilted board as a thick cut-out (SLAB_LAYERS copies of
+   its picture, the inner ones filled in flat, stacked SLAB_DEPTH squares deep), turns to face the camera
+   and spins, showing its edges; the winning king highest, twice round. The mated king tumbles over
+   onto its face. Then they land, from the far side in to the king, flatten back into pictures, and
+   the camera slams down, the mated king flipping back over as it does. Times in ms, heights and
+   depths in squares. */
+const SLAB_MS = 4300;
+const SLAB = {
+  whip: 160, tilted: 900, drift: 2900, flat: 3600,
+  pop: 250, popStep: 45, popFor: 500, spinFrom: 150, land: 2150, landStep: 35, landFor: 450, thinFor: 350,
+  tumbleFor: 800, flipBack: 2950, flipBackFor: 500,
+};
+const SLAB_LOOK = { tilt: 42, orbit: [-16, 14], zoom: [1.2, 1.3] };
+const SLAB_LAYERS = 16;
+const SLAB_KING_LAYERS = 40; // it grows most, so needs more to stay solid edge-on
+const SLAB_DEPTH = 0.24;
+const SLAB_KING = 2.2;
+const SLAB_MIN_DEPTH = 0.02; // a scale of 0 can't be drawn
+
+/* Piece `p`'s height off the floor at `t`, and its transform, with the camera `c`. `p` = { up, down,
+   height, grow, turns, mated }. It grows by `grow` as it pops, so it seems to leap at the camera;
+   its depth (a scale of the stacked layers) grows too, and shrinks once it has landed. */
+function slabPose(t, p, c) {
+  const up = clamp01((t - p.up) / SLAB.popFor);
+  const depth = Math.max(SLAB_MIN_DEPTH,
+    easeOutCubic(up) * (1 - easeInOutSine(clamp01((t - p.down - SLAB.landFor) / SLAB.thinFor))));
+  const rest = (SLAB_DEPTH / 2) * depth; // the slab's half-depth, so it lies on the floor
+  const z = (h) => `translateZ(${(h + rest) * 12.5}cqw)`;
+  const size = (k) => { const g = 1 + p.grow * k; return `scale3d(${g}, ${g}, ${g * depth})`; };
+  if (p.mated) {
+    const fall = clamp01((t - p.up) / SLAB.tumbleFor);
+    const back = clamp01((t - SLAB.flipBack) / SLAB.flipBackFor);
+    const h = 0.7 * Math.sin(Math.PI * fall) + 0.6 * Math.sin(Math.PI * back);
+    const flip = 540 * easeOutCubic(fall) + 180 * easeInOutSine(back);
+    return { h, transform: `${z(h)} rotateX(${flip}deg) ${size(Math.sin(Math.PI * fall))}` };
+  }
+  const down = easeInOutCubic(clamp01((t - p.down) / SLAB.landFor));
+  const air = easeOutBack(up) * (1 - down);
+  const h = p.height * air;
+  const stand = easeInOutSine(up) * (1 - down);
+  const spin = p.turns * 360 * easeInOutSine(clamp01((t - p.up - SLAB.spinFrom) / (p.down - p.up - SLAB.spinFrom)));
+  return {
+    h, transform: `${z(h)} rotateZ(${-c.orbit * stand}deg) rotateX(${-c.tilt * stand}deg) rotateY(${spin}deg) ${size(air)}`,
+  };
+}
+
+/* Flip panels: the board as a stadium's card stunt. Under a gentle tilt, each square flips over like
+   a panel, in a wave out from the winning king, and together their backs show one giant winning
+   king on a gold sunburst. After a beat they flip on round, back to the board, in a wave from the
+   far side in to the king, and the camera slams flat. Panels darken as they turn edge-on. Times in
+   ms. */
+const PANEL_MS = 6000;
+const PANEL = {
+  whip: 160, tilted: 1000, drift: 4700, flat: 5400, out: 400, outStep: 90, back: 3600, backStep: 70, flipFor: 700,
+};
+const PANEL_LOOK = { tilt: 28, orbit: [-10, 8], zoom: [1, 1] };
+const PANEL_LIFT = 0.25; // how far a panel rises off the board as it flips, in squares
+
+// easeOutBack as a CSS easing, so the flips run as a few keyframes the browser can play itself.
+const BACK_OUT = "cubic-bezier(.34, 1.56, .64, 1)";
+// When a panel is edge-on, as a fraction of a flip: where BACK_OUT reaches .5 (about .23).
+const PANEL_EDGE = 0.23;
+
+/* Panel `panel`'s flips, its lift as it flips, and its faces' shading (`shades`, an overlay on each
+   face, darkest edge-on), as keyframes: few and eased rather than sampled, as 64 panels with many
+   keyframes each take seconds to set up on a phone. `p` = { out, back }, when its flips start. */
+function panelAnimations(panel, shades, p) {
+  const ms = PANEL_MS, at = (t) => t / ms;
+  const flip = (from, to, start) => [
+    { transform: `rotateY(${from}deg)`, offset: at(start), easing: BACK_OUT },
+    { transform: `rotateY(${to}deg)`, offset: at(start + PANEL.flipFor) },
+  ];
+  const lift = (start) => [
+    { translate: "0 0 0", offset: at(start), easing: "ease-out" },
+    { translate: `0 0 ${PANEL_LIFT * 12.5}cqw`, offset: at(start + PANEL.flipFor / 2), easing: "ease-in" },
+    { translate: "0 0 0", offset: at(start + PANEL.flipFor) },
+  ];
+  const shade = (start) => [
+    { opacity: 0, offset: at(start), easing: "ease-in" },
+    { opacity: 0.6, offset: at(start + PANEL_EDGE * PANEL.flipFor), easing: "ease-out" },
+    { opacity: 0, offset: at(start + 0.55 * PANEL.flipFor) },
+  ];
+  const timing = { duration: ms };
+  // Held to the end: a missing last keyframe would turn the panel from 360° back to none, again.
+  return [
+    panel.animate([...flip(0, 180, p.out), ...flip(180, 360, p.back), { transform: "rotateY(360deg)", offset: 1 }], timing),
+    panel.animate([...lift(p.out), ...lift(p.back)], timing),
+    ...shades.map((el) => el.animate([...shade(p.out), ...shade(p.back)], timing)),
+  ];
+}
+
 export const ANIMATIONS = {
   replay: {
     name: "Replay",
@@ -1198,6 +1488,273 @@ export const ANIMATIONS = {
       ];
     },
   },
+  standees: {
+    name: "Standees",
+    play({ over }, { centre, pieces, winnerKing, loserKing, orientation, cgBoard, coords, boardEl }) {
+      const ms = STAND_MS;
+      const zoom = standZoom(centre);
+      const camera = (t) => standCamera(t, zoom);
+      const lift = (t) => camera(t).tilt / STAND_TILT;
+      const kingEl = pieces.find((el) => el.cgKey === winnerKing);
+      const winner = kingEl.classList.contains("white") ? "white" : "black";
+      const { stage, lines, flash } = standStage(over, centre);
+      const floor = floorCopy(cgBoard, coords, orientation);
+      stage.append(floor);
+      // Once down, the mated king stops turning to face the camera, and lies still on the floor.
+      const fallenOrbit = camera(STAND.topple).orbit;
+      const cheer = {
+        ms, cheer: STAND.cheer, glow: [STAND.tilted, STAND.drift, STAND.flat],
+        dim: [STAND.topple, STAND.toppled, STAND.drift, STAND.flat],
+      };
+
+      const standees = pieces.flatMap((source, index) => {
+        const corner = squareCorner(source.cgKey, orientation);
+        const mated = source.cgKey === loserKing;
+        const standee = element("standee", stage);
+        standee.style.left = `${corner.x * 12.5}%`;
+        standee.style.top = `${corner.y * 12.5}%`;
+        const holder = mated ? element("standee-topple", standee) : standee;
+        const piece = document.createElement("piece");
+        piece.className = source.className;
+        holder.append(piece);
+        const shadow = element("standee-shadow", floor);
+        shadow.style.left = `${(corner.x + 0.5) * 12.5}%`;
+        shadow.style.top = `${(corner.y + 0.88) * 12.5}%`;
+        const kind = source === kingEl ? "king" : source.classList.contains(winner) ? "winner" : "loser";
+        return [
+          standee.animate(sampleFrames(ms, (t) => {
+            const c = camera(t);
+            return billboard(c.tilt, mated && t >= STAND.topple ? fallenOrbit * lift(t) : c.orbit);
+          }), { duration: ms }),
+          shadow.animate(sampleFrames(ms, (t) =>
+            ({ opacity: 0.6 * lift(t) * (mated ? 1 - toppleFall(t) : 1) })), { duration: ms }),
+          ...(mated ? [holder.animate(sampleFrames(ms, (t) => ({
+            transform: `rotateX(${camera(t).tilt * toppleFall(t)}deg) rotateZ(${toppleWobble(t)}deg)`,
+          })), { duration: ms })] : []),
+          ...cheerAnimations(piece, kind, { ...cheer, index }),
+        ];
+      });
+
+      return [
+        stage.animate(sampleFrames(ms, (t) => stageFrame(camera(t), centre)), { duration: ms }),
+        ...standees,
+        ...standFinish({ ms, flat: STAND.flat, lines, flash, over, boardEl }),
+      ];
+    },
+  },
+  blocks: {
+    name: "Rising blocks",
+    play({ over }, { centre, pieces, winnerKing, loserKing, orientation, cgBoard, coords, boardEl }) {
+      const ms = BLOCK_MS;
+      const zoom = standZoom(centre);
+      const camera = (t) => standCamera(t, zoom, BLOCK);
+      const lift = (t) => camera(t).tilt / STAND_TILT;
+      const kingEl = pieces.find((el) => el.cgKey === winnerKing);
+      const winner = kingEl.classList.contains("white") ? "white" : "black";
+      const { stage, lines, flash } = standStage(over, centre);
+      const floor = floorCopy(cgBoard, coords, orientation);
+      const random = seededRandom(1947);
+      const winnerAt = squareCorner(winnerKing, orientation);
+      const loserAt = squareCorner(loserKing, orientation);
+      const riders = new Map(pieces.map((el) => {
+        const corner = squareCorner(el.cgKey, orientation);
+        return [`${corner.x},${corner.y}`, el];
+      }));
+      const farthest = Math.max(...[0, 7].flatMap((x) => [0, 7].map((y) => Math.hypot(x - winnerAt.x, y - winnerAt.y))));
+      const cheer = {
+        ms, cheer: BLOCK.cheer, glow: [BLOCK.tilted, BLOCK.sink, BLOCK.flat],
+        dim: [BLOCK.pit, BLOCK.pit + BLOCK.pitFor, BLOCK.sink, BLOCK.drift],
+      };
+
+      const blocks = Array.from({ length: 64 }, (_, i) => {
+        const col = i % 8, row = Math.floor(i / 8);
+        const pit = col === loserAt.x && row === loserAt.y;
+        const podium = col === winnerAt.x && row === winnerAt.y;
+        const fromLoser = Math.hypot(col - loserAt.x, row - loserAt.y);
+        const fromWinner = Math.hypot(col - winnerAt.x, row - winnerAt.y);
+        const b = {
+          pit,
+          height: pit ? BLOCK_PIT : podium ? BLOCK_PODIUM : 0.12 + 0.6 * random(),
+          phase: 2 * Math.PI * random(),
+          up: pit ? BLOCK.pit : BLOCK.rise + BLOCK.riseStep * fromLoser,
+          riseFor: pit ? BLOCK.pitFor : BLOCK.riseFor,
+          // The far side settles first, the winner's podium last.
+          down: BLOCK.sink + BLOCK.sinkSpread * (1 - fromWinner / farthest),
+        };
+        const block = element(`block ${(col + row) % 2 ? "dark" : "light"}`, stage);
+        block.style.left = `${col * 12.5}%`;
+        block.style.top = `${row * 12.5}%`;
+        // The top: a window onto a board-sized copy of the floor, so any theme lines up.
+        const top = element("block-top", block);
+        const face = floor.cloneNode(true);
+        face.style.left = `${-col * 100}%`;
+        face.style.top = `${-row * 100}%`;
+        top.append(face);
+        for (const side of ["north", "south", "east", "west"]) element(`block-side ${side}`, block);
+        const handles = [block.animate(sampleFrames(ms, (t) =>
+          ({ transform: `translateZ(${blockHeight(t, b) * 12.5}cqw)` })), { duration: ms })];
+
+        const source = riders.get(`${col},${row}`);
+        if (!source) return handles;
+        const standee = element("standee", block);
+        const piece = document.createElement("piece");
+        piece.className = source.className;
+        standee.append(piece);
+        const shadow = element("standee-shadow", top);
+        const kind = source === kingEl ? "king" : source.classList.contains(winner) ? "winner" : "loser";
+        return [
+          ...handles,
+          standee.animate(sampleFrames(ms, (t) => {
+            const c = camera(t);
+            return billboard(c.tilt, c.orbit);
+          }), { duration: ms }),
+          shadow.animate(sampleFrames(ms, (t) => ({ opacity: 0.6 * lift(t) })), { duration: ms }),
+          ...cheerAnimations(piece, kind, { ...cheer, index: i }),
+        ];
+      });
+
+      return [
+        stage.animate(sampleFrames(ms, (t) => stageFrame(camera(t), centre)), { duration: ms }),
+        ...blocks.flat(),
+        ...standFinish({ ms, flat: BLOCK.flat, lines, flash, over, boardEl }),
+      ];
+    },
+  },
+  slabs: {
+    name: "Thick pieces",
+    play({ over }, { centre, pieces, winnerKing, loserKing, orientation, cgBoard, coords, boardEl }) {
+      const ms = SLAB_MS;
+      const zoom = standZoom(centre, SLAB_LOOK);
+      const camera = (t) => standCamera(t, zoom, SLAB, SLAB_LOOK);
+      const kingEl = pieces.find((el) => el.cgKey === winnerKing);
+      const winner = kingEl.classList.contains("white") ? "white" : "black";
+      const { stage, lines, flash } = standStage(over, centre);
+      const floor = floorCopy(cgBoard, coords, orientation);
+      stage.append(floor);
+      const random = seededRandom(1947);
+      const kingAt = squareCorner(winnerKing, orientation);
+      const far = Math.max(...[0, 7].flatMap((x) => [0, 7].map((y) => Math.hypot(x - kingAt.x, y - kingAt.y))));
+
+      const slabs = pieces.flatMap((source) => {
+        const corner = squareCorner(source.cgKey, orientation);
+        const fromKing = Math.hypot(corner.x - kingAt.x, corner.y - kingAt.y);
+        const king = source === kingEl;
+        const ours = source.classList.contains(winner);
+        // Out from the king and back in to him.
+        const p = {
+          up: SLAB.pop + SLAB.popStep * fromKing,
+          down: SLAB.land + SLAB.landStep * (far - fromKing),
+          height: king ? SLAB_KING : 1 + 0.4 * random(),
+          grow: king ? 0.8 : 0.35,
+          turns: king ? 2 : ours ? 1 : -1,
+          mated: source.cgKey === loserKing,
+        };
+        const slab = element("slab", stage);
+        slab.style.left = `${corner.x * 12.5}%`;
+        slab.style.top = `${corner.y * 12.5}%`;
+        const count = king ? SLAB_KING_LAYERS : SLAB_LAYERS;
+        const layers = Array.from({ length: count }, (_, i) => {
+          const layer = document.createElement("piece");
+          layer.className = source.className;
+          const inner = i > 0 && i < count - 1;
+          if (inner) layer.classList.add("slab-edge");
+          layer.style.transform = `translateZ(${(i / (count - 1) - 0.5) * SLAB_DEPTH * 12.5}cqw)`;
+          slab.append(layer);
+          return inner ? null : layer;
+        }).filter(Boolean);
+        const shadow = element("standee-shadow slab-shadow", floor);
+        shadow.style.left = `${(corner.x + 0.5) * 12.5}%`;
+        shadow.style.top = `${(corner.y + 0.5) * 12.5}%`;
+        const faces = king ? layers.map((face) => kingGlow(face, ms, [SLAB.tilted, SLAB.land, SLAB.flat]))
+          : ours ? [] : layers.map((face) => loserDim(face, ms, [p.up, p.up + SLAB.popFor, SLAB.flipBack, SLAB.flat]));
+        return [
+          slab.animate(sampleFrames(ms, (t) => ({ transform: slabPose(t, p, camera(t)).transform })), { duration: ms }),
+          shadow.animate(sampleFrames(ms, (t) => {
+            const { h } = slabPose(t, p, camera(t));
+            return { opacity: Math.min(1, h * 2) / (1 + 0.3 * h), scale: `${1 + 0.4 * h}` };
+          }), { duration: ms }),
+          ...faces,
+        ];
+      });
+
+      return [
+        stage.animate(sampleFrames(ms, (t) => stageFrame(camera(t), centre)), { duration: ms }),
+        ...slabs,
+        ...standFinish({ ms, flat: SLAB.flat, lines, flash, over, boardEl }),
+      ];
+    },
+  },
+  panels: {
+    name: "Flip panels",
+    play({ over }, { pieces, winnerKing, orientation, cgBoard, coords, boardEl }) {
+      const ms = PANEL_MS;
+      const middle = { x: 0.5, y: 0.5 };
+      const camera = (t) => standCamera(t, PANEL_LOOK.zoom, PANEL, PANEL_LOOK);
+      const kingEl = pieces.find((el) => el.cgKey === winnerKing);
+      const winner = kingEl.classList.contains("white") ? "white" : "black";
+      const { stage, lines, flash } = standStage(over, middle);
+      const floor = floorCopy(cgBoard, coords, orientation);
+      // The picture on the panels' backs, board-sized: the winning king on a gold sunburst.
+      const art = document.createElement("div");
+      art.className = "panel-art";
+      const big = document.createElement("piece");
+      big.className = `king ${winner}`;
+      art.append(big);
+      const kingAt = squareCorner(winnerKing, orientation);
+      const far = Math.max(...[0, 7].flatMap((x) => [0, 7].map((y) => Math.hypot(x - kingAt.x, y - kingAt.y))));
+      const riders = new Map(pieces.map((el) => {
+        const corner = squareCorner(el.cgKey, orientation);
+        return [`${corner.x},${corner.y}`, el];
+      }));
+      // A window onto a board-sized `picture`, showing the square at col, row.
+      const pane = (className, parent, picture, col, row) => {
+        const face = element(className, parent);
+        const copy = picture.cloneNode(true);
+        copy.style.left = `${-col * 100}%`;
+        copy.style.top = `${-row * 100}%`;
+        face.append(copy);
+        return face;
+      };
+
+      // Under the panels, the picture they're turning to: the art on the way out, the board on the
+      // way back, so the gaps between panels at different angles (and the seams between flat ones)
+      // show the picture rather than tearing it open onto the dark arena.
+      const under = element("panel-under", stage);
+      under.append(floor.cloneNode(true));
+      const underArt = art.cloneNode(true);
+      under.append(underArt);
+      const at = (t) => t / ms;
+      const underAnimation = underArt.animate([
+        { opacity: 0 }, { opacity: 0, offset: at(PANEL.out) }, { opacity: 1, offset: at(PANEL.out + 1) },
+        { opacity: 1, offset: at(PANEL.back) }, { opacity: 0, offset: at(PANEL.back + 1) }, { opacity: 0 },
+      ], { duration: ms });
+
+      const panels = Array.from({ length: 64 }, (_, i) => {
+        const col = i % 8, row = Math.floor(i / 8);
+        const fromKing = Math.hypot(col - kingAt.x, row - kingAt.y);
+        const p = { out: PANEL.out + PANEL.outStep * fromKing, back: PANEL.back + PANEL.backStep * (far - fromKing) };
+        const panel = element("panel", stage);
+        panel.style.left = `${col * 12.5}%`;
+        panel.style.top = `${row * 12.5}%`;
+        const front = pane("panel-face", panel, floor, col, row);
+        const back = pane("panel-face back", panel, art, col, row);
+        const source = riders.get(`${col},${row}`);
+        if (source) {
+          const piece = document.createElement("piece");
+          piece.className = source.className;
+          front.append(piece);
+        }
+        return panelAnimations(panel, [element("panel-shade", front), element("panel-shade", back)], p);
+      });
+
+      return [
+        stage.animate(sampleFrames(ms, (t) => stageFrame(camera(t), middle)), { duration: ms }),
+        ...panels.flat(),
+        underAnimation,
+        ...standFinish({ ms, flat: PANEL.flat, lines, flash, over, boardEl }),
+      ];
+    },
+  },
   onFire: {
     name: "On fire",
     // Never ends: a golden halo pulses round the winner while the loser burns. The flames are
@@ -1319,7 +1876,8 @@ export const ANIMATIONS = {
 
 // The game page (index.html, play.js) plays one of these when a human wins: the beaten bot's own,
 // or one of play.js's WIN_ANIMATIONS at random after beating a human; the others (on fire, K.O.,
-// sunburst) are earlier, shorter experiments.
+// sunburst, standees, rising blocks, thick pieces, flip panels) are experiments, shown only on the
+// demo page.
 
 /* When a handle ends, in ms from the start (Infinity for one that never does). */
 function endTime(handle) {

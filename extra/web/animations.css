@@ -1,5 +1,6 @@
 /* Win-animation experiments (animations.html): one board, no side column. */
 .animations { display: block; }
+.fps { display: block; margin: .5rem auto; text-align: center; font: 13px/1.2 ui-monospace, monospace; opacity: .75; }
 .animations .board { margin: 0 auto; }
 header select { margin-left: auto; }
 
@@ -88,6 +89,83 @@ body:has(.fx.exploding) { overflow: hidden; }
 .explode-ring {
   position: absolute; width: 25%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; z-index: 5;
   border: .6cqw solid rgb(255 230 170 / .9); box-shadow: 0 0 2cqw rgb(255 160 40 / .8), inset 0 0 2cqw rgb(255 160 40 / .6);
+}
+
+/* Standees: the board as a floor on a 3D stage (a copy of cg-board, so the theme and highlights
+   come along), turned by animations.js; each piece stands on it, turning to face the camera. The
+   arena behind hides the real board while the floor tilts away. The camera's distance is
+   STAND_PERSPECTIVE in animations.js, in board widths. Opacity and filters flatten 3D, so they go
+   only on the pieces and shadows, never on the stage or a standee. */
+.standee-arena {
+  position: absolute; inset: 0; overflow: hidden;
+  background: radial-gradient(circle at 50% 56%, hsl(265 55% 24%) 0, hsl(250 50% 11%) 45%, #05040c 85%);
+}
+.standee-lines {
+  position: absolute; inset: -50%; transform-origin: 50% 53%;
+  background: repeating-conic-gradient(from 0deg at 50% 53%, hsl(45 100% 70% / .18) 0deg 1.2deg, transparent 1.2deg 9deg);
+  mask-image: radial-gradient(circle at 50% 53%, transparent 10%, #000 35%);
+}
+.standee-camera { position: absolute; inset: 0; perspective: 200cqw; }
+.standee-stage { position: absolute; inset: 0; transform-style: preserve-3d; }
+.standee, .standee-topple { position: absolute; transform-style: preserve-3d; transform-origin: 50% 90%; }
+.standee { width: 12.5%; height: 12.5%; }
+.standee-topple { inset: 0; }
+.standee piece { width: 100%; height: 100%; }
+.standee-shadow {
+  position: absolute; width: 8.75%; height: 3.2%; translate: -50% -50%; border-radius: 50%; opacity: 0;
+  background: radial-gradient(closest-side, rgb(0 0 0 / .7), transparent);
+}
+.standee-flash { position: absolute; inset: 0; background: #fff; opacity: 0; }
+
+/* Rising blocks: each square a block on the Standees stage, raised by animations.js. Its top is a
+   window onto a board-sized copy of the board; its sides, in the square's colour and shaded, hang
+   BLOCK_DEPTH (2) squares below the top, facing out, so only the ones facing the camera draw. */
+.block { position: absolute; width: 12.5%; height: 12.5%; transform-style: preserve-3d; }
+.block-top { position: absolute; inset: 0; overflow: hidden; }
+.block-top cg-board { width: 800%; height: 800%; }
+.block-top .standee-shadow { left: 50%; top: 88%; width: 70%; height: 25%; }
+.block .standee { left: 0; top: 0; width: 100%; height: 100%; }
+.block-side {
+  position: absolute; backface-visibility: hidden;
+  background: linear-gradient(var(--to), rgb(0 0 0 / var(--shade)), rgb(0 0 0 / calc(var(--shade) + .3))), var(--side);
+}
+.block.light { --side: var(--cg-light, #f0d9b5); }
+.block.dark { --side: var(--cg-dark, #b58863); }
+.block-side.north { left: 0; bottom: 100%; width: 100%; height: 200%; transform-origin: bottom; transform: rotateX(90deg); --to: to top; --shade: .5; }
+.block-side.south { left: 0; top: 100%; width: 100%; height: 200%; transform-origin: top; transform: rotateX(-90deg); --to: to bottom; --shade: .3; }
+.block-side.east { top: 0; left: 100%; width: 200%; height: 100%; transform-origin: left; transform: rotateY(90deg); --to: to right; --shade: .45; }
+.block-side.west { top: 0; right: 100%; width: 200%; height: 100%; transform-origin: right; transform: rotateY(-90deg); --to: to left; --shade: .2; }
+
+/* Thick pieces: each piece a stack of copies of its picture on the Standees stage, spread apart
+   by animations.js (scaling the stack's depth). The inner copies are filled in one flat colour
+   (whatever the piece set), so the stack reads as one solid edge, not a pile of outlines. */
+.slab { position: absolute; width: 12.5%; height: 12.5%; transform-style: preserve-3d; }
+.slab piece { inset: 0; width: 100%; height: 100%; will-change: auto; }
+.slab piece.slab-edge { filter: brightness(0) invert(.62); }
+.slab piece.slab-edge.black { filter: brightness(0) invert(.2); }
+.slab-shadow { width: 11%; height: 8%; background: radial-gradient(closest-side, rgb(0 0 0 / .85), transparent); }
+
+/* Flip panels: each square a panel on the Standees stage, turned by animations.js. Each face is a
+   window onto a board-sized picture: the front onto a copy of the board (with the square's piece),
+   the back onto .panel-art, the winning king on a gold sunburst. */
+.panel { position: absolute; width: 12.5%; height: 12.5%; transform-style: preserve-3d; }
+.panel-face { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; }
+.panel-face.back { transform: rotateY(180deg); }
+.panel-face cg-board { width: 800%; height: 800%; }
+.panel-face > piece { left: 0; top: 0; width: 100%; height: 100%; will-change: auto; }
+.panel-shade { position: absolute; inset: 0; background: #000; opacity: 0; }
+/* Under the panels, just below them: the board, and the art over it while the panels turn to it. */
+.panel-under { position: absolute; inset: 0; transform: translateZ(-.2cqw); }
+.panel-under .panel-art { width: 100%; height: 100%; }
+.panel-art {
+  position: absolute; width: 800%; height: 800%;
+  background:
+    repeating-conic-gradient(from 0deg at 50% 50%, hsl(45 100% 85% / .35) 0deg 7deg, transparent 7deg 15deg),
+    radial-gradient(circle at 50% 50%, hsl(50 100% 72%) 0, hsl(40 95% 52%) 38%, hsl(25 85% 30%) 80%);
+}
+.panel-art piece {
+  left: 12%; top: 12%; width: 76%; height: 76%; will-change: auto;
+  filter: drop-shadow(0 0 2cqw hsl(48 100% 85%)) drop-shadow(0 1.5cqw 1cqw rgb(0 0 0 / .45));
 }
 
 /* Sunburst: rays turning slowly round the winning king, under a warm glow. */

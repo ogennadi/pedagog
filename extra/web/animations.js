@@ -2,7 +2,7 @@
    animations in win-animations.js to play over it. */
 import { Chessground } from "chessground";
 import { ANIMATIONS, squareCentre, element } from "./win-animations.js";
-import { BOARD_THEMES, loadPrefs, pieceCss, boardCss, applyCss, applyTheme } from "./prefs.js";
+import { BOARD_THEMES, PIECE_SETS, loadPrefs, pieceCss, boardCss, applyCss, applyTheme } from "./prefs.js";
 
 // A back-rank mate: the rook on d8 mates the king on g8, so White (king on g1) has won.
 const FEN = "3R2k1/5ppp/8/8/8/8/5PPP/6K1";
@@ -14,8 +14,11 @@ const $ = (id) => document.getElementById(id);
 const prefs = loadPrefs();
 applyTheme(prefs.theme);
 applyCss("board-theme-css", boardCss(BOARD_THEMES.find((t) => t.name === prefs.board), "html"));
-if (prefs.pieces !== "cburnett")
-  applyCss("piece-set-css", pieceCss(prefs.pieces, "html .cg-wrap", "vendor/pieces"));
+// animations.html?pieces=xkcd shows that piece set instead of the saved one.
+const pieceParam = new URLSearchParams(location.search).get("pieces");
+const pieceSet = PIECE_SETS.some((s) => s.name === pieceParam) ? pieceParam : prefs.pieces;
+if (pieceSet !== "cburnett")
+  applyCss("piece-set-css", pieceCss(pieceSet, "html .cg-wrap", "vendor/pieces"));
 
 const cg = Chessground($("board"), {
   fen: FEN, orientation: "white", coordinates: true, viewOnly: true, lastMove: LAST_MOVE,
@@ -29,6 +32,7 @@ const restoreBoard = () => cg.set({
   animation: { enabled: true, duration: 200 }, fen: FEN, lastMove: LAST_MOVE, turnColor: "black", check: true,
 });
 function play() {
+  slowest = 0;
   running.forEach((a) => a.cancel());
   Object.values(layers).forEach((layer) => { layer.replaceChildren(); layer.classList.remove("unclipped", "exploding"); });
   const centre = squareCentre(WINNER_KING, cg.state.orientation);
@@ -52,4 +56,23 @@ const pick = new URLSearchParams(location.search).get("a");
 if (pick in ANIMATIONS) $("animation").value = pick;
 $("animation").onchange = play;
 $("play").onclick = play;
+
+// A frame-rate readout: frames per second over the last half second, and the slowest frame since
+// Play (a stutter shows as a slow frame even when the average holds up).
+let slowest = 0, frames = 0, last = performance.now(), windowStart = last;
+function countFrame(now) {
+  slowest = Math.max(slowest, now - last);
+  last = now;
+  frames++;
+  if (now - windowStart >= 500) {
+    $("fps").textContent = `${Math.round((frames * 1000) / (now - windowStart))} fps · slowest ${Math.round(slowest)} ms`;
+    frames = 0;
+    windowStart = now;
+  }
+  requestAnimationFrame(countFrame);
+}
+// Frames stop while the tab is hidden; don't count that as a slow frame.
+document.addEventListener("visibilitychange", () => { last = windowStart = performance.now(); frames = 0; });
+requestAnimationFrame(countFrame);
+
 play();
