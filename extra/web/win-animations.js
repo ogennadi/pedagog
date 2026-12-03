@@ -2168,7 +2168,618 @@ function panelAnimations(panel, shades, p) {
   ];
 }
 
+/* Rubber stamp: a big wooden CSS 3D stamp swings in on an arc from above the board and slams
+   straight down on it (a squash, a shake), then swings straight back up and away, leaving CHECKMATE
+   stamped across the board in translucent red ink (multiplied, so the pieces show through), which
+   dries a little lighter and fades. Times in ms; sizes in hundredths of the board (cqw), z towards
+   the camera. */
+const STAMP_MS = 10000;
+const STAMP = { hit: 250, squash: 300, lift: 360, gone: 700, fade: 9000, cheer: 750 };
+const STAMP_ANGLE = -9;                          // the impression's turn, in degrees
+const STAMP_PAD = { w: 80, h: 30, d: 2 };        // the rubber
+const STAMP_BLOCK = { w: 85, h: 35, d: 8.5 };    // the wooden block, on the rubber
+const STAMP_HANDLE = { r: 4.2, length: 13, faces: 10 };
+const STAMP_KNOB = { r: 8.5, squash: 0.8, discs: 16 };
+const STAMP_HINGE = { y: -30, z: 45 };           // the swing's axis, from the rubber's middle
+const STAMP_LIGHT = { x: -0.45, y: -0.55, z: 0.7 };
+const STAMP_INK_SVG = (() => {
+  const text = `font-family="Impact, 'Arial Black', 'Helvetica Neue', sans-serif" font-weight="900" text-anchor="middle"`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 200">
+  <filter id="worn" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="7" result="grain"/>
+    <feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="3" result="blots"/>
+    <feComposite in="grain" in2="blots" operator="arithmetic" k2=".5" k3=".5" result="wear"/>
+    <feColorMatrix in="wear" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -10 0 0 0 6.8" result="keep"/>
+    <feComposite in="SourceGraphic" in2="keep" operator="in"/>
+  </filter>
+  <g filter="url(#worn)" fill="rgb(206 18 34)" stroke="rgb(206 18 34)">
+    <rect x="10" y="10" width="540" height="180" rx="22" fill="none" stroke-width="14"/>
+    <rect x="30" y="30" width="500" height="140" rx="10" fill="none" stroke-width="4"/>
+    <text x="280" y="140" ${text} font-size="112" stroke="none" textLength="440" lengthAdjust="spacingAndGlyphs">CHECKMATE</text>
+    <path stroke="none" d="M60 100 l7 -16 l7 16 l-7 16 Z M486 100 l7 -16 l7 16 l-7 16 Z"/>
+  </g>
+</svg>`;
+})();
+const STAMP_LABEL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 200">
+  <rect x="10" y="10" width="540" height="180" rx="22" fill="none" stroke="rgb(190 30 40)" stroke-width="10"/>
+  <text x="280" y="134" font-family="Impact, 'Arial Black', sans-serif" font-weight="900" font-size="96" text-anchor="middle"
+    fill="rgb(190 30 40)" textLength="420" lengthAdjust="spacingAndGlyphs">CHECKMATE</text>
+</svg>`;
+
+/* How brightly a face with unit normal `n` is lit (0 to 1). */
+function stampLit(n) {
+  const L = STAMP_LIGHT, len = Math.hypot(L.x, L.y, L.z);
+  return Math.max(0, (n.x * L.x + n.y * L.y + n.z * L.z) / len);
+}
+
+/* A face of the stamp, `w` by `h` cqw, centred on the stamp's axis and turned by `transform`
+   (from lying face up at z 0), shaded by its normal `n`. */
+function stampFace(stamp, className, w, h, transform, n) {
+  const face = element(`stamp-face ${className}`, stamp);
+  face.style.cssText = `left: ${-w / 2}cqw; top: ${-h / 2}cqw; width: ${w}cqw; height: ${h}cqw;
+    transform: ${transform}; --l: ${(0.45 + 0.75 * stampLit(n)).toFixed(3)}`;
+  return face;
+}
+
+/* A wall standing on z = `z0`, `w` wide and `d` high, `out` cqw from the axis, facing `angle`
+   (0 facing down the screen, turning clockwise). */
+function stampWall(stamp, className, w, d, z0, angle, out) {
+  const a = (angle * Math.PI) / 180;
+  return stampFace(stamp, className, w, d,
+    `translateZ(${z0 + d / 2}cqw) rotateZ(${angle}deg) translateY(${out}cqw) rotateX(-90deg)`,
+    { x: -Math.sin(a), y: Math.cos(a), z: 0 });
+}
+
+/* A box `w` by `h`, from z = `z0` up `d`: its four sides and top (and, if `bottom`, its bottom). */
+function stampBox(stamp, className, { w, h, d }, z0, bottom = false) {
+  stampWall(stamp, className, w, d, z0, 0, h / 2);
+  stampWall(stamp, className, w, d, z0, 180, h / 2);
+  stampWall(stamp, className, h, d, z0, -90, w / 2);
+  stampWall(stamp, className, h, d, z0, 90, w / 2);
+  const top = stampFace(stamp, `${className} top`, w, h, `translateZ(${z0 + d}cqw)`, { x: 0, y: 0, z: 1 });
+  if (bottom) stampFace(stamp, `${className} bottom`, w, h, `translateZ(${z0}cqw) rotateX(180deg)`, { x: 0, y: 0, z: -1 });
+  return top;
+}
+
+/* The whole stamp in `stamp`: rubber, block (with a label on top), a round handle and a knob (a
+   stack of discs). */
+function buildStamp(stamp) {
+  stampBox(stamp, "rubber", STAMP_PAD, 0, true);
+  const top = stampBox(stamp, "wood", STAMP_BLOCK, STAMP_PAD.d);
+  const label = element("stamp-label", top);
+  label.style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(STAMP_LABEL_SVG)}")`;
+  const base = STAMP_PAD.d + STAMP_BLOCK.d;
+  const { r, length, faces } = STAMP_HANDLE;
+  const side = 2 * r * Math.tan(Math.PI / faces) * 1.08;
+  for (let i = 0; i < faces; i++) stampWall(stamp, "handle", side, length, base, (i * 360) / faces, r);
+  const { r: kr, squash, discs } = STAMP_KNOB;
+  const centre = base + length + kr * squash * 0.8;
+  for (let i = 0; i < discs; i++) {
+    const u = -0.92 + (1.84 * i) / (discs - 1);            // -1 bottom to 1 top of the knob
+    const rr = kr * Math.sqrt(1 - u * u);
+    const z = centre + u * kr * squash;
+    stampFace(stamp, "knob", 2 * rr, 2 * rr, `translateZ(${z}cqw)`, { x: 0, y: 0, z: 0.35 + 0.65 * u });
+  }
+}
+
+/* The stamp's transform: swung `swing` degrees up about STAMP_HINGE, lifted `lift` cqw, moved by
+   (dx, dy), the whole turned `spin` degrees, and squashed to `sz` of its height. */
+function stampPose({ swing = 0, lift = 0, dx = 0, dy = 0, spin = STAMP_ANGLE, sz = 1 } = {}) {
+  const { y, z } = STAMP_HINGE;
+  return `rotateZ(${spin}deg) translate3d(${dx}cqw, ${dy}cqw, ${lift}cqw) translate3d(0, ${y}cqw, ${z}cqw) `
+    + `rotateX(${swing}deg) translate3d(0, ${-y}cqw, ${-z}cqw) scale3d(1, 1, ${sz})`;
+}
+
+/* Boing ball: the Amiga's red and white ball (1984) drops in from above, bounces across the board
+   from the winning king to the mated king, spinning on its tilted axis with its shadow off to the
+   side, and lands on him, flattening him; it bounces away off the top and he pops back up. Drawn on
+   a canvas: the ball's 8 by 16 checks as quads, painted back to front. Positions in squares; the
+   ball's height lifts it up the screen. Times in s. */
+const BOING_G = 49;                 // squares per s^2
+const BOING_R = 0.72;               // the ball's radius, in squares
+const BOING_TILT = -0.3;            // its axis's tilt, in radians
+const BOING_SPIN = 2 * Math.PI;     // radians per s
+const BOING_HOPS = [2.6, 2.2, 2.8]; // the hops' heights, in squares, before the one onto the king
+const BOING_KING_POP = 1;           // s from the ball's landing on the king to his popping back up
+
+/* The ball's flight from `K` (the winning king) to `L` (the mated king), as segments { from, to, t0,
+   dur, h(u) }: a drop from `drop` squares at `S`, hops (BOING_HOPS) to points along K to L, the last
+   onto L, and a launch off towards `E`, all in squares. */
+function boingFlight(K, L, S, E, drop) {
+  const lerp = (u) => ({ x: K.x + (L.x - K.x) * u, y: K.y + (L.y - K.y) * u });
+  const lands = [lerp(0.2), lerp(0.48), lerp(0.76), L];
+  const segments = [];
+  let t = 0;
+  const add = (from, to, dur, h) => { segments.push({ from, to, t0: t, dur, h }); t += dur; };
+  add(S, lands[0], Math.sqrt((2 * drop) / BOING_G), (u) => drop * (1 - u * u));
+  BOING_HOPS.forEach((H, i) => add(lands[i], lands[i + 1], 2 * Math.sqrt((2 * H) / BOING_G), (u) => 4 * H * u * (1 - u)));
+  const up = 0.55, v = Math.sqrt(2 * BOING_G * 9);
+  add(L, E, up, (u) => v * u * up - 0.5 * BOING_G * (u * up) ** 2);
+  return { segments, landings: segments.slice(1).map((s) => s.t0), end: t };
+}
+
+/* The ball, radius `R` px, centred at (cx, cy), turned `spin` radians about its axis. */
+function drawBoing(ctx, cx, cy, R, spin) {
+  const point = (phi, theta) => {
+    const x = Math.cos(phi) * Math.sin(theta + spin), y = Math.sin(phi), z = Math.cos(phi) * Math.cos(theta + spin);
+    const c = Math.cos(BOING_TILT), s = Math.sin(BOING_TILT);
+    return { x: cx + (x * c - y * s) * R, y: cy + (x * s + y * c) * R, z };
+  };
+  const quads = [];
+  for (let i = 0; i < 8; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 8, b = a + Math.PI / 8;
+    for (let j = 0; j < 16; j++) {
+      const p = (j * Math.PI) / 8, q = p + Math.PI / 8;
+      const z = point((a + b) / 2, (p + q) / 2).z;
+      if (z > -0.35) quads.push({ z, red: (i + j) % 2 === 0, corners: [point(a, p), point(a, q), point(b, q), point(b, p)] });
+    }
+  }
+  quads.sort((m, n) => m.z - n.z);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, 2 * Math.PI);
+  ctx.clip();
+  ctx.lineWidth = 1;
+  ctx.lineJoin = "round";
+  quads.forEach(({ red, corners }) => {
+    ctx.beginPath();
+    corners.forEach(({ x, y }, k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+    ctx.fillStyle = ctx.strokeStyle = red ? "#d4161c" : "#f6f3ee";
+    ctx.fill();
+    ctx.stroke();
+  });
+  const shine = ctx.createRadialGradient(cx - 0.35 * R, cy - 0.4 * R, 0, cx - 0.35 * R, cy - 0.4 * R, 0.7 * R);
+  shine.addColorStop(0, "rgb(255 255 255 / .55)");
+  shine.addColorStop(1, "rgb(255 255 255 / 0)");
+  ctx.fillStyle = shine;
+  ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+  const rim = ctx.createRadialGradient(cx, cy, 0.55 * R, cx, cy, R);
+  rim.addColorStop(0, "rgb(0 0 0 / 0)");
+  rim.addColorStop(1, "rgb(20 0 10 / .45)");
+  ctx.fillStyle = rim;
+  ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+  ctx.restore();
+}
+
+/* Copper bars and a sine scroller, as in Amiga cracktros: rainbow bars swing up and down behind
+   the pieces, front ones over back ones, while a message scrolls across the board, each letter
+   riding a sine wave. Sizes in squares, times in s; `s` is a square's size in px. */
+const COPPER_HUES = [0, 30, 55, 130, 200, 280];
+const COPPER_BAR = 0.8;          // a bar's height
+const COPPER_SWING = 2.6;        // how far the bars swing from the middle
+const SCROLL_SPEED = 7.5;        // squares per s
+const SCROLL_ADVANCE = 0.9;      // squares per letter
+const SCROLL_SIZE = 1.25;        // the letters' height
+const SCROLL_WAVE = { amplitude: 1.1, wavelength: 6, speed: 4 };
+
+function drawCopper(ctx, s, now, alpha) {
+  ctx.globalAlpha = alpha;
+  COPPER_HUES
+    .map((hue, i) => ({ hue, phase: 2.2 * now + i * 0.5 }))
+    .sort((a, b) => Math.cos(a.phase) - Math.cos(b.phase))
+    .forEach(({ hue, phase }) => {
+      const y = (4 + COPPER_SWING * Math.sin(phase)) * s, h = COPPER_BAR * s;
+      const bar = ctx.createLinearGradient(0, y - h / 2, 0, y + h / 2);
+      bar.addColorStop(0, `hsl(${hue} 90% 12%)`);
+      bar.addColorStop(0.5, `hsl(${hue} 100% 82%)`);
+      bar.addColorStop(1, `hsl(${hue} 90% 12%)`);
+      ctx.fillStyle = bar;
+      ctx.fillRect(0, y - h / 2, 8 * s, h);
+    });
+}
+
+function drawScroller(ctx, s, now, text) {
+  const { amplitude, wavelength, speed } = SCROLL_WAVE;
+  const size = SCROLL_SIZE * s;
+  ctx.font = `900 ${size}px Impact, "Arial Black", sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 0.12 * s;
+  [...text].forEach((ch, i) => {
+    const x = 8.5 + i * SCROLL_ADVANCE - SCROLL_SPEED * now;
+    if (ch === " " || x < -1 || x > 9) return;
+    const y = 4 + amplitude * Math.sin((2 * Math.PI * x) / wavelength + speed * now);
+    const chrome = ctx.createLinearGradient(0, (y - 0.45 * SCROLL_SIZE) * s, 0, (y + 0.45 * SCROLL_SIZE) * s);
+    chrome.addColorStop(0, "#fff7c0");
+    chrome.addColorStop(0.45, "#f0a020");
+    chrome.addColorStop(0.55, "#8a3a00");
+    chrome.addColorStop(1, "#ffd860");
+    ctx.strokeStyle = "#140818";
+    ctx.strokeText(ch, x * s, y * s);
+    ctx.fillStyle = chrome;
+    ctx.fillText(ch, x * s, y * s);
+  });
+}
+
+/* Rotozoomer: the squares (but not the pieces) spin about the winning king, zooming out and in,
+   for `turns` whole turns, so they end back in place. `zoom` is the in-and-out swing and `out` the
+   overall zoom out, both as powers of e at the peak; `pulses` swings in and out per run; `fade`
+   (s) fades the squares in and out over the board's own. */
+const ROTOZOOM = { duration: 4200, turns: 2, zoom: 1.1, out: 0.4, pulses: 2, fade: 0.25 };
+
+/* Plasma: sums of sines, one of them rings round the mated king, looked up in a rainbow palette
+   that cycles. Worked out on a small canvas (`res` pixels a side) and smoothed up to the board,
+   under the pieces, with the dark squares shaded so the board still shows. Times in s. */
+const PLASMA = { duration: 4800, res: 48, fade: 0.4, cycle: 90, alpha: 0.88, shade: 0.28 };
+const PLASMA_PALETTE = Array.from({ length: 256 }, (_, i) => {
+  const a = (2 * Math.PI * i) / 256;
+  return [
+    128 + 127 * Math.sin(a),
+    128 + 127 * Math.sin(a + (2 * Math.PI) / 3),
+    128 + 127 * Math.sin(a + (4 * Math.PI) / 3),
+  ].map(Math.round);
+});
+
+function plasmaFrame(loser, now) {
+  const { res, cycle } = PLASMA;
+  const image = new ImageData(res, res), d = image.data;
+  const lx = loser.x * res, ly = loser.y * res;
+  for (let y = 0; y < res; y++) {
+    for (let x = 0; x < res; x++) {
+      const v = Math.sin(x / 7 + now * 1.3)
+        + Math.sin((y / 5 - now * 1.7) / 1.6)
+        + Math.sin((x + y) / 11 + now * 0.9)
+        + Math.sin(Math.hypot(x - lx, y - ly) / 3.2 - now * 5);
+      const [r, g, b] = PLASMA_PALETTE[(Math.floor(v * 40 + now * cycle) % 256 + 256) % 256];
+      const k = 4 * (y * res + x);
+      d[k] = r; d[k + 1] = g; d[k + 2] = b; d[k + 3] = 255;
+    }
+  }
+  return image;
+}
+
+/* Hyper Demon (Sorath, 2022): the board drops into a black void that spills past its edges, its
+   squares only a faint red lattice with a translucent wave rippling out of the mated king; the
+   other pieces turn to glass; prismatic streaks rush out of the king, faster the farther out, like
+   the game's fisheye; a swarm of red dagger shards spirals into him while his red and cyan ghosts
+   glitch apart. CSS 3D models float over it all: a vast translucent icosahedron cage round the
+   board, a red one hovering over the mated king, and cyan octahedron gems orbiting through the
+   cage. On impact the red one implodes, two inverted frames, burst rings, a shake, and the gems
+   fly out at the camera. Positions in board widths, times in s (ms in HYPER). */
+const HYPER = {
+  duration: 4400, hit: 2600, veil: 0.3, out: 0.7, streaks: 140, shards: 48, margin: 0.35, gems: 7,
+  glass: 0.55,
+};
+
+function hyperScene(seed) {
+  const random = seededRandom(seed);
+  return {
+    streaks: Array.from({ length: HYPER.streaks }, () => ({
+      angle: 2 * Math.PI * random(), speed: 0.45 + 0.6 * random(), phase: random(), hue: 360 * random(),
+    })),
+    shards: Array.from({ length: HYPER.shards }, () => ({
+      angle: 2 * Math.PI * random(), r: 0.45 + 0.5 * random(), spin: 1.6 + 1.4 * random(), size: 0.012 + 0.012 * random(),
+    })),
+  };
+}
+
+function drawHyper(ctx, size, now, scene, loser) {
+  const hit = HYPER.hit / 1000, end = HYPER.duration / 1000;
+  const env = Math.max(0, Math.min(1, now / HYPER.veil, (end - now) / HYPER.out));
+  const cx = loser.x * size, cy = loser.y * size;
+  const m = HYPER.margin * size;
+  ctx.globalCompositeOperation = "source-over";
+  const dark = ctx.createRadialGradient(size / 2, size / 2, 0.72 * size, size / 2, size / 2, (0.5 + HYPER.margin) * size);
+  dark.addColorStop(0, `rgb(0 0 0 / ${0.96 * env})`);
+  dark.addColorStop(1, "rgb(0 0 0 / 0)");
+  ctx.fillStyle = dark;
+  ctx.fillRect(-m, -m, size + 2 * m, size + 2 * m);
+  const s = size / 8;
+  for (let r = 0; r < 8; r++) {
+    for (let f = 0; f < 8; f++) {
+      const d = Math.hypot(f + 0.5 - loser.x * 8, r + 0.5 - loser.y * 8);
+      const wave = Math.max(0, Math.sin(d * 1.3 - now * 7)) ** 4;
+      ctx.fillStyle = `rgb(255 20 50 / ${(0.03 + 0.2 * wave) * env})`;
+      ctx.fillRect(f * s, r * s, s, s);
+      if ((r + f) % 2 === 0) {
+        ctx.fillStyle = `rgb(255 255 255 / ${0.06 * env})`;
+        ctx.fillRect(f * s, r * s, s, s);
+      }
+    }
+  }
+  ctx.strokeStyle = `rgb(255 40 70 / ${0.32 * env})`;
+  ctx.lineWidth = Math.max(1, size / 400);
+  ctx.beginPath();
+  for (let i = 0; i <= 8; i++) {
+    ctx.moveTo(i * s, 0); ctx.lineTo(i * s, size);
+    ctx.moveTo(0, i * s); ctx.lineTo(size, i * s);
+  }
+  ctx.stroke();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.lineCap = "round";
+  const rush = 0.75 * env * Math.min(1, 0.35 + now / hit);
+  scene.streaks.forEach(({ angle, speed, phase, hue }) => {
+    const d = (now * speed * (1 + now / hit) + phase) % 1;
+    const r = 0.03 + 1.3 * d ** 2.2, len = 0.02 + 0.35 * d ** 2.5;
+    const dx = Math.cos(angle), dy = Math.sin(angle);
+    ctx.strokeStyle = `hsl(${(hue + now * 240) % 360} 100% 65% / ${rush * d})`;
+    ctx.lineWidth = (0.003 + 0.012 * d) * size;
+    ctx.beginPath();
+    ctx.moveTo(cx + dx * r * size, cy + dy * r * size);
+    ctx.lineTo(cx + dx * (r + len) * size, cy + dy * (r + len) * size);
+    ctx.stroke();
+  });
+  if (now < hit) {
+    const k = now / hit;
+    ctx.globalCompositeOperation = "source-over";
+    scene.shards.forEach(({ angle, r, spin, size: w }) => {
+      const a = angle + spin * now * (1 + 3 * k), rr = r * (1 - k) ** 1.6;
+      const x = cx + Math.cos(a) * rr * size, y = cy + Math.sin(a) * rr * size;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(a + Math.PI / 2 + 0.6);
+      ctx.scale(w * size, w * size);
+      const dagger = (k) => {
+        ctx.beginPath();
+        ctx.moveTo(0, -3.2 * k); ctx.lineTo(k, 0); ctx.lineTo(0, 1.2 * k); ctx.lineTo(-k, 0);
+        ctx.fill();
+      };
+      ctx.fillStyle = `rgb(220 0 24 / ${env})`;
+      dagger(1);
+      ctx.fillStyle = `rgb(255 150 120 / ${env})`;
+      dagger(0.3);
+      ctx.restore();
+    });
+  } else {
+    const t = now - hit;
+    [["255 255 255", 0], ["255 40 60", 0.08], ["40 230 255", 0.16]].forEach(([rgb, lag]) => {
+      const u = t - lag;
+      if (u <= 0 || u > 0.7) return;
+      ctx.strokeStyle = `rgb(${rgb} / ${1 - u / 0.7})`;
+      ctx.lineWidth = (0.05 * (1 - u / 0.7) + 0.004) * size;
+      ctx.beginPath();
+      ctx.arc(cx, cy, u * 1.7 * size, 0, 2 * Math.PI);
+      ctx.stroke();
+    });
+  }
+  // Everything fades out towards the canvas's rim, so nothing ends at its edge.
+  const rim = ctx.createRadialGradient(size / 2, size / 2, 0.72 * size, size / 2, size / 2, (0.5 + HYPER.margin) * size);
+  rim.addColorStop(0, "#000");
+  rim.addColorStop(1, "rgb(0 0 0 / 0)");
+  ctx.globalCompositeOperation = "destination-in";
+  ctx.fillStyle = rim;
+  ctx.fillRect(-m, -m, size + 2 * m, size + 2 * m);
+  ctx.globalCompositeOperation = "source-over";
+}
+
+/* Polyhedra for the CSS 3D models: unit vertices and the triangles joining any three vertices an
+   `edge` apart from each other. */
+const PHI = (1 + Math.sqrt(5)) / 2;
+function polyhedron(points, edge) {
+  const close = (p, q) => Math.abs(Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) - edge) < 1e-6;
+  const faces = [];
+  points.forEach((a, i) => points.forEach((b, j) => points.forEach((c, k) => {
+    if (i < j && j < k && close(a, b) && close(b, c) && close(a, c)) faces.push([i, j, k]);
+  })));
+  const vertices = points.map((p) => p.map((v) => v / Math.hypot(...p)));
+  return { vertices, faces };
+}
+const ICOSAHEDRON = polyhedron([1, -1].flatMap((a) => [1, -1].flatMap((b) => [
+  [0, a, b * PHI], [a, b * PHI, 0], [b * PHI, 0, a],
+])), 2);
+const OCTAHEDRON = polyhedron([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], Math.SQRT2);
+
+/* A CSS 3D model of `shape`, `radius` px, in `parent`: an anchor (.hyper-model, to place and move)
+   holding a spinner (.hyper-spin, to turn) holding its faces, each a 100px right triangle mapped
+   onto three vertices by a matrix3d. `kind` picks the faces' look in the CSS. */
+function hyperModel(parent, shape, radius, kind) {
+  const model = element("hyper-model", parent);
+  const spin = element("hyper-spin", model);
+  const at = (i) => shape.vertices[i].map((v) => v * radius);
+  shape.faces.forEach(([i, j, k]) => {
+    const [a, b, c] = [at(i), at(j), at(k)];
+    const x = b.map((v, n) => (v - a[n]) / 100), y = c.map((v, n) => (v - a[n]) / 100);
+    const cross = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+    const n = cross.map((v) => v / Math.hypot(...cross));
+    const face = element(`hyper-face ${kind}`, spin);
+    face.style.transform = `matrix3d(${[...x, 0, ...y, 0, ...n, 0, ...a, 1].map((v) => +v.toFixed(5)).join(",")})`;
+  });
+  return { model, spin };
+}
+
+/* The Hyper Demon's floating models (see HYPER), in `over`; `loser` is the mated king's centre in
+   board widths. They're built in an 800px world (100px squares), scaled to fit the board as it
+   resizes. Returns their animations. */
+function hyperModels(over, loser, ms, hit) {
+  const S = 100;
+  const fade = element("hyper-fade", over);
+  const fit = () => { fade.style.scale = `${over.clientWidth / (8 * S)}`; };
+  fit();
+  const resize = new ResizeObserver(fit);
+  resize.observe(over);
+  setTimeout(() => resize.disconnect(), ms + 500);
+  const camera = element("hyper-camera", fade);
+  camera.style.perspective = `${12 * S}px`;
+  const place = (model, x, y) => { model.style.left = `${x}px`; model.style.top = `${y}px`; };
+  const turn = (spin, x, y, duration) => spin.animate([
+    { transform: "rotateX(0) rotateY(0)" }, { transform: `rotateX(${x}deg) rotateY(${y}deg)` },
+  ], { duration, easing: "linear", fill: "forwards" });
+
+  const cage = hyperModel(camera, ICOSAHEDRON, 5.4 * S, "cage");
+  place(cage.model, 4 * S, 4 * S);
+  const crown = hyperModel(camera, ICOSAHEDRON, 0.8 * S, "red");
+  place(crown.model, loser.x * 8 * S, loser.y * 8 * S);
+  const random = seededRandom(7);
+  const gems = Array.from({ length: HYPER.gems }, (_, i) => {
+    const gem = hyperModel(camera, OCTAHEDRON, (0.32 + 0.2 * random()) * S, "cyan");
+    place(gem.model, 4 * S, 4 * S);
+    const a0 = (2 * Math.PI * i) / HYPER.gems, R = (3.8 + 1.2 * random()) * S;
+    const path = Array.from({ length: 33 }, (_, k) => {
+      const t = (k / 32) * ms, a = a0 + 1.1 * (t / 1000);
+      const u = Math.max(0, (t - hit) / (ms - hit)) ** 2;
+      const r = R * (1 + 1.6 * u);
+      const z = Math.sin(a) * 2.4 * S + 8 * S * u;
+      return { translate: `${(Math.cos(a) * r).toFixed(1)}px ${(Math.sin(a) * 0.5 * r).toFixed(1)}px ${z.toFixed(1)}px` };
+    });
+    return [
+      gem.model.animate(path, { duration: ms, easing: "linear" }),
+      turn(gem.spin, 360 + 360 * random(), 540 + 540 * random(), ms),
+    ];
+  });
+  return [
+    fade.animate([
+      { opacity: 0 }, { opacity: 1, offset: 300 / ms }, { opacity: 1, offset: 1 - HYPER.out * 1000 / ms }, { opacity: 0 },
+    ], { duration: ms, fill: "forwards" }),
+    turn(cage.spin, 70, 160, ms),
+    cage.model.animate([{ scale: "0.6" }, { scale: "1", offset: 0.25, easing: "ease-out" }, { scale: "1.08", offset: hit / ms },
+      { scale: "1.5", offset: (hit + 500) / ms, easing: "ease-out" }, { scale: "1.6" }], { duration: ms, fill: "forwards" }),
+    turn(crown.spin, 720, 1080, hit),
+    crown.model.animate([
+      { scale: "0", translate: `0 0 ${0.6 * S}px` }, { scale: "1", offset: 400 / ms, easing: "ease-out" },
+      { scale: "1.2", translate: `0 ${-0.15 * S}px ${0.6 * S}px`, offset: (hit - 150) / ms, easing: "ease-in" },
+      { scale: "0", translate: `0 0 ${0.6 * S}px`, offset: hit / ms }, { scale: "0", translate: `0 0 ${0.6 * S}px` },
+    ], { duration: ms, fill: "forwards" }),
+    ...gems.flat(),
+  ];
+}
+
 export const ANIMATIONS = {
+  hyper: {
+    name: "Hyper Demon",
+    play({ under, over }, { loser, pieces, winnerKing, loserKing, orientation, boardEl }) {
+      const H = HYPER, ms = H.duration, hit = H.hit;
+      under.classList.add("unclipped");
+      over.classList.add("unclipped");
+      const scene = hyperScene(666);
+      const voidLayer = new CanvasAnimation(under, ms, (ctx, size, now) => drawHyper(ctx, size, now, scene, loser), H.margin);
+      voidLayer.canvas.classList.add("on-top");
+      const loserEl = pieces.find((el) => el.cgKey === loserKing);
+      const winnerEl = pieces.find((el) => el.cgKey === winnerKing);
+      const l = squareCorner(loserKing, orientation);
+      const art = getComputedStyle(loserEl).backgroundImage;
+      const random = seededRandom(13);
+      const ghost = (className, sign) => {
+        const g = element(`hyper-ghost ${className}`, under);
+        g.style.left = `${l.x * 12.5}%`;
+        g.style.top = `${l.y * 12.5}%`;
+        g.style.maskImage = g.style.webkitMaskImage = art;
+        const jitter = Array.from({ length: 14 }, (_, i) => ({
+          translate: `${sign * (4 + 10 * random())}% ${(random() - 0.5) * 12}%`, opacity: 0.9,
+          offset: (0.25 + (0.75 * i) / 14) * (hit / ms), easing: "steps(1, end)",
+        }));
+        return g.animate([
+          { translate: "0 0", opacity: 0 }, { translate: "0 0", opacity: 0, offset: 0.2 * (hit / ms) },
+          ...jitter,
+          { translate: "0 0", opacity: 1, offset: hit / ms, easing: "ease-out" },
+          { translate: `${sign * 90}% 0`, opacity: 0, offset: (hit + 450) / ms }, { translate: `${sign * 90}% 0`, opacity: 0 },
+        ], { duration: ms, fill: "forwards" });
+      };
+      const flash = element("hyper-flash", over);
+      const models = hyperModels(over, loser, ms, hit);
+      const glass = pieces.filter((el) => el !== loserEl && el !== winnerEl).map((el) => el.animate([
+        { opacity: 1 }, { opacity: H.glass, offset: 400 / ms }, { opacity: H.glass, offset: 1 - H.out * 1000 / ms }, { opacity: 1 },
+      ], { duration: ms }));
+      over.append(flash);
+      return [
+        voidLayer,
+        ...models,
+        ...glass,
+        ghost("red", -1),
+        ghost("cyan", 1),
+        flash.animate([
+          { opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 0, offset: 0.5 },
+          { opacity: 1, offset: 0.8 }, { opacity: 0, offset: 0.9 }, { opacity: 0 },
+        ].map((k) => ({ ...k, easing: "steps(1, end)" })), { duration: 200, delay: hit }),
+        boardEl.animate([
+          { translate: "0 0" }, { translate: "0 1.4%", offset: 0.15 },
+          { translate: "-.7% -.6%", offset: 0.4 }, { translate: ".3% .3%", offset: 0.7 }, { translate: "0 0" },
+        ], { duration: 400, delay: hit, easing: "ease-out" }),
+        winnerEl.animate([
+          { translate: "0 0", easing: "ease-out" }, { translate: "0 -30%", offset: 0.25, easing: "ease-in" },
+          { translate: "0 0", offset: 0.5, easing: "ease-out" }, { translate: "0 -30%", offset: 0.75, easing: "ease-in" },
+          { translate: "0 0" },
+        ], { duration: 900, delay: hit + 500 }),
+      ];
+    },
+  },
+  plasma: {
+    name: "Plasma",
+    play({ under }, { loser, pieces, winnerKing }) {
+      const P = PLASMA, ms = P.duration;
+      const small = document.createElement("canvas");
+      small.width = small.height = P.res;
+      const smallCtx = small.getContext("2d");
+      const draw = (ctx, size, now) => {
+        smallCtx.putImageData(plasmaFrame(loser, now), 0, 0);
+        const fade = Math.max(0, Math.min(1, now / P.fade, (ms / 1000 - now) / P.fade));
+        ctx.globalAlpha = P.alpha * fade;
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(small, 0, 0, size, size);
+        ctx.globalAlpha = P.shade * fade;
+        ctx.fillStyle = "#000";
+        const s = size / 8;
+        for (let r = 0; r < 8; r++) for (let f = (r + 1) % 2; f < 8; f += 2) ctx.fillRect(f * s, r * s, s, s);
+      };
+      const glow = new CanvasAnimation(under, ms, draw);
+      glow.canvas.classList.add("on-top");
+      const winnerEl = pieces.find((el) => el.cgKey === winnerKing);
+      return [
+        glow,
+        winnerEl.animate([
+          { translate: "0 0", easing: "ease-out" }, { translate: "0 -30%", offset: 0.25, easing: "ease-in" },
+          { translate: "0 0", offset: 0.5, easing: "ease-out" }, { translate: "0 -30%", offset: 0.75, easing: "ease-in" },
+          { translate: "0 0" },
+        ], { duration: 900, delay: 600 }),
+      ];
+    },
+  },
+  rotozoom: {
+    name: "Rotozoomer",
+    play({ under }, { centre, pieces, winnerKing, boardEl }) {
+      const style = getComputedStyle(boardEl);
+      const light = style.getPropertyValue("--cg-light").trim() || "#f0d9b5";
+      const dark = style.getPropertyValue("--cg-dark").trim() || "#b58863";
+      const R = ROTOZOOM;
+      const ms = R.duration;
+      const tiles = new Map();
+      // A 2 by 2 squares tile, light at the top left like a8 (or h1), drawn once per size.
+      const tile = (ctx, s) => {
+        if (!tiles.has(s)) {
+          const c = document.createElement("canvas");
+          c.width = c.height = 2 * s;
+          const t = c.getContext("2d");
+          t.fillStyle = light;
+          t.fillRect(0, 0, 2 * s, 2 * s);
+          t.fillStyle = dark;
+          t.fillRect(s, 0, s, s);
+          t.fillRect(0, s, s, s);
+          tiles.set(s, ctx.createPattern(c, "repeat"));
+        }
+        return tiles.get(s);
+      };
+      const draw = (ctx, size, now) => {
+        const s = size / 8, px = Math.ceil(s);
+        const u = now / (ms / 1000);
+        const ease = u * u * (3 - 2 * u);
+        const swell = Math.sin(Math.PI * u) ** 2;
+        const angle = 2 * Math.PI * R.turns * ease;
+        const zoom = Math.exp(swell * R.zoom * Math.sin(2 * Math.PI * R.pulses * u - Math.PI / 2) - swell * R.out);
+        const kx = centre.x * size, ky = centre.y * size;
+        ctx.globalAlpha = Math.min(1, now / R.fade, (ms / 1000 - now) / R.fade);
+        ctx.translate(kx, ky);
+        ctx.rotate(angle);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-kx, -ky);
+        ctx.scale(s / px, s / px);
+        ctx.fillStyle = tile(ctx, px);
+        const reach = (12 * px) / zoom, cx = (kx * px) / s, cy = (ky * px) / s;
+        ctx.fillRect(cx - reach, cy - reach, 2 * reach, 2 * reach);
+      };
+      const floor = new CanvasAnimation(under, ms, draw);
+      floor.canvas.classList.add("on-top");
+      const winnerEl = pieces.find((el) => el.cgKey === winnerKing);
+      return [
+        floor,
+        winnerEl.animate([
+          { translate: "0 0", easing: "ease-out" }, { translate: "0 -30%", offset: 0.25, easing: "ease-in" },
+          { translate: "0 0", offset: 0.5, easing: "ease-out" }, { translate: "0 -30%", offset: 0.75, easing: "ease-in" },
+          { translate: "0 0" },
+        ], { duration: 900, delay: ms - 500 }),
+      ];
+    },
+  },
   replay: {
     name: "Replay",
     play({ over }, { cg, orientation, restoreBoard, boardEl, replay = REPLAY_GAME }) {
@@ -4162,6 +4773,153 @@ export const ANIMATIONS = {
       ];
     },
   },
+  stamp: {
+    name: "Rubber stamp",
+    play({ over }, { pieces, winnerKing, boardEl }) {
+      const ms = STAMP_MS, S = STAMP;
+      const at = (t) => t / ms;
+      over.classList.add("unclipped");
+      const kingEl = pieces.find((el) => el.cgKey === winnerKing);
+      const ink = element("stamp-ink", over);
+      ink.style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(STAMP_INK_SVG)}")`;
+      const shadow = element("stamp-shadow", over);
+      const fade = element("stamp-fade", over);
+      const stamp = element("stamp", element("stamp-camera", fade));
+      buildStamp(stamp);
+
+      // Where the stamp is, and its shadow (cast down and to the right, softer and fainter higher up).
+      const keys = [
+        [0, { swing: 80, lift: 30, dx: 18, dy: -60, spin: -30 }, "cubic-bezier(.3, .5, .7, 1)"],
+        [140, { swing: 40, lift: 6 }, "cubic-bezier(.6, 0, 1, .7)"],
+        [S.hit, {}, "ease-out"],
+        [S.squash, { sz: 0.88 }, "ease-out"],
+        [S.lift, {}, "cubic-bezier(.4, 0, .8, .6)"],
+        [S.gone, { swing: 80, lift: 45, dx: -12, dy: -80, spin: 8 }, "linear"],
+        [ms, { swing: 80, lift: 45, dx: -12, dy: -80, spin: 8 }, "linear"],
+      ];
+      const height = (p) => (p.lift ?? 0) + 0.5 * (p.swing ?? 0);
+      const shake = (t, size) => boardEl.animate([
+        { translate: "0 0" }, { translate: `0 ${size}%` }, { translate: `${-size * 0.4}% ${-size * 0.5}%` },
+        { translate: `${size * 0.2}% ${size * 0.2}%` }, { translate: "0 0" },
+      ], { duration: 220, delay: t, easing: "linear" });
+      return [
+        stamp.animate(keys.map(([t, p, easing]) => ({ transform: stampPose(p), offset: at(t), easing })),
+          { duration: ms, fill: "forwards" }),
+        fade.animate([
+          { opacity: 0 }, { opacity: 1, offset: at(100) }, { opacity: 1, offset: at(S.gone - 200) },
+          { opacity: 0, offset: at(S.gone) }, { opacity: 0 },
+        ], { duration: ms, fill: "forwards" }),
+        shadow.animate(keys.map(([t, p, easing]) => {
+          const h = height(p);
+          return {
+            transform: `translate(${(p.dx ?? 0) + 0.25 * h}cqw, ${(p.dy ?? 0) + 0.15 * h}cqw) rotate(${p.spin ?? STAMP_ANGLE}deg) scale(${1 + h / 120})`,
+            opacity: t === 0 || t >= S.gone ? 0 : 0.55 * Math.max(0, 1 - h / 70), offset: at(t), easing,
+          };
+        }), { duration: ms, fill: "forwards" }),
+        // Wet and dark as the stamp lifts, drying lighter; gone before the end.
+        ink.animate([
+          { opacity: 0 }, { opacity: 0, offset: at(S.hit) }, { opacity: 0.85, offset: at(S.hit) },
+          { opacity: 0.85, offset: at(S.lift), easing: "ease-out" }, { opacity: 0.62, offset: at(S.lift + 900) },
+          { opacity: 0.62, offset: at(S.fade), easing: "ease-in" }, { opacity: 0 },
+        ], { duration: ms, fill: "forwards" }),
+        shake(S.hit, 1.2),
+        kingEl.animate([
+          { translate: "0 0", easing: "ease-out" }, { translate: "0 -30%", offset: 0.25, easing: "ease-in" },
+          { translate: "0 0", offset: 0.5, easing: "ease-out" }, { translate: "0 -30%", offset: 0.75, easing: "ease-in" },
+          { translate: "0 0" },
+        ], { duration: 900, delay: S.cheer }),
+      ];
+    },
+  },
+  boing: {
+    name: "Boing ball",
+    play({ over }, { centre, loser, pieces, winnerKing, loserKing, orientation, boardEl }) {
+      over.classList.add("unclipped");
+      const K = { x: centre.x * 8, y: centre.y * 8 }, L = { x: loser.x * 8, y: loser.y * 8 };
+      const left = K.x + L.x < 8;
+      const S = { x: left ? -2.5 : 10.5, y: 1 }, E = { x: left ? 11 : -3, y: -1 };
+      const { segments, landings, end } = boingFlight(K, L, S, E, 5);
+      const hit = landings[landings.length - 1];
+      const pop = hit + BOING_KING_POP;
+      const ms = Math.max(end, pop + 0.5) * 1000 + 200;
+      const loserEl = pieces.find((el) => el.cgKey === loserKing);
+      const winnerEl = pieces.find((el) => el.cgKey === winnerKing);
+      const l = squareCorner(loserKing, orientation);
+      const king = element("boing-king", over);
+      king.style.left = `${l.x * 12.5}cqw`;
+      king.style.top = `${l.y * 12.5}cqw`;
+      const piece = document.createElement("piece");
+      piece.className = loserEl.className;
+      king.append(piece);
+
+      const draw = (ctx, size, now) => {
+        const seg = segments.find((s) => now < s.t0 + s.dur);
+        if (!seg) return;
+        const s = size / 8;
+        const u = (now - seg.t0) / seg.dur;
+        const x = seg.from.x + (seg.to.x - seg.from.x) * u;
+        const y = seg.from.y + (seg.to.y - seg.from.y) * u;
+        const h = Math.max(0, seg.h(u));
+        const R = BOING_R * s;
+        // Squashed for a moment at each bounce, about its bottom.
+        const near = Math.min(...landings.map((t) => Math.abs(now - t)));
+        const squash = 0.2 * Math.max(0, 1 - near / 0.06);
+        ctx.globalAlpha = Math.min(1, now / 0.12);
+        ctx.fillStyle = `rgb(40 10 60 / ${0.38 * Math.max(0, 1 - h / 8)})`;
+        ctx.beginPath();
+        ctx.ellipse((x + 0.35) * s, (y + 0.3) * s, R * (1 + h / 14), 0.45 * R * (1 + h / 14), 0, 0, 2 * Math.PI);
+        ctx.fill();
+        const cx = x * s, cy = (y - h - 0.2) * s;
+        ctx.save();
+        ctx.translate(cx, cy + R);
+        ctx.scale(1 + squash, 1 - squash);
+        drawBoing(ctx, 0, -R, R, (left ? 1 : -1) * BOING_SPIN * now);
+        ctx.restore();
+      };
+      const shake = (t) => boardEl.animate([
+        { translate: "0 0" }, { translate: "0 1.2%" }, { translate: "-.5% -.6%" }, { translate: ".3% .3%" }, { translate: "0 0" },
+      ], { duration: 240, delay: t, easing: "linear" });
+      const at = (t) => (t * 1000) / ms;
+      const ball = new CanvasAnimation(over, ms, draw, 0.4);
+      ball.canvas.classList.add("boing");
+      return [
+        loserEl.animate([{ opacity: 0 }, { opacity: 0 }], { duration: ms }),
+        king.animate([
+          { scale: "1 1" }, { scale: "1 1", offset: at(hit - 0.07), easing: "ease-in" },
+          { scale: "1.35 .22", offset: at(hit) }, { scale: "1.35 .22", offset: at(pop), easing: "cubic-bezier(.2, 1.6, .5, 1)" },
+          { scale: "1 1", offset: at(pop + 0.45) }, { scale: "1 1" },
+        ], { duration: ms, fill: "forwards" }),
+        ball,
+        shake(hit * 1000),
+        winnerEl.animate([
+          { translate: "0 0", easing: "ease-out" }, { translate: "0 -30%", offset: 0.25, easing: "ease-in" },
+          { translate: "0 0", offset: 0.5, easing: "ease-out" }, { translate: "0 -30%", offset: 0.75, easing: "ease-in" },
+          { translate: "0 0" },
+        ], { duration: 900, delay: (hit + 0.3) * 1000 }),
+      ];
+    },
+  },
+  copper: {
+    name: "Copper bars",
+    play({ under, over }, { pieces, winnerKing }) {
+      const winnerEl = pieces.find((el) => el.cgKey === winnerKing);
+      const side = winnerEl.classList.contains("white") ? "WHITE" : "BLACK";
+      const text = `*** CHECKMATE *** ${side} WINS ***`;
+      const scrollEnd = (0.5 + text.length * SCROLL_ADVANCE + 1) / SCROLL_SPEED;
+      const ms = scrollEnd * 1000 + 400;
+      const end = ms / 1000;
+      const fade = (now) => Math.min(1, now / 0.3, (end - now) / 0.4);
+      const bars = new CanvasAnimation(under, ms, (ctx, size, now) => drawCopper(ctx, size / 8, now, 0.92 * fade(now)));
+      const scroller = new CanvasAnimation(over, ms, (ctx, size, now) => drawScroller(ctx, size / 8, now, text));
+      bars.canvas.classList.add("on-top");
+      scroller.canvas.classList.add("on-top");
+      const hop = (delay) => winnerEl.animate([
+        { translate: "0 0", easing: "ease-out" }, { translate: "0 -30%", offset: 0.5, easing: "ease-in" },
+        { translate: "0 0" },
+      ], { duration: 450, delay });
+      return [bars, scroller, hop(ms - 1400), hop(ms - 950)];
+    },
+  },
   slabs: {
     name: "Thick pieces",
     play({ over }, { centre, pieces, winnerKing, loserKing, orientation, cgBoard, coords, boardEl }) {
@@ -4420,8 +5178,8 @@ export const ANIMATIONS = {
 // or one of play.js's WIN_ANIMATIONS at random after beating a human; the others (on fire, K.O.,
 // sunburst, standees, rising blocks, thick pieces, flip panels, inverting sunburst, throne stairs,
 // shatter and rewind, pencil sketch, super cut-in, manga panels, paint splash, Rubik's ranks, manga ink,
-// 8-bit, bazooka, woodcut, blueprint, stained glass, halftone) are experiments, shown only on the
-// demo page.
+// 8-bit, bazooka, woodcut, blueprint, stained glass, halftone, rubber stamp, Boing ball, copper
+// bars, rotozoomer, plasma, Hyper Demon) are experiments, shown only on the demo page.
 
 /* When a handle ends, in ms from the start (Infinity for one that never does). */
 function endTime(handle) {

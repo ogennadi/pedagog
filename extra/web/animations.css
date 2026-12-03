@@ -553,6 +553,71 @@ canvas.pixel-box { left: calc(8 * 100cqw / 128); width: calc(112 * 100cqw / 128)
 .halftone-bubble .line { stroke: #111; stroke-width: .07; stroke-linejoin: round; }
 .halftone-bubble text { fill: #111; font: italic 900 .4px "Arial Black", Impact, sans-serif; letter-spacing: -.01px; }
 
+/* Rubber stamp: the ink (multiplied, so the pieces show through) and the stamp's shadow, both
+   centred on the board; the stamp, a CSS 3D model built by animations.js round a point at the
+   board's centre, seen from a camera off below the board so its front and handle show. Faded by
+   .stamp-fade, outside the 3D, so fading doesn't flatten it. */
+.stamp-ink, .stamp-shadow {
+  position: absolute; left: 50%; top: 50%; width: 78cqw; height: 28cqw; translate: -50% -50%; opacity: 0;
+}
+.stamp-ink { rotate: -9deg; background: center / 100% 100% no-repeat; mix-blend-mode: multiply; }
+.stamp-shadow { border-radius: 2cqw; background: rgb(20 10 0); filter: blur(1.6cqw); }
+.stamp-fade { position: absolute; inset: 0; opacity: 0; }
+.stamp-camera { position: absolute; inset: 0; perspective: 160cqw; perspective-origin: 42% 125%; }
+.stamp { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; }
+.stamp-face { position: absolute; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.stamp-face.wood {
+  background:
+    repeating-linear-gradient(88deg, transparent 0 1.4cqw, hsl(28 45% calc(var(--l) * 30%) / .35) 1.4cqw 1.7cqw, transparent 1.7cqw 3.1cqw),
+    hsl(30 48% calc(var(--l) * 46%));
+}
+.stamp-face.wood.top { border-radius: .4cqw; }
+.stamp-label {
+  position: absolute; inset: 14% 8%; border-radius: .6cqw;
+  background: rgb(246 240 222) center / 92% 84% no-repeat; box-shadow: 0 0 0 .3cqw rgb(120 80 40 / .5);
+}
+.stamp-face.rubber { background: hsl(352 55% calc(var(--l) * 24%)); }
+.stamp-face.rubber.bottom { background: rgb(160 14 28); }
+.stamp-face.handle { background: hsl(18 38% calc(var(--l) * 24%)); }
+.stamp-face.knob {
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 34%, hsl(20 40% calc(var(--l) * 48%)), hsl(18 38% calc(var(--l) * 24%)) 70%);
+}
+body:has(.fx .stamp) { overflow-x: clip; }
+
+/* Boing ball: the mated king's stand-in, flattened about his feet; the ball is a canvas over him. */
+.boing-king { position: absolute; width: 12.5cqw; height: 12.5cqw; transform-origin: 50% 90%; }
+.boing-king piece { inset: 0; width: 100%; height: 100%; will-change: auto; }
+body:has(.fx canvas.boing) { overflow-x: clip; }
+
+/* Hyper Demon: the mated king's red and cyan ghosts (his own art as a mask), glitching behind him
+   over the void, and an impact frame that inverts the board. */
+.hyper-ghost {
+  position: absolute; z-index: 1; width: 12.5%; height: 12.5%; mix-blend-mode: screen; opacity: 0;
+  mask-size: cover; -webkit-mask-size: cover;
+}
+.hyper-ghost.red { background: #ff1838; }
+.hyper-ghost.cyan { background: #18e8ff; }
+.hyper-flash { position: absolute; inset: 0; backdrop-filter: invert(1); opacity: 0; }
+/* Its floating CSS 3D models: faces are 100px right triangles, translucent with bright edges. */
+.hyper-fade { position: absolute; left: 0; top: 0; width: 800px; height: 800px; transform-origin: 0 0; pointer-events: none; }
+.hyper-camera { position: absolute; inset: 0; transform-style: preserve-3d; }
+.hyper-model, .hyper-spin { position: absolute; width: 0; height: 0; transform-style: preserve-3d; }
+.hyper-face {
+  position: absolute; left: 0; top: 0; width: 100px; height: 100px; transform-origin: 0 0;
+  clip-path: polygon(0 0, 100% 0, 0 100%); backface-visibility: visible;
+}
+.hyper-face.cage {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M0 0H100L0 100Z' fill='%23000' fill-opacity='.16' stroke='%23ff2848' stroke-opacity='.55' stroke-width='1.2'/%3E%3C/svg%3E");
+}
+.hyper-face.red {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M0 0H100L0 100Z' fill='%23ff1030' fill-opacity='.22' stroke='%23ff8090' stroke-width='4'/%3E%3C/svg%3E");
+}
+.hyper-face.cyan {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M0 0H100L0 100Z' fill='%2318e8ff' fill-opacity='.25' stroke='%23c8fcff' stroke-width='4'/%3E%3C/svg%3E");
+}
+body:has(.fx .hyper-fade) { overflow: clip; }
+
 /* Sunburst: rays turning slowly round the winning king, under a warm glow. */
 /* 300% of the board wide, so the rays reach every corner from any square. Radial stops use
    closest-side, so 100% is the element's edge, 1.5 boards from the king. */

@@ -91,6 +91,34 @@ Favourites so far: flipping, coronation, explosion, conga line.
     - The lasting hole and smoke need a layer that outlives `playWin`,
       cleared when the game page starts a new game.
 
+## Demoscene
+
+Classic demo effects (Second Reality, State of the Art, Amiga
+cracktros); most run fine at low resolution on a canvas.
+
+23. Boing ball: the Amiga's checkered ball bounces across the board and
+    flattens the mated king.
+24. Infinite checkerboard floor: the board tilts into an endless
+    scrolling chessboard plane under a copper-bar sky.
+25. Rotozoomer: the board tiles for ever and spins and zooms round the
+    winning king.
+26. Plasma: colour-cycling plasma on the squares, under the pieces.
+27. Copper bars and a sine scroller spelling CHECKMATE.
+28. Water ripple: rings spread from the mated king's square across the
+    board.
+29. Lens: a magnifying bubble bounces over the board.
+30. Twister: each rank twists like a twister bar.
+31. Glenz vectors: a translucent, faceted king in CSS 3D.
+32. Tunnel: fly down a tunnel of board squares into the mated king.
+33. Starfield with a 3D dot crown.
+34. Rotoscoped dancers: the winning king dances in silhouette against
+    flashing colours (State of the Art).
+35. Hyper Demon (the game, 2022): the board drops into a void,
+    prismatic streaks rush out of the mated king, red shards spiral into
+    him and his red and cyan ghosts glitch apart, then an inverted
+    impact frame.
+- Not feasible: raymarched 4k intros (Elevated) need WebGL.
+
 ## Built (on the demo page, to review)
 
 - 1 + 2. Inverting sunburst (`burst`): rising blocks under two
@@ -108,3 +136,10 @@ Favourites so far: flipping, coronation, explosion, conga line.
   stained glass (`stained`), halftone (`halftone`).
 - 21. Bazooka (`bazooka`): the hole goes through the board to the page
   behind; on the demo page only (the lasting hole isn't wired in yet).
+- 22. Rubber stamp (`stamp`): a CSS 3D rubber stamp swings down and
+  stamps CHECKMATE across the board in translucent red ink.
+- 23. Boing ball (`boing`).
+- 25. Rotozoomer (`rotozoom`).
+- 26. Plasma (`plasma`).
+- 35. Hyper Demon (`hyper`).
+- 27. Copper bars and a sine scroller (`copper`).
