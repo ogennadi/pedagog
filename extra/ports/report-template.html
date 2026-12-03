@@ -52,56 +52,56 @@ class, are numbered under it (20.1). Every interface field is
   <span class="d">The castling geometry of one game: each right&rsquo;s rook square (by <code>Right</code>), and the rights that survive a move from or to each square. All positions in a game share one.</span></li>
 <li><span class="n">T3</span><code>type <b>Colour</b> = typeof WHITE | typeof BLACK</code>
   <span class="d">The side to move or a piece&rsquo;s owner: 0 or 1.</span></li>
-<li><span class="n">T4</span><code>class <b>Draft</b> { board: Board; pieceCount: PieceCounts; kingSq: [Square, Square]; key: Key }</code>
-  <span class="d">The scratch copy that <code>makeMove</code> turns into the next position. Its board, piece counts, king squares and key change together, through <code>lift</code> and <code>put</code> (43). The arrays are fresh copies; <code>key</code> is mutable.</span></li>
-<li><span class="n">T5</span><code>type <b>File</b> = number</code>
+<li><span class="n">T4</span><code>type <b>File</b> = number</code>
   <span class="d">A square&rsquo;s file, 0&ndash;7 (a = 0).</span></li>
-<li><span class="n">T6</span><code>type <b>Go</b> = { [K in GoNumber]?: number } &amp; { infinite?: boolean }</code>
+<li><span class="n">T5</span><code>type <b>Go</b> = { [K in GoNumber]?: number } &amp; { infinite?: boolean }</code>
   <span class="d">A parsed &ldquo;go&rdquo; command: whichever of those numbers it gave, plus <code>infinite</code>.</span></li>
-<li><span class="n">T7</span><code>type <b>GoNumber</b> = typeof GO_NUMBERS[number]</code>
+<li><span class="n">T6</span><code>type <b>GoNumber</b> = typeof GO_NUMBERS[number]</code>
   <span class="d">The name of a number a &ldquo;go&rdquo; command may carry: <code>wtime</code>, <code>btime</code>, <code>winc</code>, <code>binc</code>, <code>movestogo</code>, <code>depth</code>, <code>nodes</code> or <code>movetime</code>.</span></li>
-<li><span class="n">T8</span><code>type <b>Index64</b> = number</code>
+<li><span class="n">T7</span><code>type <b>Index64</b> = number</code>
   <span class="d">A square from 0 (a1) to 63 (h8), whatever the board layout.</span></li>
-<li><span class="n">T9</span><code>interface <b>Io</b> { out(line: string): void; now(): Millis; shouldStop(): boolean }</code>
+<li><span class="n">T8</span><code>interface <b>Io</b> { out(line: string): void; now(): Millis; shouldStop(): boolean }</code>
   <span class="d">How <code>uciCommand</code> talks to the world: output, a clock and a stop request.</span></li>
-<li><span class="n">T10</span><code>type <b>Key</b> = number</code>
+<li><span class="n">T9</span><code>type <b>Key</b> = number</code>
   <span class="d">A 32-bit Zobrist key, held as a signed 32-bit integer.</span></li>
-<li><span class="n">T11</span><code>type <b>KingSquares</b> = readonly [Square, Square]</code>
+<li><span class="n">T10</span><code>type <b>KingSquares</b> = readonly [Square, Square]</code>
   <span class="d">Each colour&rsquo;s king square.</span></li>
-<li><span class="n">T12</span><code>interface <b>Limits</b> { depth: number; nodes: number; softMs: Millis; hardMs: Millis }</code>
+<li><span class="n">T11</span><code>interface <b>Limits</b> { depth: number; nodes: number; softMs: Millis; hardMs: Millis }</code>
   <span class="d">How far and how long to search. After <code>softMs</code> no new depth starts; at <code>hardMs</code> the search is cut off. <code>nodes</code> 0 means no limit.</span></li>
-<li><span class="n">T13</span><code>interface <b>Line</b> { score: Score; pv: Pv }</code>
+<li><span class="n">T12</span><code>interface <b>Line</b> { score: Score; pv: Pv }</code>
   <span class="d">A score and the line of best play that produces it.</span></li>
-<li><span class="n">T14</span><code>type <b>Millis</b> = number</code>
+<li><span class="n">T13</span><code>type <b>Millis</b> = number</code>
   <span class="d">Milliseconds.</span></li>
-<li><span class="n">T15</span><code>type <b>Move</b> = number</code>
+<li><span class="n">T14</span><code>type <b>Move</b> = number</code>
   <span class="d">A packed move: from, to, promotion and move type. No move encodes as 0, <code>NO_MOVE</code>. It stays a plain number, so a <code>Pv</code> is an array of numbers, not of objects.</span></li>
-<li><span class="n">T16</span><code>type <b>MoveType</b> = number</code>
+<li><span class="n">T15</span><code>type <b>MoveType</b> = number</code>
   <span class="d">How a move is made: normal, <code>FLAG_EP</code> or <code>FLAG_CASTLE</code>.</span></li>
-<li><span class="n">T17</span><code>type <b>Piece</b> = number</code>
+<li><span class="n">T16</span><code>type <b>Piece</b> = number</code>
   <span class="d">A piece type plus colour &lt;&lt; 3, or <code>EMPTY</code>.</span></li>
-<li><span class="n">T18</span><code>type <b>PieceCounts</b> = Int8Array</code>
+<li><span class="n">T17</span><code>type <b>PieceCounts</b> = Int8Array</code>
   <span class="d">16 entries: a count per <code>Piece</code>.</span></li>
-<li><span class="n">T19</span><code>type <b>PieceType</b> = number</code>
+<li><span class="n">T18</span><code>type <b>PieceType</b> = number</code>
   <span class="d">Pawn (<code>PAWN</code> 1) to king (<code>KING</code> 6).</span></li>
-<li><span class="n">T20</span><code>interface <b>Position</b> { board: Board; kingSq: KingSquares; pieceCount: PieceCounts; sideToMove: Colour; castlingRights: Rights; castle: Castle; epSquare: Square; halfmoveClock: number; key: Key; gamePly: number; capturedPiece: Piece; previous: Position | null }</code>
+<li><span class="n">T19</span><code>interface <b>Position</b> { board: Board; kingSq: KingSquares; pieceCount: PieceCounts; sideToMove: Colour; castlingRights: Rights; castle: Castle; epSquare: Square; halfmoveClock: number; key: Key; gamePly: number; capturedPiece: Piece; previous: Position | null }</code>
   <span class="d">An immutable position. <code>previous</code> links to the position before the last move (<code>null</code> at the start), which is all repetition detection needs. <code>capturedPiece</code> is the piece the last move took from its destination square (<code>EMPTY</code> for en passant).</span></li>
-<li><span class="n">T21</span><code>type <b>PsqTable</b> = Int16Array</code>
+<li><span class="n">T20</span><code>type <b>PsqTable</b> = Int16Array</code>
   <span class="d">16&nbsp;&times;&nbsp;64 entries, indexed <code>piece * 64 + index64(sq)</code>.</span></li>
-<li><span class="n">T22</span><code>type <b>Pv</b> = readonly Move[]</code>
+<li><span class="n">T21</span><code>type <b>Pv</b> = readonly Move[]</code>
   <span class="d">A line of moves, best play first.</span></li>
-<li><span class="n">T23</span><code>type <b>Rank</b> = number</code>
+<li><span class="n">T22</span><code>type <b>Rank</b> = number</code>
   <span class="d">A square&rsquo;s rank, 0&ndash;7 (rank 1 = 0).</span></li>
-<li><span class="n">T24</span><code>interface <b>Result</b> { bestMove: Move; depth: number; score: Score; nodes: number; elapsed: Millis; pv: Pv }</code>
+<li><span class="n">T23</span><code>interface <b>Result</b> { bestMove: Move; depth: number; score: Score; nodes: number; elapsed: Millis; pv: Pv }</code>
   <span class="d">One finished depth: the move to play, its score and the line of best play behind it.</span></li>
-<li><span class="n">T25</span><code>type <b>Right</b> = number</code>
+<li><span class="n">T24</span><code>type <b>Right</b> = number</code>
   <span class="d">One castling right, 0&ndash;3: white kingside, white queenside, black kingside, black queenside.</span></li>
-<li><span class="n">T26</span><code>type <b>Rights</b> = number</code>
+<li><span class="n">T25</span><code>type <b>Rights</b> = number</code>
   <span class="d">A 4-bit set of <code>Right</code>s.</span></li>
-<li><span class="n">T27</span><code>interface <b>LevelSettings</b> { depth: number; deeperPermille: number; blunderWindow: Score; blunderPermille: number; vision: number }</code>
+<li><span class="n">T26</span><code>interface <b>LevelSettings</b> { depth: number; deeperPermille: number; blunderWindow: Score; blunderPermille: number; vision: number }</code>
   <span class="d">One level&rsquo;s settings. <code>LEVEL_SETTINGS</code> is a <code>readonly LevelSettings[]</code>, level <em>n</em> at index <em>n</em>&nbsp;&minus;&nbsp;1. Level 1&rsquo;s row is all zeros, because the random mover ignores its settings.</span></li>
-<li><span class="n">T28</span><code>type <b>Score</b> = number</code>
+<li><span class="n">T27</span><code>type <b>Score</b> = number</code>
   <span class="d">Centipawns for the side to move.</span></li>
+<li><span class="n">T28</span><code>class <b>Scratch</b> { board: Board; pieceCount: PieceCounts; kingSq: [Square, Square]; key: Key }</code>
+  <span class="d">The scratch copy that <code>makeMove</code> turns into the next position. Its board, piece counts, king squares and key change together, through <code>lift</code> and <code>put</code> (41). The arrays are fresh copies; <code>key</code> is mutable.</span></li>
 <li><span class="n">T29</span><code>class <b>Search</b> { limits; skill; io; unseen: Pv; startTime: Millis; nodes: number; stopped: boolean; rootDepth: number }</code>
   <span class="d">The working state of one <code>think</code> call. Only <code>nodes</code>, <code>stopped</code> and <code>rootDepth</code> change; it is the only mutable state the search has. Its methods are under 20.</span></li>
 <li><span class="n">T30</span><code>interface <b>SearchIo</b> { now(): Millis; shouldStop(): boolean; onInfo(result: Result): void }</code>
@@ -228,10 +228,10 @@ class, are numbered under it (20.1). Every interface field is
   <span class="d">Whether a castling right is held.</span></li>
 <li><span class="n">40</span><code><b>isKingside</b>(right: Right): boolean</code>
   <span class="d">Whether a castling right is kingside.</span></li>
-<li><span class="n">41</span><code>class <b>Draft</b></code>
+<li><span class="n">41</span><code>class <b>Scratch</b></code>
   <span class="d">The scratch copy <code>makeMove</code> works on (see the type).</span>
   <ol>
-  <li><span class="n">41.1</span><code>new <b>Draft</b>(pos: Position)</code>
+  <li><span class="n">41.1</span><code>new <b>Scratch</b>(pos: Position)</code>
     <span class="d">Copies the board, piece counts, king squares and key.</span></li>
   <li><span class="n">41.2</span><code><b>lift</b>(sq: Square): Piece</code>
     <span class="d">Takes a piece off a square and returns it, keeping the counts and key in step.</span></li>

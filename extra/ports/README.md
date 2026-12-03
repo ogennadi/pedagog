@@ -38,7 +38,7 @@ The file translates line by line into most languages:
   colours and move flags are plain integer constants (`PAWN = 1`,
   `type | colour << 3`), which every language has.
 - Generics, class inheritance and getters. What is read is what runs: no dispatch or
-  hidden calls. The two classes (`Search`, `Draft`) are plain mutable records with
+  hidden calls. The two classes (`Search`, `Scratch`) are plain mutable records with
   methods; the only `extends` is between interfaces (`Skill extends LevelSettings, Style`).
 - `Map` and `Set`. Boards and tables are typed arrays or plain arrays: every language
   has them, and hash-map iteration order differs between languages.
@@ -54,7 +54,7 @@ The file translates line by line into most languages:
 ## Read first
 - `engine.ts` - read ALL of it. Keep its section layout (S0 Constants ... S6 UCI), its
   explanatory block comments (this is a pedagogical engine: adapt the prose, do not drop it),
-  and its domain names (Square, Piece, Move, Pv, Position, Draft, Search, Skill, Style, LevelSettings,
+  and its domain names (Square, Piece, Move, Pv, Position, Scratch, Search, Skill, Style, LevelSettings,
   Limits, ...), adjusted only to the language's casing conventions.
 - `docs\naming.md` - why the engine's names are what they are, and which reference
   engines share them. Keep these names in the port.
@@ -83,7 +83,7 @@ The file translates line by line into most languages:
 4. Single source file. A minimal build file is allowed only if the toolchain cannot build a
    lone source file (e.g. a .csproj). Put build output inside `extra\ports\<lang>\`.
 5. Never mutate incoming parameters (functions return new values; local mutation inside a
-   function, and the engine's own Draft/Search mutable objects, are fine, as in engine.ts).
+   function, and the engine's own Scratch/Search mutable objects, are fine, as in engine.ts).
 6. Comments only where they explain; keep engine.ts's teaching comments.
 
 ## Report (engine-api.html, then PDF)

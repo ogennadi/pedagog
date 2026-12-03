@@ -231,6 +231,10 @@ function now(): Millis {
                Returns { score, pv }: the score and the line of best
                play (principal variation) that produces it.
 
+   depth and ply move in opposite directions: each recursive call
+   passes depth - 1 (plies left to search; 0 is a leaf) and ply + 1
+   (plies from the root, which mate scores and the skill depend on).
+
    One Search object is made per think() call. It holds what the
    search reads besides its arguments (the limits, the skill, the
    overlooked root moves) and the only things it changes: the node
@@ -854,7 +858,7 @@ const CASTLE_ROOK_TO: readonly Square[] =
 /* The scratch copy of a position that makeMove() turns into the next
    one. Its board, piece counts, king squares and key change together:
    lift() and put() keep them in step. */
-class Draft {
+class Scratch {
   readonly board: Board;
   readonly pieceCount: PieceCounts;
   readonly kingSq: [Square, Square];
@@ -894,43 +898,43 @@ function makeMove(pos: Position, move: Move): Position | null {
   const promotion = promoType(move), type = moveType(move);
   const us = pos.sideToMove, them = opponent(us);
 
-  const draft = new Draft(pos);
-  draft.key ^= zobSide;
-  if (pos.epSquare !== NO_SQUARE) draft.key ^= zobEp[fileOf(pos.epSquare)];
+  const scratch = new Scratch(pos);
+  scratch.key ^= zobSide;
+  if (pos.epSquare !== NO_SQUARE) scratch.key ^= zobEp[fileOf(pos.epSquare)];
   let epSquare = NO_SQUARE, capturedPiece = EMPTY;
   let halfmoveClock = pos.halfmoveClock + 1;
 
   if (type === FLAG_CASTLE) {
     const right = castlingRight(us, to > from);
-    const king = draft.lift(from), rook = draft.lift(to);
-    draft.put(CASTLE_KING_TO[right], king);
-    draft.put(CASTLE_ROOK_TO[right], rook);
+    const king = scratch.lift(from), rook = scratch.lift(to);
+    scratch.put(CASTLE_KING_TO[right], king);
+    scratch.put(CASTLE_ROOK_TO[right], rook);
   } else {
-    if (draft.board[to] !== EMPTY) {
-      capturedPiece = draft.lift(to);
+    if (scratch.board[to] !== EMPTY) {
+      capturedPiece = scratch.lift(to);
       halfmoveClock = 0;
     }
-    const piece = draft.lift(from);
-    draft.put(to, promotion !== 0 ? makePiece(promotion, us) : piece);
+    const piece = scratch.lift(from);
+    scratch.put(to, promotion !== 0 ? makePiece(promotion, us) : piece);
     if (typeOf(piece) === PAWN) {
       halfmoveClock = 0;
-      if (type === FLAG_EP) draft.lift(to - PAWN_STEP[us]);
+      if (type === FLAG_EP) scratch.lift(to - PAWN_STEP[us]);
       else if (Math.abs(rankOf(to) - rankOf(from)) === 2) {
         epSquare = from + PAWN_STEP[us];
-        draft.key ^= zobEp[fileOf(epSquare)];
+        scratch.key ^= zobEp[fileOf(epSquare)];
       }
     }
   }
 
-  if (isSquareAttacked(draft.board, draft.kingSq[us], them)) return null;
+  if (isSquareAttacked(scratch.board, scratch.kingSq[us], them)) return null;
 
   const mask = pos.castle.castlingRightsMask;
   const castlingRights = pos.castlingRights & mask[from] & mask[to];
-  draft.key ^= zobCastle[pos.castlingRights] ^ zobCastle[castlingRights];
+  scratch.key ^= zobCastle[pos.castlingRights] ^ zobCastle[castlingRights];
   return {
-    board: draft.board, kingSq: draft.kingSq, pieceCount: draft.pieceCount,
+    board: scratch.board, kingSq: scratch.kingSq, pieceCount: scratch.pieceCount,
     sideToMove: them, castlingRights, castle: pos.castle, epSquare,
-    halfmoveClock, key: draft.key, gamePly: pos.gamePly + 1, capturedPiece,
+    halfmoveClock, key: scratch.key, gamePly: pos.gamePly + 1, capturedPiece,
     previous: pos,
   };
 }
