@@ -2,6 +2,7 @@
 /.vscode/
 /*.iml
 /dist/
+/print/
 /node_modules/
 /extra/ports/*
 !/extra/ports/README.md

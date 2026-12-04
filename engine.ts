@@ -12,12 +12,6 @@
    web app gets engine.js, this file with its types removed
    (extra/tools/engine-js.js does that for `bun run web` and
    `bun run build`). Type-check it with `bun run check`.
-
-   A skill level turns two knobs, depth and vision (S2). This is the
-   two-knob engine, extra/variants/engine-simplehuman/
-   engine-simplehuman-2knob.ts at commit e081f27; the engine.ts
-   before it, whose levels turned five settings, is now
-   extra/variants/engine-classic/engine-classic.ts.
 ================================================================
 
    TABLE OF CONTENTS
@@ -222,7 +216,8 @@ function now(): Millis {
                iterative deepening: depth 1, 2, 3, ... until a limit
                is reached. Returns the result of the last finished
                depth, so there is always a complete answer.
-   Search.search(pos, alpha, beta, depth, ply)
+
+   Search.search(pos, alpha, beta, draft, ply)
                negamax alpha-beta. Alpha is the best score the side
                to move is already assured of, beta the best the
                opponent will allow. A move scoring >= beta is "too
@@ -231,9 +226,10 @@ function now(): Millis {
                Returns { score, pv }: the score and the line of best
                play (principal variation) that produces it.
 
-   depth and ply move in opposite directions: each recursive call
-   passes depth - 1 (plies left to search; 0 is a leaf) and ply + 1
-   (plies from the root, which mate scores and the skill depend on).
+   draft and ply move in opposite directions: each recursive call
+   passes draft - 1 (plies left to search; 0 is a leaf) and ply + 1
+   (plies from the root, which mate scores and the skill depend on),
+   so draft + ply is the iteration's depth at every node.
 
    One Search object is made per think() call. It holds what the
    search reads besides its arguments (the limits, the skill, the
@@ -363,7 +359,7 @@ class Search {
     return this.search(pos, -INF, INF, depth, 0);
   }
 
-  /* Negamax to a fixed depth: terminate, try moves, keep the best line
+  /* Negamax, draft plies deep: terminate, try moves, keep the best line
      (the best move, then its reply line), and stop at a beta cutoff,
      as the opponent would never allow that line. A leaf is judged as
      it stands. makeMove() returns null for a move that leaves our king
@@ -374,11 +370,11 @@ class Search {
      every legal move, it judges the position as it stands. */
   search(
     pos: Position, alpha: Score, beta: Score,
-    depth: number, ply: number,
+    draft: number, ply: number,
   ): Line {
     if (this.countNodeAndCheckStop()) return STOPPED;
     if (ply > 0 && isDraw(pos)) return { score: DRAW, pv: NO_LINE };
-    const atLeaf = depth === 0 || ply >= MAX_PLY - 1;
+    const atLeaf = draft === 0 || ply >= MAX_PLY - 1;
     if (atLeaf) return { score: evaluate(pos), pv: NO_LINE };
 
     let bestScore = -INF, pv = NO_LINE;
@@ -390,7 +386,7 @@ class Search {
       legalMoveCount++;
       if (this.overlooks(next, move, ply)) continue;
       const child = this.search(next, -beta, -raisedAlpha,
-        depth - 1, ply + 1);
+        draft - 1, ply + 1);
       if (this.stopped) return STOPPED;
 
       const score = -child.score;
@@ -556,7 +552,7 @@ function checkShare(level: number): number {
 const GOLDEN = 0x9E3779B9;          // 2^32 / golden ratio (Fibonacci hashing)
 const MIX_MULTIPLIER = 0x45d9f3b;   // from a well-known 32-bit integer hash
 const BUILT_IN_SEED = 0x9E3779B9;   // stands in for Skill_Seed 0
-const ZOBRIST_SEED = 0x2545F491;    // seeds zobristKeys()
+const ZOBRIST_SEED = 0x92D68CA2;    // seeds zobristKeys() (Marsaglia's)
 
 /* Each level's depth, in plies, and vision, the chance out of 1024 of
    noticing a move, placed on the classic engine's targets (ratings
@@ -872,7 +868,7 @@ class Scratch {
     this.key = pos.key;
   }
 
-  /* Take the piece off square `sq` and return it. */
+  /* Take the piece off square `sq` and return its value. */
   lift(sq: Square): Piece {
     const piece = this.board[sq];
     this.board[sq] = EMPTY;
@@ -932,8 +928,9 @@ function makeMove(pos: Position, move: Move): Position | null {
   const castlingRights = pos.castlingRights & mask[from] & mask[to];
   scratch.key ^= zobCastle[pos.castlingRights] ^ zobCastle[castlingRights];
   return {
-    board: scratch.board, kingSq: scratch.kingSq, pieceCount: scratch.pieceCount,
-    sideToMove: them, castlingRights, castle: pos.castle, epSquare,
+    board: scratch.board, kingSq: scratch.kingSq,
+    pieceCount: scratch.pieceCount, sideToMove: them, castlingRights,
+    castle: pos.castle, epSquare,
     halfmoveClock, key: scratch.key, gamePly: pos.gamePly + 1, capturedPiece,
     previous: pos,
   };
@@ -978,7 +975,12 @@ function isDraw(pos: Position): boolean {
    The castling field may be KQkq (standard), file letters as in
    Shredder-FEN (HAha), or a mixture (X-FEN). K/Q mean the outermost
    rook on that side of the king, which covers Chess960 too. */
-const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+/* UCI's "position startpos" always means this standard position,
+   even with UCI_Chess960 on: a GUI sends a Chess960 start as
+   "position fen ...". */
+const STANDARD_START_FEN =
+  "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 /* The words of a line, split at runs of whitespace. */
 function words(line: string): string[] {
@@ -1367,7 +1369,7 @@ function isGoNumber(word: string): word is GoNumber {
    SKILL_MAX, not Chess960. */
 function newSession(): Session {
   return {
-    pos: parseFen(START_FEN),
+    pos: parseFen(STANDARD_START_FEN),
     skill: skillFor(SKILL_MAX, 0),
     chess960: false,
   };
@@ -1390,7 +1392,7 @@ function uciCommand(session: Session, line: string, io: Io): Session {
       io.out("readyok");
       return session;
     case "ucinewgame":
-      return { ...session, pos: parseFen(START_FEN) };
+      return { ...session, pos: parseFen(STANDARD_START_FEN) };
     case "position": {
       const args = tokens.slice(1).join(" ");
       return { ...session, pos: parsePosition(args, chess960) };
@@ -1484,7 +1486,8 @@ function parsePosition(spec: string, chess960: boolean): Position {
   const tokens = words(spec);
   const movesAt = tokens.indexOf("moves");
   const end = movesAt >= 0 ? movesAt : tokens.length;
-  const fen = tokens[0] === "fen" ? tokens.slice(1, end).join(" ") : START_FEN;
+  const fen = tokens[0] === "fen"
+    ? tokens.slice(1, end).join(" ") : STANDARD_START_FEN;
   const moves = tokens.slice(end + 1);
   return moves.reduce((pos, str) => {
     const move = parseMove(pos, str, chess960);
@@ -1553,7 +1556,7 @@ function perftDivide(
    the node count as a signature of the search. */
 const BENCH_DEPTH = 5;
 const BENCH_FENS: readonly string[] = [
-  START_FEN,
+  STANDARD_START_FEN,
   "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
   "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
   "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
