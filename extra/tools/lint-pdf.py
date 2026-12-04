@@ -37,6 +37,10 @@ def page_info(page):
         rect = drawing["rect"]
         if rect.y0 <= top + 1 or rect.height < 0.5 and rect.y0 >= bottom - 1:
             continue
+        if rect.x0 <= 0.5 or rect.x1 >= page.rect.width - 0.5 or rect.y1 >= height - 0.5:
+            continue  # a note or index page's frame edge or tab
+        if rect.x0 >= 0.8 * page.rect.width and rect.y1 >= bottom:
+            continue  # the tombstone after the last line of code, in the bottom-right corner
         if rect.y1 >= bottom + 2:
             over = True
         lowest, highest = max(lowest, min(rect.y1, height)), min(highest, rect.y0)

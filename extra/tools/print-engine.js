@@ -1,7 +1,8 @@
 // Typeset engine.ts for printing:  bun extra/tools/print-engine.js [--html-only] [--no-notes] [--7x10 | --6x9]
 // Writes print/engine.html and print/engine.pdf (gitignored). The PDF is printed by headless Edge or Chrome,
 // then note-pages.py (Python + PyMuPDF) puts each note page from print-notes.js right after the code page it
-// annotates; --no-notes leaves them out.
+// annotates; --no-notes leaves them out. Note and index pages get a hairline frame, open at the spine, and a grey
+// tab on the outer edge; code pages neither. In a book size each section starts on an odd page.
 // Section and subsection comments (S0..S6 banners, "---- X ----") become serif prose; every other comment
 // stays in the code. Sections start a new page with a running header; code keeps the file's line numbers (every fifth one shown) and keywords are bold.
 // A contents page and an index of declarations give line numbers, which match the file. A function or method named in
@@ -21,12 +22,12 @@ const lines = source.replace(/\n$/, "").split("\n");
 
 // The page: Letter, or a book page with smaller code (80 columns must fit) and the note pages scaled down to keep
 // their layout. --6x9-side sets the book sideways: landscape 9x6 pages with large-print (12pt) code, turned in
-// the finished book; only the title page stays upright.
+// the finished book, the title page too.
 const PAGES = {
   "--7x10": { size: "7in 10in", margin: [0.65, 0.65, 0.6, 0.65], code: 8.5, notesZoom: 0.85, suffix: "-7x10" },
   "--6x9": { size: "6in 9in", margin: [0.55, 0.5, 0.55, 0.5], code: 7.6, notesZoom: 0.7, suffix: "-6x9" },
   "--6x9-side": { size: "9in 6in", margin: [0.55, 0.5, 0.55, 0.55], code: 12, notesZoom: 1, suffix: "-6x9-side",
-    upright: "size: 6in 9in; margin: 0.55in 0.5in;", titleWidth: "5in" },
+    sideways: true },
 };
 const PAGE = PAGES[process.argv.find((arg) => arg in PAGES)] ??
   { size: "letter", margin: [0.7, 0.6, 0.65, 0.7], code: 9, notesZoom: 1, suffix: "" };
@@ -37,6 +38,12 @@ html { font-size: 11pt; }
 h2 { font-size: 18pt; }
 h3 { font-size: 13pt; }
 section.index p.intro { font-size: 11pt; }
+body section.title { display: grid; grid-template-columns: 3.3in 1fr; grid-template-rows: auto 1fr; column-gap: 0.45in; }
+body section.title h1 { grid-area: 1 / 1; margin: 0.6in 0 0.08in; font-size: 30pt; }
+body section.title .edition { grid-area: 2 / 1; margin: 0; }
+body section.title .prose { grid-area: 2 / 1; margin: 0.45in 0 0; max-width: none; font-size: 10pt; }
+body section.title h2.contents { grid-area: 1 / 2; align-self: end; margin: 0 0 0.25em; max-width: none; }
+body section.title .toc { grid-area: 2 / 2; align-self: start; margin: 0; width: 100%; font-size: 9.5pt; }
 `;
 // ... and at most six board positions to a page.
 const SIDEWAYS_NOTES_CSS = `
@@ -48,20 +55,22 @@ table.cmp td pre, table.session pre, pre.in, pre.out, pre.ops, .dpair pre.in { f
 .dpair { --line: 11.4pt; --in-line: 11.4pt; }
 table.cmp { width: auto; }
 table.cmp.short { break-inside: avoid; }
+table.cmp tr.brk { break-before: page; }
 section.note > ol.cmp-notes { columns: 2; column-gap: 2em; max-width: none; margin-bottom: 0.2em; }
 ol.cmp-notes li { break-inside: avoid; }
 .dpair { display: grid; grid-template-columns: max-content max-content; column-gap: 2.2em; break-inside: avoid; }
 .zobknight { break-before: page; width: 5.4in; }
 table.cmp td.theirs { width: auto; }
 table.cmp td.theirs pre { white-space: pre-wrap; } /* the textbook side wraps so ours keeps its lines whole */
+svg.tree { width: 470pt; height: auto; margin-top: 0.3em; }
 table.cmp td { padding: 0.1em 1em 0.1em 0; }
 table.session td.t { width: auto; padding-right: 1.4em; }
 .positions { display: block; }
-.positions .six { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7em 1.5em; break-inside: avoid; contain: paint; }
+.positions .six { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, auto); grid-auto-flow: column; gap: 0.7em 1.5em; break-inside: avoid; contain: paint; }
 .positions .six:not(:last-child) { break-after: page; }
 .positions .diagram { grid-template-columns: 8pt 1in; grid-template-rows: 1in 9pt; font-size: 7pt; }
 .positions .board { width: 1in; height: 1in; }
-.pos { font-size: 8.5pt; display: grid; grid-template-columns: max-content 1fr; grid-template-rows: auto auto 1fr; column-gap: 1.3em; align-content: start; }
+.pos { font-size: 8.5pt; display: grid; grid-template-columns: max-content 1fr; grid-template-rows: auto auto 1fr; column-gap: calc(13pt + 0.8em); align-content: start; }
 .pos > .diagram { grid-row: 1 / span 3; } .pos > p { grid-column: 2; }
 .pos .name { font-size: 9.5pt; margin-top: 0 !important; }
 `;
@@ -439,9 +448,7 @@ function figuresIndex(pages) {
 const CSS = `
 @page { size: ${PAGE.size}; margin: ${PAGE.margin.map((m) => `${m}in`).join(" ")};
   @bottom-center { content: ${withNotes ? "none" : "counter(page)"}; font: 9pt Cambria, Georgia, serif; color: #555; } }
-@page :first { @bottom-center { content: none; } ${PAGE.upright ?? ""} }
-${PAGE.upright ? `body section.title { width: ${PAGE.titleWidth}; } body section.title h1 { margin-top: 0.7in; }
-body section.title .edition { margin-bottom: 0.35in; } body section.title h2.contents { margin-top: 0.4in; }` : ""}
+@page :first { @bottom-center { content: none; } }
 @page index { @top-left { content: "Pedagog"; font: italic 9pt Cambria, Georgia, serif; color: #555; }
   @top-right { content: "Index"; font: 9pt Cambria, Georgia, serif; color: #555; } }
 ${toc.map((t) => `@page ${t.id} {
@@ -473,7 +480,7 @@ h2 { font-size: 17pt; font-weight: normal; margin: 0 0 0.4em 0; padding-bottom: 
 h2 .sid { font-variant-numeric: lining-nums; color: #666; margin-right: 0.4em; }
 h2 .at, .toc .at { float: right; font-size: 9pt; color: #777; margin-top: 0.7em; }
 h3 { font-size: 11.5pt; font-style: italic; font-weight: normal; margin-top: 1.4em; margin-bottom: 0; }
-${PAGE.upright ? SIDEWAYS_CSS : ""}
+${PAGE.sideways ? SIDEWAYS_CSS : ""}
 section.title h1 { text-align: center; font-size: 34pt; font-weight: normal; letter-spacing: 0.08em;
   margin: 1.6in 0 0.15in; }
 section.title .edition { text-align: center; font-size: 11pt; color: #555; margin: 0 0 0.5in; }
@@ -558,13 +565,12 @@ if (!process.argv.includes("--html-only")) {
       writeFileSync(notesHtmlPath, `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Pedagog notes</title>
 <style>${CSS}
-${PAGE.upright ? `@page :first { size: ${PAGE.size}; margin: ${PAGE.margin.map((m) => `${m}in`).join(" ")}; }` : ""}
 @page note { @top-left { content: "Pedagog"; font: italic 9pt Cambria, Georgia, serif; color: #555; }
   @top-right { content: "Notes"; font: 9pt Cambria, Georgia, serif; color: #555; } }
 section.note { page: note; zoom: ${PAGE.notesZoom}; }
 .note-mark { font-size: 2pt; line-height: 2pt; height: 2pt; margin-bottom: -2pt; color: #fff; }
 ${notesCss}
-${PAGE.upright ? SIDEWAYS_NOTES_CSS : ""}</style></head><body>
+${PAGE.sideways ? SIDEWAYS_NOTES_CSS : ""}</style></head><body>
 ${linkDefs(notesBody, NOTE_LINK).replace(/<section class="note">/g,
   '$&<div class="note-mark">NOTESTARTMARK</div>')}
 </body></html>
@@ -573,7 +579,7 @@ ${linkDefs(notesBody, NOTE_LINK).replace(/<section class="note">/g,
         ...[...positions, ...figures].map((p) => ({ label: `Fig. ${p.n}`, k: p.k }))];
       writeFileSync(anchorsPath, JSON.stringify({ anchors, lines, clean: cleanBreaks(), links,
         top: PAGE.margin[0] * 72, right: PAGE.margin[1] * 72, lineHeight: PAGE.code * 1.17, noteLink: NOTE_LINK,
-        sideways: Boolean(PAGE.upright) }));
+        sideways: Boolean(PAGE.sideways), book: PAGE.size !== "letter" }));
       print(notesHtmlPath, notesPdf);
       const merge = () => {
         const run = spawnSync("python", [resolve(import.meta.dir, "note-pages.py"), printed, pdfPath, notesPdf,

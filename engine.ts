@@ -26,8 +26,6 @@
 ================================================================
 */
 
-"use strict";
-
 /* ================================================================
    S0  CONSTANTS
    ================================================================
@@ -71,6 +69,8 @@
    Chess960. It is converted to e1g1 notation on output when
    UCI_Chess960 is off.
 */
+
+"use strict";
 
 /** A packed move (see above). No move encodes as 0: NO_MOVE. */
 type Move = number;

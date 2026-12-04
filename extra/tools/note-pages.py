@@ -3,8 +3,11 @@
 # Used by print-engine.js. Needs PyMuPDF (pip install pymupdf).
 # Note page k (from notes.pdf) goes right after the first page whose text contains anchors[k], or after a later
 # page if that one ends inside a declaration; notes that
-# annotate the same page keep their order. Pages are numbered in their final order, the title page unnumbered.
+# annotate the same page keep their order. Pages are numbered in their final order, the title page unnumbered,
+# and every page but the title and code pages (notes, indexes) gets a frame open at the spine and a grey tab on its
+# outer edge. In a book (anchors.json "book") each section starts on an odd page, after a blank one if need be.
 import json
+import os
 import re
 import sys
 import pymupdf
@@ -15,6 +18,9 @@ TOP_MARGIN = 0.7 * 72  # the @page top margin in print-engine.js; Chrome measure
 LINE_HEIGHT = 10.5  # one line of code, in points
 RIGHT_MARGIN = 0.6 * 72
 # Each can be overridden by anchors.json ("top", "lineHeight", "right") for another page size.
+FRAME_INSET, FRAME_WIDTH, TAB_HEIGHT, TAB_GREY = 0.15 * 72, 0.5, 0.8 * 72, (0.55, 0.55, 0.55)
+KING = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "vendor", "pieces", "cburnett", "bK.svg")
+TOMB_SIZE = 0.6 * 72
 MARK = "NOTESTARTMARK"  # print-engine.js starts each note with it, in white: how a note longer than a page is found
 
 
@@ -42,6 +48,37 @@ def number(page, n, font):
     writer = pymupdf.TextWriter(rect, color=GREY)
     writer.append(((rect.width - width) / 2, rect.height - 0.4 * 72), text, font=font, fontsize=9)
     writer.write_text(page)
+
+
+def is_index(page):
+    """Whether the page's running head is "Index" (the listings, figures, positions and declarations indexes)."""
+    head = page.get_text("text", clip=pymupdf.Rect(0, 0, page.rect.width, TOP_MARGIN - 4))
+    return "Index" in head.split()
+
+
+def frame(page, outer_right):
+    """A note or index page's mark: a hairline on three sides, open at the spine, and a short grey tab on the
+    outer edge, seen when the book is flipped through. Laid out on the page as seen (after any rotation), then
+    turned back into the page's own coordinates."""
+    seen, m = page.rect, FRAME_INSET
+    outer, inner = (seen.width - m, m) if outer_right else (m, seen.width - m)
+    corners = [(inner, m), (outer, m), (outer, seen.height - m), (inner, seen.height - m)]
+    page.draw_polyline([pymupdf.Point(x, y) * page.derotation_matrix for x, y in corners],
+                       color=TAB_GREY, width=FRAME_WIDTH, closePath=False)
+    x = seen.width - m if outer_right else 0
+    y = (seen.height - TAB_HEIGHT) / 2
+    rect = pymupdf.Rect(x, y, x + m, y + TAB_HEIGHT) * page.derotation_matrix
+    page.draw_rect(rect, color=None, fill=TAB_GREY, width=0)
+
+
+def tombstone(page):
+    """The end of the program: a toppled king (the chess sign for resigning) in the bottom-right corner of the
+    last code page, as the page is read."""
+    svg = open(KING, "rb").read()
+    king = pymupdf.open("pdf", pymupdf.open(stream=svg, filetype="svg").convert_to_pdf())
+    box, size = page.cropbox, TOMB_SIZE
+    x1, y1 = box.width - RIGHT_MARGIN, box.height - 0.3 * 72
+    page.show_pdf_page(pymupdf.Rect(x1 - size, y1 - size, x1, y1), king, 0, rotate=-90)
 
 
 def squash(text):
@@ -74,19 +111,43 @@ def page_ends(source, lines):
     return ends
 
 
+def prose_edges(source):
+    """For each page, whether it starts and whether it ends in a section's prose (not code, not a heading)."""
+    edges = []
+    for page in source:
+        lines = [line for block in page.get_text("dict")["blocks"] for line in block.get("lines", [])
+                 if line["spans"] and "".join(s["text"] for s in line["spans"]).strip()]
+        left = min((line["bbox"][0] for line in lines), default=0)  # the running head starts at the margin
+        body = sorted(((line["bbox"][1], line["bbox"][0], line["spans"][0]) for line in lines
+                       if line["bbox"][1] > TOP_MARGIN - 4), key=lambda t: t[:2])
+        code = lambda x, span: span["font"].startswith("Consolas") and x < left + 3
+        prose = lambda x, span: not code(x, span) and span["size"] < 14 and not span["flags"] & 2
+        edges.append((bool(body) and prose(body[0][1], body[0][2]), bool(body) and not code(body[-1][1], body[-1][2])))
+    return edges
+
+
+def section_starts(source):
+    """The pages that open a section: those with a large "S<n>" heading."""
+    return {i for i, page in enumerate(source) if i > 0 and any(
+        re.fullmatch(r"S\d+", span["text"].strip()) and span["size"] >= 14
+        for block in page.get_text("dict")["blocks"] for line in block.get("lines", []) for span in line["spans"])}
+
+
 def place_notes(source, anchors, lines, clean):
     """The notes after each source page, {page: [k, ...]}. A note goes after the page with its anchor, or
-    after a later page if that one ends inside a declaration."""
+    after a later page if that one ends inside a declaration or in prose that goes on over the page."""
     texts = [squash(source[i].get_text()) for i in range(source.page_count)]
     ends = page_ends(source, lines)
+    edges = prose_edges(source)
     clean = set(clean)
+    splits = lambda i: (ends[i] is not None and ends[i] not in clean) or (edges[i][1] and edges[i + 1][0])
     after = {}
     for k, anchor in enumerate(anchors):
         found = next((i for i in range(1, len(texts)) if squash(anchor) in texts[i]), None)
         if found is None:
             print(f"warning: no page contains {anchor!r}; note {k + 1} left out", file=sys.stderr)
             continue
-        while found + 1 < len(texts) and ends[found] is not None and ends[found] not in clean:
+        while found + 1 < len(texts) and splits(found):
             found += 1
         after[found] = after.get(found, []) + [k]
     return after
@@ -102,8 +163,7 @@ def main(source_path, target_path, notes_path, anchors_path, pages_path=None):
     RIGHT_MARGIN = anchors_file.get("right", RIGHT_MARGIN)
     anchors = anchors_file["anchors"]
     spans = note_spans(notes, len(anchors), anchors_file.get("sideways", False))
-    size = lambda k: spans[k][1] - spans[k][0] + 1
-    after = place_notes(source, anchors, anchors_file["lines"], anchors_file["clean"])
+    after =  place_notes(source, anchors, anchors_file["lines"], anchors_file["clean"])
     try:
         font = pymupdf.Font(fontfile=FONT)
     except Exception:
@@ -112,12 +172,24 @@ def main(source_path, target_path, notes_path, anchors_path, pages_path=None):
     # links to (source page, point) and put them back once the note pages have shifted the code pages.
     internal = [(i, link) for i in range(source.page_count) for link in source[i].get_links()
                 if link["kind"] in (pymupdf.LINK_GOTO, pymupdf.LINK_NAMED) and link.get("page", -1) >= 0]
+    # The final order: each source page, then its notes. In a book a section opens on a right-hand (odd) page,
+    # after a blank one if need be.
+    book = anchors_file.get("book", False)
+    starts = section_starts(source) if book else set()
+    order = []
+    for i in range(source.page_count):
+        if i in starts and len(order) % 2 == 1:
+            order.append(("blank", i, i))
+        order.append(("code", i, i))
+        order.extend(("note", k, n) for k in after.get(i, []) for n in range(spans[k][0], spans[k][1] + 1))
     target = pymupdf.open()
-    target.insert_pdf(source, links=False)
-    for i in sorted(after, reverse=True):
-        for k in reversed(after[i]):
-            target.insert_pdf(notes, from_page=spans[k][0], to_page=spans[k][1], start_at=i + 1)
-    moved = lambda i: i + sum(size(k) for j, ks in after.items() if j < i for k in ks)
+    for kind, key, n in order:
+        if kind == "blank":
+            target.new_page(width=source[n].rect.width, height=source[n].rect.height)
+        else:
+            target.insert_pdf(source if kind == "code" else notes, from_page=n, to_page=n, links=kind == "note")
+    at = {(kind, key): p for p, (kind, key, _) in reversed(list(enumerate(order)))}
+    moved = lambda i: at[("code", i)]
 
     def goto(link, rect):
         to = link["to"]
@@ -141,7 +213,7 @@ def main(source_path, target_path, notes_path, anchors_path, pages_path=None):
                 else:
                     target[p].insert_link(goto(dest, link["from"]))
     # Where each note ended up (an index into target), and links to it from the rows that cite it by label.
-    note_at = {k: moved(i) + 1 + sum(size(e) for e in ks[:p]) for i, ks in after.items() for p, k in enumerate(ks)}
+    note_at = {k: at[("note", k)] for ks in after.values() for k in ks}
     for i in range(source.page_count):
         for block in source[i].get_text("dict")["blocks"]:
             for line in block.get("lines", []):
@@ -157,13 +229,20 @@ def main(source_path, target_path, notes_path, anchors_path, pages_path=None):
         with open(pages_path, "w", encoding="utf-8") as out:
             json.dump([note_at[k] + 1 if k in note_at else None for k in range(len(anchors))], out)
     for p in range(1, target.page_count):
-        number(target[p], p + 1, font)
+        if order[p][0] != "blank":
+            number(target[p], p + 1, font)
     placed = [f"{anchors[k]!r} p{note_at[k] + 1}" for i in sorted(after) for k in after[i]]
     if anchors_file.get("sideways"):
-        # Landscape code pages in a portrait book: turn them so the top of the code faces the spine.
+        # Landscape pages in a portrait book: turn them so the top of the code faces the spine.
         for page in target:
             if page.rect.width > page.rect.height:
                 page.set_rotation(270)
+    # A book's outer edge is on the right of odd pages and the left of even ones; a Letter printout's on the right.
+    for p, (kind, key, _) in enumerate(order):
+        if p > 0 and (kind == "note" or kind == "code" and is_index(source[key])):
+            frame(target[p], not book or p % 2 == 0)
+    last = max(p for p, (kind, key, _) in enumerate(order) if kind == "code" and p > 0 and not is_index(source[key]))
+    tombstone(target[last])
     target.set_metadata({**source.metadata, "title": "Pedagog: engine.ts"})
     target.save(target_path, garbage=3, deflate=True)
     print(f"wrote {target_path} ({target.page_count} pages); notes: {', '.join(placed)}")

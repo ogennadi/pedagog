@@ -105,6 +105,7 @@ export function notes(root, lines) {
 
   // ---- Search tree terms: one iteration at depth 3, after Wikipedia's negamax figure. The position and the
   // principal variation are real: at depth 3 the engine plays f4 f5 Qxd5 and never sees ...Rxd5.
+  // The figure comes first and the heading over the glossary below it, so the figure has a page to itself.
   function depthPly() {
     const anchorLine = lineOf("draft and ply move in opposite");
     const fen = "3r2k1/5ppp/8/3p4/8/8/5PPP/3Q2K1 w - - 0 1";
@@ -194,11 +195,11 @@ ${boardSvg}${legend}
     const term = (name, text) => `<dt>${name}</dt><dd>${text}</dd>`;
     return {
       anchor: "draft and ply move in opposite",
-      html: `<h2>Search tree terms <span class="at">line ${anchorLine}</span></h2>
-<p>${fig("tree")} One iteration of <code>think()</code> at depth 3 from the position shown, drawing three of White&rsquo;s
+      html: `<p>${fig("tree")} One iteration of <code>think()</code> at depth 3 from the position shown, drawing three of White&rsquo;s
 ${legal} moves and two replies to each. Each band is one ply: light for White&rsquo;s moves, dark for Black&rsquo;s, marked with a white or black square. The bold line is the principal variation the
 engine really finds.</p>
 ${svg}
+<h2>Search tree terms <span class="at">line ${anchorLine}</span></h2>
 <div class="two"><dl>
 ${term("Ply", "One move by one side: half a move in the chess sense. Each band is a ply.")}
 ${term("Ply index <code>ply</code>", "Plies from the root down to a node. engine.ts uses it for mate scores (<code>-MATE + ply</code>: a nearer mate scores better), for draws (only looked for when <code>ply &gt; 0</code>), for the skill (<code>overlooks()</code>) and for the <code>MAX_PLY</code> cap.")}
@@ -943,7 +944,7 @@ becomes <code>kq</code>. Moving the king or a rook, or losing a rook on its squa
   function fiftyMove() {
     const [fresh, late] = fiftyRuns;
     const pair = (run, mark, key, caption) =>
-      `<div class="dpair"><div>${board(run.fen, false, mark)}${figcap(key, caption)}</div><div>${input(`position fen ${run.fen}\nd\ngo depth 6`)}<pre class="out">${escape(run.out.join("\n"))}</pre></div></div>`;
+      `<div class="dpair" style="--in-lines: 3"><div>${board(run.fen, false, mark)}${figcap(key, caption)}</div><div>${input(`position fen ${run.fen}\nd\ngo depth 6`)}<pre class="out">${escape(run.out.join("\n"))}</pre></div></div>`;
     return {
       anchor: "function isDraw(",
       html: `<h2>The fifty-move rule <span class="at">line ${lineOf("function isDraw(")}</span></h2>
@@ -982,16 +983,20 @@ ${pair(late, "e2", "fifty99", "Clock 99: only a pawn move keeps the win, e2e3")}
     let noteCount = 0;
     const notes = [];
     const table = (part) => {
-      const body = [...part.rows, part.closing ?? [" ", [], ["}"]]].map(([mark, theirs, ourLines, note]) => {
+      // A "break" entry in the rows starts the next row on a new page in the sideways book.
+      const entries = [...part.rows, part.closing ?? [" ", [], ["}"]]];
+      const rows = entries.filter((r) => r !== "break");
+      const breakBefore = new Set(entries.flatMap((r, i) => r === "break" ? [entries.slice(0, i).filter((e) => e !== "break").length] : []));
+      const body = rows.map(([mark, theirs, ourLines, note], i) => {
         const n = note ? (notes.push(note), ++noteCount) : 0;
         const left = theirs.map(escape).join("\n");
         const right = ourLines.map((t) => escape(ours(t, lineOf(part.at)))).join("\n");
-        return `<tr class="m${mark === "+" ? "plus" : mark === "-" ? "minus" : mark === "=" ? "same" : "diff"}">` +
+        return `<tr class="m${mark === "+" ? "plus" : mark === "-" ? "minus" : mark === "=" ? "same" : "diff"}${breakBefore.has(i) ? " brk" : ""}">` +
           `<td class="mark">${marks[mark]}${n ? `<sup>${n}</sup>` : ""}</td>` +
           `<td class="theirs"><pre>${left}</pre></td><td class="ours"><pre>${right}</pre></td></tr>`;
       }).join("\n");
       // Lines as printed, counting a long textbook line as the several it wraps to.
-      const height = [...part.rows, part.closing ?? [" ", [], ["}"]]].reduce((sum, [, theirs, ourLines]) =>
+      const height = rows.reduce((sum, [, theirs, ourLines]) =>
         sum + Math.max(theirs.reduce((n, t) => n + Math.ceil(Math.max(t.length, 1) / 45), 0), ourLines.length, 1), 0);
       // A short listing is kept on one page where the page is short (the sideways book).
       return `<!--LST:${part.oursName}|${part.theirsName}--><table class="cmp${height <= 16 ? " short" : ""}"><caption><span class="fig">Listing&nbsp;@@LST@@</span></caption>` +
@@ -1034,6 +1039,7 @@ every step of it, adds what a real game needs (a clock, draws, mate, legality), 
         ["~", ["childNodes := generateMoves(node)", "childNodes := orderMoves(childNodes)", "value := −∞"],
           ["let bestScore = -INF, pv = NO_LINE;", "let raisedAlpha = alpha; …", "let legalMoveCount = 0;"],
           "Generating and ordering happen in the <code>for</code> line below. Besides the value we keep the line, raise a copy of alpha (we never reassign a parameter), and count legal moves."],
+        "break",
         ["=", ["foreach child in childNodes do"], ["for (const move of orderMoves(pos, generateMoves(pos))) {"]],
         ["+", [], ["const next = makeMove(pos, move);", "if (next === null) continue;", "legalMoveCount++;"],
           "Moves are pseudo-legal; <code>makeMove()</code> returns null when the king would be left in check."],
@@ -1053,37 +1059,6 @@ every step of it, adds what a real game needs (a clock, draws, mate, legality), 
           null],
       ],
       credit: `${WIKI("Negamax")} Both are fail-soft: the score returned may lie outside alpha..beta.`,
-    });
-  }
-
-  function thinkCompare() {
-    return comparison({
-      title: "<code>think()</code> beside the textbook",
-      anchor: "return { ...best, nodes: search.nodes };",
-      at: "function think(",
-      theirsName: "Iterative deepening (Chess Programming Wiki)",
-      oursName: "<code>think()</code>",
-      prose: `<p>The Chess Programming Wiki describes iterative deepening in words rather than code; its four sentences are
-on the left, split where our lines do the same thing.</p>`,
-      rows: [
-        ["+", [], ["const rootMoves = legalMoves(pos);", "if (rootMoves.length === 0)", "  return {…"], "No legal move: no search, bestMove NO_MOVE (UCI prints <code>bestmove 0000</code>)."],
-        ["+", [], ["if (skill.level === 1) {"], "Level 1 plays a random move (or a mate in one) without searching."],
-        ["+", [], ["const unseen = overlookedRootMoves(pos, skill, rootMoves);", "const maxDepth = Math.min(limits.depth, skill.depth);",
-          "const search = new Search(limits, skill, io, unseen, startTime);", "let best: Result = {…"],
-          "The skill picks root moves to overlook and caps the depth. <code>best</code> starts as a move the player sees, so there is an answer even if depth 1 is cut short."],
-        ["=", ["the program starts with a one ply search,"], ["for (let depth = 1; depth <= maxDepth; depth++) {"]],
-        ["=", ["then increments the search depth and does", "another search."], ["  const { score, pv } = search.root(pos, depth);"]],
-        ["~", ["In case of an unfinished search, the program", "always has the option to fall back to the move", "selected in the last iteration of the search."],
-          ["  if (search.stopped) break;", "  best = {…"],
-          "An unfinished depth is thrown away; <code>best</code> is replaced only when a depth finishes."],
-        ["+", [], ["  io.onInfo(best);"], "One UCI <code>info</code> line per finished depth."],
-        ["~", ["This process is repeated until the time", "allocated for the search is exhausted."],
-          ["  if (best.elapsed > limits.softMs) break;"],
-          "Two clocks: the soft limit is checked between depths, as here; the hard limit stops the search mid-depth (<code>countNodeAndCheckStop()</code>)."],
-        ["+", [], ["return { ...best, nodes: search.nodes };"], "The last finished depth, with every node counted."],
-      ],
-      credit: "Left: from &ldquo;Iterative Deepening&rdquo;, Chess Programming Wiki (chessprogramming.org), How it Works, CC BY-SA 3.0. " +
-        "The wiki adds that searching the last iteration&rsquo;s best move first lets a partial result be kept; we have no such ordering, so we discard it.",
     });
   }
 
@@ -1184,7 +1159,7 @@ It is a widely copied 32-bit hash, two rounds of shift-XOR then multiply, and a 
 
   const sheets = [boardLayout(), bitsPacked(), bitsCastling(), bitsMixing(), bitsXorshift(), depthPly(), constants(),
     psqTables(), startPosition(), enPassant(), castling(), fiftyMove(),
-    searchCompare(), thinkCompare(), perftCompare(), zobristCompare(), mixCompare(),
+    searchCompare(), perftCompare(), zobristCompare(), mixCompare(),
     offsets(), zobrist(), zobristTable(), zobristSum(), zobristUse(), uciSession(), sampleOutput(), bench()]
     .sort((a, b) => lineOf(a.anchor) - lineOf(b.anchor));
   const numbers = new Map();
@@ -1353,7 +1328,7 @@ table.steps img { width: 16pt; height: 16pt; display: block; margin: auto; }
 .dpair pre.in { font-size: 7.8pt; margin-top: 0; }
 .dpair pre.out { margin-top: 0; }
 /* The board drops below the two command lines (7.8pt type, 1.2 leading) to start level with rank 8. */
-.dpair > div:first-child { margin-top: calc(2 * var(--in-line)); }
+.dpair > div:first-child { margin-top: calc(var(--in-lines, 2) * var(--in-line)); } /* the board's top at the output's */
 .dpair .diagram { grid-template-columns: 7pt calc(8 * var(--line)); grid-template-rows: calc(8 * var(--line)) var(--line); }
 table.cmp { border-collapse: collapse; width: 100%; margin: 0.5em 0 0.3em; }
 table.cmp caption { text-align: left; font-size: 8pt; margin-bottom: 0.2em; }
