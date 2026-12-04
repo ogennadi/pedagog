@@ -474,7 +474,7 @@ ${toc.map((t) => `@page ${t.id} {
 html { font: 10pt/1.38 Cambria, Georgia, serif; color: #111; -webkit-print-color-adjust: exact; }
 body { margin: 0; }
 code, pre { font-family: Consolas, "Courier New", monospace; }
-.hexnum { font: 0.88em "Cascadia Mono", Consolas, monospace; }
+.hexnum { font: 0.88em "Cascadia Mono", Consolas, monospace; font-feature-settings: "zero"; } /* slashed 0, as in Consolas */
 .q { font-family: "Century Schoolbook", Georgia, serif; }
 code { font-size: 0.9em; }
 :not(pre) > code { background: #e8e8e8; color: #000; padding: 0.05em 0.25em; border-radius: 2pt;
@@ -597,7 +597,8 @@ ${curlyProse(linkDefs(notesBody, NOTE_LINK)).replace(/<section class="note">/g,
       const links = [...listings.map((l) => ({ label: `Listing ${l.n}`, k: l.k })),
         ...[...positions, ...figures].map((p) => ({ label: `Fig. ${p.n}`, k: p.k }))];
       writeFileSync(anchorsPath, JSON.stringify({ anchors, lines, clean: cleanBreaks(), links,
-        top: PAGE.margin[0] * 72, right: PAGE.margin[1] * 72, lineHeight: PAGE.code * 1.17, noteLink: NOTE_LINK,
+        top: PAGE.margin[0] * 72, right: PAGE.margin[1] * 72, bottom: PAGE.margin[2] * 72, left: PAGE.margin[3] * 72,
+        lineHeight: PAGE.code * 1.17, noteLink: NOTE_LINK,
         sideways: Boolean(PAGE.sideways), book: PAGE.size !== "letter" }));
       print(notesHtmlPath, notesPdf);
       const merge = () => {

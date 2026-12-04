@@ -65,7 +65,9 @@ export function notes(root, lines) {
   }
 
   // Board diagrams are inline SVG, one unit per square, so they print as vectors: white light squares, and
-  // dark squares hatched with thin lines rising to the right, as in Farnsworth's chesstactics.org figures.
+  // dark squares hatched with thin lines rising to the right, as in Farnsworth's chesstactics.org figures. The
+  // hatch inks about a tenth of a dark square, light enough for a black-and-white printer: lines spaced wide
+  // rather than thinned, as hairlines break up in print.
   const pieceSvgs = Object.fromEntries([..."PNBRQKpnbrqk"].map((c) => {
     const name = (c === c.toUpperCase() ? "w" : "b") + c.toUpperCase();
     const svg = readFileSync(resolve(pieceDir, `${name}.svg`), "utf8");
@@ -97,7 +99,7 @@ export function notes(root, lines) {
     const side = fen.split(" ")[1] === "b" ? "black" : "white";
     const ranks = [..."87654321"].map((r) => `<span>${r}</span>`).join("");
     const files = [..."abcdefgh"].map((f) => `<span>${f}</span>`).join("");
-    const units = big ? boardUnits(fen, 10, 0.011) : boardUnits(fen, 5, 0.022);
+    const units = big ? boardUnits(fen, 7, 0.01) : boardUnits(fen, 4, 0.018);
     return `<!--POS:${fen}--><div class="diagram"><div class="ranks">${ranks}</div><div class="board">` +
       `<svg viewBox="0 0 8 8" width="100%" height="100%">${units}${markSvg(mark)}</svg>` +
       `<b class="stm ${side}" title="${side} to move"></b></div><div class="files">${files}</div></div>`;
@@ -170,7 +172,7 @@ export function notes(root, lines) {
       label(leaf.x, rowY[3], b.x, rowY[4], b.move, "faint"));
 
     const root = nodes[0][0], sq = 9, boardX = root.x + 22, boardY = 6;
-    const boardSvg = `<g transform="translate(${boardX} ${boardY}) scale(${sq})">${boardUnits(fen, 4, 0.03)}</g>` +
+    const boardSvg = `<g transform="translate(${boardX} ${boardY}) scale(${sq})">${boardUnits(fen, 3, 0.025)}</g>` +
       `<rect x="${boardX + 8 * sq + 3}" y="${boardY + 8 * sq - 6}" width="6" height="6" class="stm-white"/>` +
       `<line x1="${root.x + 7}" y1="${rowY[0] - 4}" x2="${boardX}" y2="${boardY + 8 * sq - 8}" class="leader"/>` +
       `<text x="${boardX + 8 * sq + 14}" y="${boardY + 9}" class="small-label">White to move</text>` +
@@ -1225,7 +1227,7 @@ table.zkey { border-collapse: collapse; font-size: 7.6pt; margin: 0.4em auto; }
 table.zkey caption { font-size: 8pt; color: #333; margin-bottom: 0.3em; }
 table.zkey th { font-weight: normal; color: #555; text-align: left; border-bottom: 0.6pt solid #999; padding: 0 0.6em; }
 table.zkey td { padding: 0.05em 0.6em; line-height: 1.15; }
-table.zkey td.hex { font-family: Consolas, monospace; }
+table.zkey td.hex { font-family: "Cascadia Mono", Consolas, monospace; font-feature-settings: "zero"; }
 table.zkey td.sec { border-left: 3pt solid; font-weight: bold; vertical-align: middle; width: 7em; }
 table.zkey tr.zside td, table.zkey tr.zcastle td, table.zkey tr.zep td { border-top: 0.5pt solid #ccc; }
 table.zkey tr:last-child td.hex:last-child { font-weight: bold; }
@@ -1297,7 +1299,7 @@ dt { font-weight: bold; margin-top: 0.45em; }
 dd { margin: 0.1em 0 0; text-align: justify; hyphens: auto; }
 table.x88 { border-collapse: collapse; margin: 0.7em auto; font: 6.5pt Consolas, monospace; }
 table.x88 td { width: 25pt; height: 19pt; text-align: center; border: 0.4pt solid #aaa; color: #666; line-height: 1.1; }
-table.x88 td b { display: block; font: bold 8pt Consolas, monospace; color: #111; }
+table.x88 td b { display: block; font: bold 8pt "Cascadia Mono", Consolas, monospace; font-feature-settings: "zero"; color: #111; }
 table.x88 th { font: 8pt "Segoe UI", Helvetica, Arial, sans-serif; color: #222; font-weight: normal; }
 table.x88 th.rank { padding-right: 4pt; text-align: right; } table.x88 th.file { padding-top: 2pt; }
 table.x88 th.file.off { color: #999; font-style: italic; }

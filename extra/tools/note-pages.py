@@ -6,6 +6,7 @@
 # annotate the same page keep their order. Pages are numbered in their final order, the title page unnumbered,
 # and every page but the title and code pages (notes, indexes) gets a frame open at the spine and a grey tab on its
 # outer edge. In a book (anchors.json "book") each section starts on an odd page, after a blank one if need be.
+# The PDF gets bookmarks (sections, notes, subsections, indexes) for a viewer's sidebar.
 import json
 import os
 import re
@@ -71,18 +72,53 @@ def frame(page, outer_right):
     page.draw_rect(rect, color=None, fill=TAB_GREY, width=0)
 
 
-def tombstone(page):
-    """The end of the program: a toppled king (the chess sign for resigning) in the bottom-right corner of the
-    last code page, as the page is read."""
+def tombstone(page, margins):
+    """The end of the program: a toppled king (the chess sign for resigning) centred in the blank space below
+    the last line of code on the last code page. Call it before the page is turned."""
     svg = open(KING, "rb").read()
     king = pymupdf.open("pdf", pymupdf.open(stream=svg, filetype="svg").convert_to_pdf())
-    box, size = page.cropbox, TOMB_SIZE
-    x1, y1 = box.width - RIGHT_MARGIN, box.height - 0.3 * 72
-    page.show_pdf_page(pymupdf.Rect(x1 - size, y1 - size, x1, y1), king, 0, rotate=-90)
+    top, right, bottom, left = margins
+    body = pymupdf.Rect(left, top, page.rect.width - right, page.rect.height - bottom)
+    inside = lambda r: r.y0 >= body.y0 - 4 and r.y1 <= body.y1 + 2
+    rects = [pymupdf.Rect(line["bbox"]) for block in page.get_text("dict")["blocks"]
+             for line in block.get("lines", [])] + [d["rect"] for d in page.get_drawings()]
+    lowest = max((r.y1 for r in rects if inside(r)), default=body.y0)
+    x, y, half = (body.x0 + body.x1) / 2, (lowest + body.y1) / 2, TOMB_SIZE / 2
+    page.show_pdf_page(pymupdf.Rect(x - half, y - half, x + half, y + half), king, 0, rotate=-90)
 
 
 def squash(text):
     return re.sub(r"\s+", "", text)
+
+
+def headings(page, low, high):
+    """The text of each line on the page set at low to high points (code is smaller), as read."""
+    found = []
+    for block in page.get_text("dict")["blocks"]:
+        for line in block.get("lines", []):
+            spans = [s for s in line["spans"] if s["text"].strip()]
+            if spans and low <= max(s["size"] for s in spans) <= high:
+                text = re.sub(r"\s+", " ", "".join(s["text"] for s in line["spans"])).strip()
+                found.append(re.sub(r" ([,.:;])", r"\1", text.replace("\u00a0", " ")))
+    return found
+
+
+def outline(target, order):
+    """The PDF's bookmarks, shown in a viewer's sidebar: the contents, each section (S0..S6) with its notes and
+    subsections under it, then the indexes. Each opens at the top of its page."""
+    toc = [[1, "Contents", 1]]
+    add = lambda level, title, p: toc.append([level, title, p]) if title != toc[-1][1] else None
+    for p, (kind, key, n) in enumerate(order):
+        if p == 0 or kind == "blank":
+            continue
+        for title in headings(target[p], 15, 30):
+            add(1 if kind == "code" else 2, title, p + 1)
+        if kind == "code":
+            for title in headings(target[p], 12.5, 14):
+                if not title.startswith("Fig."):
+                    add(2, title, p + 1)
+    target.set_toc(toc)
+    target.xref_set_key(target.pdf_catalog(), "PageMode", "/UseOutlines")
 
 
 def page_ends(source, lines):
@@ -232,6 +268,10 @@ def main(source_path, target_path, notes_path, anchors_path, pages_path=None):
         if order[p][0] != "blank":
             number(target[p], p + 1, font)
     placed = [f"{anchors[k]!r} p{note_at[k] + 1}" for i in sorted(after) for k in after[i]]
+    last = max(p for p, (kind, key, _) in enumerate(order) if kind == "code" and p > 0 and not is_index(source[key]))
+    tombstone(target[last], (TOP_MARGIN, RIGHT_MARGIN, anchors_file.get("bottom", TOP_MARGIN),
+                             anchors_file.get("left", RIGHT_MARGIN)))
+    outline(target, order)
     if anchors_file.get("sideways"):
         # Landscape pages in a portrait book: turn them so the top of the code faces the spine.
         for page in target:
@@ -241,8 +281,6 @@ def main(source_path, target_path, notes_path, anchors_path, pages_path=None):
     for p, (kind, key, _) in enumerate(order):
         if p > 0 and (kind == "note" or kind == "code" and is_index(source[key])):
             frame(target[p], not book or p % 2 == 0)
-    last = max(p for p, (kind, key, _) in enumerate(order) if kind == "code" and p > 0 and not is_index(source[key]))
-    tombstone(target[last])
     target.set_metadata({**source.metadata, "title": "Pedagog: engine.ts"})
     target.save(target_path, garbage=3, deflate=True)
     print(f"wrote {target_path} ({target.page_count} pages); notes: {', '.join(placed)}")

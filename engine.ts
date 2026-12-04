@@ -179,8 +179,8 @@ function promoType(move: Move): PieceType {
 function moveType(move: Move): MoveType {
   return (move >> 17) & 3;
 }
-/* The four parts of a move packed into one number: from in bits
-   0-6, to in 7-13, promo in 14-16, type in 17-18. */
+/* The four parts of a move packed into one number: `from` in bits
+   0-6, `to` in 7-13, `promo` in 14-16, `type` in 17-18. */
 function encodeMove(
   from: Square, to: Square, promo: PieceType, type: MoveType,
 ): Move {
