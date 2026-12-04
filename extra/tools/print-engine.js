@@ -256,7 +256,7 @@ function render() {
     const s = sectionOf(seg.start, seg.end);
     if (s !== null) {
       openSection(s.id);
-      parts.push(`<h2><span class="sid">${s.id}</span> ${escape(s.name)}<span class="at">line ${seg.start + 1}</span></h2>`);
+      parts.push(`<h2 id="${s.id}"><span class="sid">${s.id}</span> ${escape(s.name)}<span class="at">line ${seg.start + 1}</span></h2>`);
       parts.push(`<div class="prose">${proseHtml(s.rest)}</div>`);
       continue;
     }
@@ -277,8 +277,8 @@ function titlePage() {
   const to = intro.findIndex((line) => /TABLE OF CONTENTS/.test(line));
   const startLine = (id) => lines.findIndex((line, i) => SECTION.test(line) && line.trim().startsWith(id) &&
     i > 0 && /^\/\* =+/.test(lines[i - 1]));
-  const rows = toc.map((t) => `<tr><td class="sid">${t.id}</td><td>${escape(t.name)}</td>` +
-    `<td class="about">${escape(t.about)}</td><td class="at">${startLine(t.id)}</td></tr>`).join("\n");
+  const rows = toc.map((t) => `<tr><td class="sid">${t.id}</td><td><a href="#${t.id}">${escape(t.name)}</a></td>` +
+    `<td class="about"><a href="#${t.id}">${escape(t.about)}</a></td><td class="at"><a href="#${t.id}">${startLine(t.id)}</a></td></tr>`).join("\n");
   const commit = spawnSync("git", ["log", "-1", "--format=%h %cs", "--", "engine.ts"], { cwd: root, encoding: "utf8" })
     .stdout.trim();
   return `<section class="title">
@@ -287,7 +287,7 @@ function titlePage() {
 <h2 class="contents">Contents</h2>
 <table class="toc"><tr><th></th><th></th><th></th><th>line</th></tr>
 ${rows}
-<tr><td></td><td>Index</td><td class="about">Types, classes and functions</td><td></td></tr></table>
+<tr><td></td><td><a href="#index">Index</a></td><td class="about"><a href="#index">Types, classes and functions</a></td><td></td></tr></table>
 <p class="colophon">engine.ts &middot; ${lines.length.toLocaleString("en-US")} lines &middot; ${escape(commit)}.
 Line numbers are the file&rsquo;s.</p>
 </section>`;
@@ -297,7 +297,7 @@ function indexPage() {
   const items = declarations().map((d) =>
     `<li><a href="#L${d.line}"><span class="name">${escape(d.name)}</span><span class="dots"></span><span class="at">${d.line}</span></a></li>`);
   return `<section class="index" style="page: index">
-<h2>Index</h2>
+<h2 id="index">Index</h2>
 <p class="intro">Types, classes, methods and functions; numbers are lines of engine.ts.</p>
 <ul>${items.join("\n")}</ul>
 </section>`;
@@ -350,6 +350,7 @@ h2.contents { margin-top: 0.6in; margin-left: var(--gutter); max-width: 39em; }
 .toc td.sid { color: #666; width: 2.2em; }
 .toc td.about { color: #444; font-style: italic; }
 .toc td.at { float: none; text-align: right; margin: 0; }
+.toc a { color: inherit; text-decoration: none; }
 .colophon { margin: 0.5in 0 0 var(--gutter); max-width: 39em; font-size: 8.5pt; color: #666; }
 .index .intro { font-size: 9pt; color: #555; }
 .index ul { columns: 3; column-gap: 2em; list-style: none; padding: 0; margin: 0; font-size: 8.6pt; line-height: 1.3; }

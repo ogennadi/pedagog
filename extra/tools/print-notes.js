@@ -491,8 +491,7 @@ at full strength. The node counts are this build&rsquo;s, the signature OpenBenc
       anchor: "function infoLine(",
       html: `<h2>Beyond UCI: <code>d</code>, <code>perft</code> and <code>bench</code> <span class="at">lines ${anchorLine}&ndash;${lineOf("/* ---- Start-up and I/O") - 1}</span></h2>
 <h3>d</h3>
-${input(`position fen ${fens[1]}\nd`)}
-<div class="dpair">${block(dOut.join("\n"))}<div>${board(fens[1])}<p class="figcap">${fig()} Kiwipete, the position <code>d</code> prints</p></div></div>
+<div class="dpair"><div>${board(fens[1])}<p class="figcap">${fig()} Kiwipete, the position <code>d</code> prints</p></div><div>${input(`position fen ${fens[1]}\nd`)}${block(dOut.join("\n"))}</div></div>
 <p>The board with White in capitals, the FEN written back by <code>toFen()</code>, the Zobrist key, and
 <code>evaluate()</code> from the side to move&rsquo;s point of view.</p>
 <h3>perft</h3>
@@ -665,15 +664,12 @@ Application for Game Playing&rdquo;, 1970.</p>`,
     return {
       anchor: "const STANDARD_START_FEN",
       html: `<h2>The start position <span class="at">line ${anchorLine}</span></h2>
-<div class="big">${board(startFen, true)}</div>
-${figcap("start", "The start position")}
 <pre class="fen">${escape(startFen)}</pre>
 <ol class="fields">${fields.map((f, i) => `<li><code>${escape(f)}</code> ${about[i]}</li>`).join("")}</ol>
 <p><code>parseFen()</code> reads the fields in this order and <code>toFen()</code> writes them back. In Chess960 the
 castling field may name the rook&rsquo;s file instead (Shredder-FEN, e.g. HAha), since a rook need not start in
 the corner.</p>
-${input("position startpos\nd")}
-<pre class="out">${escape(startD.join("\n"))}</pre>`,
+<div class="dpair"><div>${board(startFen)}${figcap("start", "The start position")}</div><div>${input("position startpos\nd")}<pre class="out">${escape(startD.join("\n"))}</pre></div></div>`,
     };
   }
 
@@ -797,6 +793,15 @@ table.steps img { width: 16pt; height: 16pt; display: block; margin: auto; }
 .diagram .files { grid-column: 2; display: flex; justify-content: space-around; align-items: flex-end; }
 .dpair { display: flex; gap: 2.2em; align-items: flex-start; }
 .dpair p.figcap { text-align: left; }
+/* The board is exactly the height of d's eight rank lines (8.5pt type, 1.2 leading), file letters one line more. */
+.dpair { --line: 10.2pt; --in-line: 9.36pt; }
+.dpair pre.in { font-size: 7.8pt; margin-top: 0; }
+.dpair pre.out { margin-top: 0; }
+/* The board drops below the two command lines (7.8pt type, 1.2 leading) to start level with rank 8. */
+.dpair > div:first-child { margin-top: calc(2 * var(--in-line)); }
+.dpair .diagram { grid-template-columns: 7pt calc(8 * var(--line)); grid-template-rows: calc(8 * var(--line)) var(--line); }
+.dpair .board { width: calc(8 * var(--line)); height: calc(8 * var(--line)); }
+.dpair p.figcap { width: calc(7pt + 8 * var(--line)); }
 .board { width: 1.42in; height: 1.42in; position: relative; }
 .board .stm { position: absolute; right: -9pt; width: 6pt; height: 6pt; border: 0.6pt solid #444; }
 .board .stm.white { bottom: 0; background: #fff; } .board .stm.black { top: 0; background: #111; }

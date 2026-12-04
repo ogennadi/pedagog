@@ -56,7 +56,7 @@
 
    Everything that depends on the layout is in the helpers below.
    Tables that should not depend on it (Zobrist keys, piece-square
-   tables, king distances) are indexed by index64(sq): 0 = a1 ...
+   tables, king distances) are indexed by `index64(sq)`: 0 = a1 ...
    63 = h8.
 
    A move is one integer:
@@ -518,12 +518,6 @@ function limitsFor(go: Go, side: Colour, level: number): Limits {
    to miss than other moves (checkShare() of the vision), as people
    both miss their own mates and walk into the opponent's.
 
-   (The classic engine, extra/variants/engine-classic, turns five
-   settings per level: depth, a share of deeper searches, the size
-   and frequency of misjudged positions, and vision, which also fades
-   with distance from the root. Here only depth and vision are left;
-   see extra/variants/engine-simplehuman/README.md.)
-
    Every choice is drawn from the position's key, the move and the
    Skill_Seed, never from the clock or a random generator, so a level
    overlooks the same move in the same position every time: stable
@@ -531,7 +525,7 @@ function limitsFor(go: Go, side: Colour, level: number): Limits {
    legal move, but always mates in one when it can. Levels
    2..SKILL_MAX come from LEVEL_SETTINGS below.
 
-   A skill is a frozen value made by skillFor(level, seed); the
+   A skill is a frozen value made by `skillFor(level, seed)`; the
    functions below take it as an argument.
 */
 
@@ -555,11 +549,10 @@ const BUILT_IN_SEED = 0x9E3779B9;   // stands in for Skill_Seed 0
 const ZOBRIST_SEED = 0x92D68CA2;    // seeds zobristKeys() (Marsaglia's)
 
 /* Each level's depth, in plies, and vision, the chance out of 1024 of
-   noticing a move, placed on the classic engine's targets (ratings
-   on its scale, Maia-1900 = 1755). Measured: level 10 against
-   Maia-1900 over 1000 games; levels 2..9 against the classic engine
-   at the same level over 400 to 1000 games, read off that level's
-   measured rating (about +-35 at 400 games).
+   noticing a move, placed on target ratings (on a scale where
+   Maia-1900 = 1755). Measured: level 10 against Maia-1900 over 1000
+   games; levels 2..9 against rated opponents over 400 to 1000 games
+   (about +-35 at 400 games).
    Level n is at index n - 1; level 1, the random mover, ignores its
    settings. */
 const LEVEL_SETTINGS: readonly LevelSettings[] = [
@@ -667,7 +660,7 @@ function mix32(x: number): number {
    rooks like the seventh rank, the king hides in the middlegame
    and comes out in the endgame.
 
-   evaluate(pos) simply walks the board and adds up material and
+   `evaluate(pos)` simply walks the board and adds up material and
    placement. (Real engines keep these sums up to date as each move
    is made, which is faster but spreads the evaluation over more
    than one function.) The skill level never touches it.
@@ -1291,7 +1284,8 @@ function isSquareAttacked(board: Board, sq: Square, by: Colour): boolean {
    The numbers come from a fixed-seed xorshift generator, so every
    machine gets the same keys (and so the same skill-level choices).
    They are drawn in a fixed order: 16 * 64 piece-square numbers (by
-   piece * 64 + index64(sq)), 16 castling, 8 en passant, then the side.
+   `piece * 64 + index64(sq)`), 16 castling, 8 en passant, then the
+   side.
 
    JavaScript's bitwise operators work on signed 32-bit integers, so
    a key is held as one (the same 32 bits as an unsigned key).
@@ -1331,9 +1325,9 @@ const { zobPiece, zobCastle, zobEp, zobSide } = zobristKeys(ZOBRIST_SEED);
    answer in kind.
 
    Everything the engine remembers between commands is one session
-   value: { pos, skill, chess960 }. uciCommand(session, line, io)
+   value: { pos, skill, chess960 }. `uciCommand(session, line, io)`
    handles one line and returns the session for the next one. `io`
-   is how it talks to the world: { out(line), now(), shouldStop() }.
+   is how it talks to the world: { `out(line)`, now(), shouldStop() }.
    The I/O code at the end of the file wires it to stdin/stdout in
    Bun or to postMessage in a browser Web Worker.
 */
