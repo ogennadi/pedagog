@@ -195,10 +195,10 @@ ${boardSvg}${legend}
     const term = (name, text) => `<dt>${name}</dt><dd>${text}</dd>`;
     return {
       anchor: "draft and ply move in opposite",
-      html: `<p>${fig("tree")} One iteration of <code>think()</code> at depth 3 from the position shown, drawing three of White&rsquo;s
+      html: `<div style="break-inside: avoid"><p>${fig("tree")} One iteration of <code>think()</code> at depth 3 from the position shown, drawing three of White&rsquo;s
 ${legal} moves and two replies to each. Each band is one ply: light for White&rsquo;s moves, dark for Black&rsquo;s, marked with a white or black square. The bold line is the principal variation the
 engine really finds.</p>
-${svg}
+${svg}</div>
 <h2>Search tree terms <span class="at">line ${anchorLine}</span></h2>
 <div class="two"><dl>
 ${term("Ply", "One move by one side: half a move in the chess sense. Each band is a ply.")}
@@ -1176,7 +1176,8 @@ It is a widely copied 32-bit hash, two rounds of shift-XOR then multiply, and a 
   const html = numbered.map((h) => `<section class="note">\n${h}\n</section>`).join("\n")
     .replace(/(\d|\b[a-h])&ndash;(?=\d|[a-h]\b)/g, '$1<span class="range">&ndash;</span>');
   // For the index pages: every listing and every board, with the note (k) it is on.
-  const plain = (h) => h.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+  // Keeps <code>, so the index sets identifiers such as makePiece() in the code face.
+  const plain = (h) => h.replace(/<(?!\/?code>)[^>]*>/g, "").replace(/\s+/g, " ").trim();
   const listingIndex = numbered.flatMap((h, k) => [...h.matchAll(/<!--LST:(.*?)\|(.*?)-->[\s\S]*?Listing&nbsp;(\d+)/g)]
     .map(([, ours, theirs, n]) => ({ n: Number(n), ours, theirs, k })));
   const positionIndex = numbered.flatMap((h, k) =>

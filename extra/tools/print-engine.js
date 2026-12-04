@@ -79,6 +79,19 @@ table.session td.t { width: auto; padding-right: 1.4em; }
 `;
 
 const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+// Typographic quotes in prose: a quote opens after a space, bracket or dash and closes otherwise, so an
+// apostrophe is a closing single quote. Each quote, and each hex number such as 0x88, gets a face that sits
+// better in Cambria text (.q and .hexnum). Tags, code and preformatted text are left alone.
+const QUOTE_ENTITIES = { "&ldquo;": "\u201C", "&rdquo;": "\u201D", "&lsquo;": "\u2018", "&rsquo;": "\u2019" };
+const curly = (html) => html.split(/(<code>[\s\S]*?<\/code>|<pre[\s\S]*?<\/pre>|<svg[\s\S]*?<\/svg>|<[^>]*>)/).map((part, i) =>
+  i % 2 === 1 ? part : part
+    .replace(/&[lr][sd]quo;/g, (e) => QUOTE_ENTITIES[e])
+    .replace(/(^|[\s([{\u2014\u2013-])"/g, "$1\u201C").replace(/"/g, "\u201D")
+    .replace(/(^|[\s([{\u2014\u2013-])'/g, "$1\u2018").replace(/'/g, "\u2019")
+    .replace(/\b0x[0-9A-Fa-f]+\b/g, '<span class="hexnum">$&</span>')
+    .replace(/[\u201C\u201D\u2018\u2019]/g, '<span class="q">$&</span>')).join("");
+// The notes are hand-written HTML: only their running text, not their tables or diagrams.
+const curlyProse = (html) => html.replace(/<(p|h2|h3|li|figcaption)\b[^>]*>[\s\S]*?<\/\1>/g, curly);
 
 /* ---- Highlighting: a class per character, from TypeScript's scanner. */
 
@@ -215,10 +228,10 @@ const indentOf = (line) => line.length - line.trimStart().length;
 const isRule = (line) => /^\s*[=-]{8,}\s*$/.test(line);
 
 function inline(text) {
-  return escape(text)
+  return curly(escape(text)
     .replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/(\S) {2}(\S.*?\S)([.,]?) {2}(?=\S)/g, "$1 <code>$2</code>$3 ")
-    .replace(/\b([A-Za-z_][A-Za-z0-9_.]*\(\))/g, "<code>$1</code>");
+    .replace(/\b([A-Za-z_][A-Za-z0-9_.]*\(\))/g, "<code>$1</code>"));
 }
 
 // Paragraphs at the comment's own indentation are reflowed; indented or aligned lines (tables,
@@ -461,6 +474,8 @@ ${toc.map((t) => `@page ${t.id} {
 html { font: 10pt/1.38 Cambria, Georgia, serif; color: #111; -webkit-print-color-adjust: exact; }
 body { margin: 0; }
 code, pre { font-family: Consolas, "Courier New", monospace; }
+.hexnum { font: 0.88em "Cascadia Mono", Consolas, monospace; }
+.q { font-family: "Century Schoolbook", Georgia, serif; }
 code { font-size: 0.9em; }
 :not(pre) > code { background: #e8e8e8; color: #000; padding: 0.05em 0.25em; border-radius: 2pt;
   -webkit-box-decoration-break: clone; box-decoration-break: clone; }
@@ -512,6 +527,7 @@ a.def { color: inherit; text-decoration: none; }
 .notes-index td.about { font-style: italic; color: #444; }
 .notes-index td.fen { font: 6.8pt Consolas, monospace; color: #333; }
 .notes-index td.at { text-align: right; padding-right: 0; color: #777; }
+.notes-index td code { font: 0.95em Consolas, monospace; background: none; padding: 0; }
 `;
 
 const mainHtml = (pages = []) => `<!doctype html>
@@ -574,7 +590,7 @@ section.note { page: note; zoom: ${PAGE.notesZoom}; }
 .note-mark { font-size: 2pt; line-height: 2pt; height: 2pt; margin-bottom: -2pt; color: #fff; }
 ${notesCss}
 ${PAGE.sideways ? SIDEWAYS_NOTES_CSS : ""}</style></head><body>
-${linkDefs(notesBody, NOTE_LINK).replace(/<section class="note">/g,
+${curlyProse(linkDefs(notesBody, NOTE_LINK)).replace(/<section class="note">/g,
   '$&<div class="note-mark">NOTESTARTMARK</div>')}
 </body></html>
 `);
