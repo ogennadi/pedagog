@@ -38,6 +38,31 @@ export function notes(root, lines) {
     .filter((l) => l.startsWith("perft 1 nodes")).map((l) => Number(l.split(" ")[3]));
   const sample = engine(`position fen ${fens[1]}\nd\nposition startpos\nperft 3\n`);
   const startD = engine("position startpos\nd\n");
+  const EP_MOVES = "e2e4 c7c5 e4e5 d7d5";
+  const epD = engine(`position startpos moves ${EP_MOVES}\nd\n`);
+  const epTakenD = engine(`position startpos moves ${EP_MOVES} e5d6\nd\n`);
+  const fenOf = (dOut) => dOut.find((l) => l.startsWith("fen ")).slice(4);
+  if (!fenOf(epD).includes(" d6 ")) throw new Error("en passant note expects d6 in the FEN");
+  const CASTLE_MOVES = "e2e4 e7e5 g1f3 b8c6 f1c4 g8f6";
+  const castleD = engine(`position startpos moves ${CASTLE_MOVES}\nd\n`);
+  const castledD = engine(`position startpos moves ${CASTLE_MOVES} e1g1\nd\n`);
+  if (fenOf(castleD).split(" ")[2] !== "KQkq" || fenOf(castledD).split(" ")[2] !== "kq") {
+    throw new Error("castling note expects KQkq, then kq");
+  }
+  // The same rook-and-pawn ending with a fresh halfmove clock and one ply short of the fifty-move draw.
+  const FIFTY_FENS = ["8/8/4k3/8/8/8/4P3/R3K3 w - - 0 120", "8/8/4k3/8/8/8/4P3/R3K3 w - - 99 120"];
+  const fiftyRuns = FIFTY_FENS.map((fen) => {
+    const out = engine(`position fen ${fen}\nd\ngo depth 6\n`);
+    const info = out.filter((l) => l.startsWith("info depth 6 ")).at(-1);
+    const best = out.find((l) => l.startsWith("bestmove "));
+    if (!info || !best) throw new Error(`fifty-move note: no search result for ${fen}`);
+    // Nodes, speed and time vary from run to run and only widen the line.
+    const short = info.replace(/ nodes \d+ nps \d+ time \d+/, " …");
+    return { fen, out: [...out.filter((l) => !l.startsWith("info ") && l !== best), short, best], best: best.split(" ")[1] };
+  });
+  if (fiftyRuns[0].best !== "e1f2" || fiftyRuns[1].best !== "e2e3") {
+    throw new Error(`fifty-move note expects e1f2, then e2e3; got ${fiftyRuns.map((r) => r.best).join(", ")}`);
+  }
 
   // Board diagrams are inline SVG, one unit per square, so they print as vectors: white light squares, and
   // dark squares hatched with thin lines rising to the right, as in Farnsworth's chesstactics.org figures.
@@ -63,13 +88,18 @@ export function notes(root, lines) {
       `${pieces.join("")}<rect width="8" height="8" fill="none" stroke="#000" stroke-width="${lineWidth * 2.5}"/>`;
   };
 
-  function board(fen, big = false) {
+  // `mark` frames squares, e.g. "d6" or "e1 h1", with a heavy inset border, as the best squares on the PSQ pages.
+  const markSvg = (squares) => squares.split(" ").filter(Boolean).map((sq) =>
+    `<rect x="${sq.charCodeAt(0) - 97 + 0.06}" y="${8 - Number(sq[1]) + 0.06}" width="0.88" height="0.88" fill="none" stroke="#000" stroke-width="0.09"/>`).join("");
+
+  // Each board leaves a POS marker so the positions index can find it and the figure number after it.
+  function board(fen, big = false, mark = "") {
     const side = fen.split(" ")[1] === "b" ? "black" : "white";
     const ranks = [..."87654321"].map((r) => `<span>${r}</span>`).join("");
     const files = [..."abcdefgh"].map((f) => `<span>${f}</span>`).join("");
     const units = big ? boardUnits(fen, 10, 0.011) : boardUnits(fen, 5, 0.022);
-    return `<div class="diagram"><div class="ranks">${ranks}</div><div class="board">` +
-      `<svg viewBox="0 0 8 8" width="100%" height="100%">${units}</svg>` +
+    return `<!--POS:${fen}--><div class="diagram"><div class="ranks">${ranks}</div><div class="board">` +
+      `<svg viewBox="0 0 8 8" width="100%" height="100%">${units}${markSvg(mark)}</svg>` +
       `<b class="stm ${side}" title="${side} to move"></b></div><div class="files">${files}</div></div>`;
   }
 
@@ -281,8 +311,17 @@ toSq(move)      = (move &gt;&gt; 7) &amp; 127
 promoType(move) = (move &gt;&gt; 14) &amp; 7
 moveType(move)  = (move &gt;&gt; 17) &amp; 3`)}
 <p class="small">Castling is written king-takes-own-rook (e1h1), so it works in Chess960 too. No real move has
-from = to = a1, so 0 is free to mean <code>NO_MOVE</code>.</p>
-<h3>${fig()} Castling rights: <code>hasRight()</code> and <code>castlingRightsMask</code></h3>
+from = to = a1, so 0 is free to mean <code>NO_MOVE</code>.</p>`,
+    };
+  }
+
+  // ---- Bit operations: castling rights, beside hasRight().
+  function bitsCastling() {
+    return {
+      anchor: "function hasRight(",
+      html: `<h2>Bit operations: castling rights <span class="at">line ${lineOf("function hasRight(")}</span></h2>
+<p>The four castling rights are four bits of one number, so a set of rights is a number from 0 to 15.</p>
+<h3>${fig("rights")} Castling rights: <code>hasRight()</code> and <code>castlingRightsMask</code></h3>
 ${bitTable(4, [[3, 3, "q", 3], [2, 2, "k", 2], [1, 1, "Q", 1], [0, 0, "K", 0]], [
   ["KQkq", 15, "all four rights"],
   ["mask[e1]", ~(3 << 0), "~(3 &lt;&lt; 0): the white king's square"],
@@ -296,8 +335,8 @@ that square destroys, so <code>makeMove()</code> updates the rights with two AND
     };
   }
 
-  // ---- Bit operations, part 2: hashing (xorshift32, mix32, seesMove, signed and unsigned).
-  function bitsHashing() {
+  // ---- Bit operations: hashing. mix32() and seesMove() beside mix32(); xorshift32() and signedness beside it.
+  const hashBits = () => {
     const seed = Number(engineConst(lines, "ZOBRIST_SEED"));
     const x = seed | 0, xl = x << 13, a = x ^ xl, ar = a >>> 17, b = a ^ ar, bl = b << 5, next = (b ^ bl) | 0;
     const m = 0x12345678, mr = m >>> 16, folded = m ^ mr;
@@ -307,25 +346,17 @@ that square destroys, so <code>makeMove()</code> updates the rights with two AND
       return (q ^ (q >>> 16)) >>> 0;
     };
     const hash = mix32(m), first = (hash >>> 20) & 1023, second = (hash >>> 8) & 1023;
-    const whole = [[31, 0, "", 0]];
+    return { seed, x, xl, a, ar, b, bl, next, m, mr, folded, hash, first, second, whole: [[31, 0, "", 0]] };
+  };
+
+  function bitsMixing() {
+    const { m, mr, folded, hash, first, second, whole } = hashBits();
     return {
-      anchor: "function now(",
-      html: `<h2>Bit operations: hashing <span class="at">lines ${lineOf("function seesMove(")}&ndash;${lineOf("const { zobPiece")}</span></h2>
+      anchor: "return (b ^ (b >>> 16)) >>> 0;",
+      html: `<h2>Bit operations: mixing <span class="at">lines ${lineOf("function seesMove(")}&ndash;${lineOf("return (b ^ (b >>> 16)) >>> 0;") + 1}</span></h2>
 <p>JavaScript&rsquo;s bit operators work on 32-bit integers. <code>^</code> (XOR) sets a bit where the two inputs differ,
 so XORing the same number twice changes nothing: that is how a Zobrist key takes a piece in and out.
 <code>&gt;&gt;&gt;</code> shifts right filling with 0; <code>&gt;&gt;</code> would copy the top (sign) bit instead.</p>
-<h3>${fig()} One step of <code>xorshift32()</code>, from <code>ZOBRIST_SEED</code></h3>
-${bitTable(32, whole, [
-  ["x", x, hex32(x)],
-  ["x &lt;&lt; 13", xl, hex32(xl)],
-  ["a = x ^ (x &lt;&lt; 13)", a, hex32(a)],
-  ["a &gt;&gt;&gt; 17", ar, hex32(ar)],
-  ["b = a ^ (a &gt;&gt;&gt; 17)", b, hex32(b)],
-  ["b &lt;&lt; 5", bl, hex32(bl)],
-  ["b ^ (b &lt;&lt; 5)", next, hex32(next)],
-])}
-<p class="small">Bits shifted past either end are lost; the XORs spread every bit of x over the result. The last row is the
-first number drawn, <code>zobPiece[0]</code>, and the next state.</p>
 <h3>${fig()} Folding in <code>mix32()</code>: <code>x ^ (x &gt;&gt;&gt; 16)</code></h3>
 ${bitTable(32, whole, [
   ["x", m, hex32(m)],
@@ -339,12 +370,34 @@ ${bitTable(32, [[29, 20, "first look", 0], [17, 8, "second look", 1]], [
   ["hash", hash, hex32(hash)],
 ])}
 ${ops(`firstLook  = (hash &gt;&gt;&gt; 20) &amp; 1023   = ${first}      1023 = 0x3FF, ten 1 bits
-secondLook = (hash &gt;&gt;&gt; 8) &amp; 1023    = ${second}      seen if a look &lt; vision (out of 1024)`)}
+secondLook = (hash &gt;&gt;&gt; 8) &amp; 1023    = ${second}      seen if a look &lt; vision (out of 1024)`)}`,
+    };
+  }
+
+  function bitsXorshift() {
+    const { seed, x, xl, a, ar, b, bl, next, whole } = hashBits();
+    return {
+      anchor: "function xorshift32(",
+      html: `<h2>Bit operations: xorshift <span class="at">line ${lineOf("function xorshift32(")}</span></h2>
+<p><code>xorshift32()</code> draws the Zobrist keys. Each step XORs the state with shifted copies of itself.</p>
+<h3>${fig()} One step of <code>xorshift32()</code>, from <code>ZOBRIST_SEED</code></h3>
+${bitTable(32, whole, [
+  ["x", x, hex32(x)],
+  ["x &lt;&lt; 13", xl, hex32(xl)],
+  ["a = x ^ (x &lt;&lt; 13)", a, hex32(a)],
+  ["a &gt;&gt;&gt; 17", ar, hex32(ar)],
+  ["b = a ^ (a &gt;&gt;&gt; 17)", b, hex32(b)],
+  ["b &lt;&lt; 5", bl, hex32(bl)],
+  ["b ^ (b &lt;&lt; 5)", next, hex32(next)],
+])}
+<p class="small">Bits shifted past either end are lost; the XORs spread every bit of x over the result. The last row is the
+first number drawn, <code>zobPiece[0]</code>, and the next state.</p>
 <h3>${fig()} Signed and unsigned</h3>
 ${bitTable(32, whole, [["ZOBRIST_SEED", seed, hex32(seed)]])}
-${ops(`seed | 0    = ${thousands(seed | 0)}    as a signed int32: the top bit counts &#8722;2<sup>31</sup>
-seed &gt;&gt;&gt; 0  =  ${thousands(seed >>> 0)}    as unsigned`)}
-<p class="small">The same 32 bits either way. <code>xorshift32()</code> ends in <code>| 0</code> and keys are held signed;
+${ops(`seed | 0    <span class="to">&rarr;</span> ${thousands(seed | 0).replace("-", "&#8722;")}  = ${hex32(seed)}    read as a signed int32: the top bit counts &#8722;2<sup>31</sup>
+seed &gt;&gt;&gt; 0  <span class="to">&rarr;</span>  ${thousands(seed >>> 0)}  = ${hex32(seed)}    read as unsigned`)}
+<p class="small">Each line is an expression and the value it evaluates to (&rarr;); <code>seed</code> itself is not
+changed. The same 32 bits either way. <code>xorshift32()</code> ends in <code>| 0</code> and keys are held signed;
 <code>mix32()</code> ends in <code>&gt;&gt;&gt; 0</code> so that <code>% moves.length</code> is never negative, and
 <code>d</code> prints the key with <code>&gt;&gt;&gt; 0</code> so it shows as 8 hex digits.</p>`,
     };
@@ -388,7 +441,7 @@ seed &gt;&gt;&gt; 0  =  ${thousands(seed >>> 0)}    as unsigned`)}
     const groups = pieces.map(([type, c, name]) => {
       const all = squares.filter(([, r]) => valid(type, r)).flatMap(([f, r]) => psqBonus(type, f, r).map(Math.abs));
       const scale = Math.max(1, ...all);
-      return `<div class="pp"><div class="who">${fig()} ${pieceImg(c)} ${name}</div><div class="pair">${heat(type, 0, scale)}${heat(type, 1, scale)}</div></div>`;
+      return `<div class="pp"><div class="who">${fig()}<!--CAP:${name} piece-square tables--> ${pieceImg(c)} ${name}</div><div class="pair">${heat(type, 0, scale)}${heat(type, 1, scale)}</div></div>`;
     });
     return {
       anchor: "function psqBonus(",
@@ -425,9 +478,26 @@ pawns to marching to the centre once the queens and rooks are gone.</p>`,
       }
       return `<figure><table class="steps">${rows.join("")}</table><figcaption>${fig()} ${title}</figcaption></figure>`;
     };
+    // SLIDER_RAYS from isSquareAttacked()'s side: looking out from the square (×) along each ray.
+    const rays = () => {
+      const rows = [];
+      for (let dr = 2; dr >= -2; dr--) {
+        const cells = [];
+        for (let df = -2; df <= 2; df++) {
+          const diagonal = Math.abs(dr) === Math.abs(df), straight = dr === 0 || df === 0;
+          const near = Math.max(Math.abs(dr), Math.abs(df)) === 1;
+          const text = dr === 0 && df === 0 ? "<b>&times;</b>"
+            : diagonal ? (near ? "<b>B</b>" : "&middot;") : straight ? (near ? "<b>R</b>" : "&middot;") : "";
+          cells.push(`<td class="${(dr + df) % 2 ? "l" : "d"}">${text}</td>`);
+        }
+        rows.push(`<tr>${cells.join("")}</tr>`);
+      }
+      return `<figure><table class="steps">${rows.join("")}</table><figcaption>${fig("rays")} SLIDER_RAYS: looking out from &times;</figcaption></figure>`;
+    };
+    const lastLine = lineOf("[[BISHOP, BISHOP_OFFSETS], [ROOK, ROOK_OFFSETS]]");
     return {
       anchor: "const KNIGHT_OFFSETS",
-      html: `<h2>Piece offsets <span class="at">lines ${anchorLine}&ndash;${anchorLine + 14}</span></h2>
+      html: `<h2>Piece offsets and slider rays <span class="at">lines ${anchorLine}&ndash;${lastLine}</span></h2>
 <p>On the 0x88 board (${ref("x88")}) a step is a fixed number added to the square: up the page is +16,
 right is +1.</p>
 <div class="diagrams">
@@ -438,12 +508,18 @@ ${diagram("KING_OFFSETS: one step", "K", KING, false)}
 ${diagram("The queen slides along KING_OFFSETS", "Q", KING, true)}
 ${diagram("White pawn captures", "P", [15, 17], false)}
 ${diagram("Black pawn captures", "p", [-17, -15], false)}
+${rays()}
 </div>
 <p>Knights and kings add each offset once; bishops, rooks and queens keep adding it
 (&middot;) until they leave the board or reach a piece (<code>isSlider()</code>). <code>PIECE_OFFSETS</code> is indexed by
 piece type, so its pawn slot is empty: pawns are generated apart, pushing by <code>up</code> (+16 or &#8722;16) and
 capturing with <code>PAWN_CAPTURE_OFFSETS</code>. <code>isSquareAttacked()</code> uses the same tables backwards: a
-square is attacked by a knight if a knight sits one knight step away.</p>`,
+square is attacked by a knight if a knight sits one knight step away.</p>
+<p><code>SLIDER_RAYS</code> pairs each slider with its offsets, bishop with <code>BISHOP_OFFSETS</code> and rook with
+<code>ROOK_OFFSETS</code>. <code>isSquareAttacked()</code> walks out from the square along each ray (${ref("rays")}) and
+stops at the first piece: the square is attacked if that piece is the ray&rsquo;s slider (B on diagonals, R on lines)
+or a queen. The queen has no
+entry of its own, since its rays are the bishop&rsquo;s and the rook&rsquo;s together.</p>`,
     };
   }
 
@@ -471,12 +547,14 @@ square is attacked by a knight if a knight sits one knight step away.</p>`,
 <p class="facts">${side} to move &middot; ${moveCounts[i]} legal moves &middot; ${thousands(benchNodes[i] ?? 0)} nodes</p>
 <p>${text}</p></div>`;
     });
+    const sixes = Array.from({ length: Math.ceil(cells.length / 6) }, (_, g) =>
+      `<div class="six">${cells.slice(6 * g, 6 * g + 6).join("\n")}</div>`);
     return {
       anchor: "const BENCH_FENS",
       html: `<h2>The bench positions <span class="at">lines ${benchStart}&ndash;${benchStart + 13}</span></h2>
 <p class="lead"><code>bun engine.ts bench</code> searches each position to depth ${engineConst(lines, "BENCH_DEPTH")}
 at full strength. The node counts are this build&rsquo;s, the signature OpenBench compares.</p>
-<div class="positions">${cells.join("\n")}</div>`,
+<div class="positions">${sixes.join("\n")}</div>`,
     };
   }
 
@@ -614,6 +692,24 @@ ${link("https://en.wikipedia.org/wiki/Xorshift", "Wikipedia: Xorshift")}</p>`,
   }
 
   // ---- The Zobrist numbers: what is drawn, in what order.
+  // All 1,049 draws as a bitmap, one row of 32 bits per number (bit 31 at the left), in blocks of 64 per piece code,
+  // then castling, en passant and side. Runs of 1 bits become one rect each, so the SVG stays small.
+  function zobDraws() {
+    const seed = Number(engineConst(lines, "ZOBRIST_SEED"));
+    const draws = [];
+    for (let i = 0, state = seed | 0; i < 1049; i++) {
+      const a = state ^ (state << 13), b = a ^ (a >>> 17);
+      state = (b ^ (b << 5)) | 0;
+      draws.push(state);
+    }
+    if (draws[0] !== hashBits().next) throw new Error("Zobrist draws: first draw differs from xorshift32's step");
+    return draws;
+  }
+  const PIECE_CHARS_PRINT = ".PNBRQK..pnbrqk";
+  if (!lineOf(`const PIECE_CHARS = "${PIECE_CHARS_PRINT}"`)) throw new Error("PIECE_CHARS changed");
+  const hex8 = (v) => (v >>> 0).toString(16).padStart(8, "0");
+  const PIECE_NAMES = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
+
   function zobrist() {
     return {
       anchor: "function zobristKeys",
@@ -628,7 +724,150 @@ numbers are drawn but never read, which keeps the index a plain multiplication.<
 <li><code>zobCastle[rights]</code>: draws 1024&ndash;1039, one per set of castling rights (4 bits: 16 sets)</li>
 <li><code>zobEp[file]</code>: draws 1040&ndash;1047, one per en passant file</li>
 <li><code>zobSide</code>: draw 1048, XORed in when Black is to move</li>
-</ul>
+</ul>`,
+    };
+  }
+
+  // Section colours shared by the three Zobrist layout figures; each is also labelled, for black and white.
+  const ZSEC = { piece: "#1f5fa8", castle: "#a0522d", ep: "#2e7d32", side: "#b22222" };
+
+  // The 1,049 numbers as cells: 16 rows of 64 (piece code by index64), then the castling, en passant and side rows.
+  // A cell's grey is the number's top byte.
+  function zobristGrid(draws) {
+    const L = 30, C = 4, TOP = 11, chars = PIECE_CHARS_PRINT;
+    const shade = (v, faint) => {
+      const g = v >>> 24, h = faint ? Math.round(215 + g * 40 / 255) : g;
+      return `rgb(${h},${h},${h})`;
+    };
+    const cells = (x, y, values, faint) => values.map((v, i) =>
+      `<rect x="${x + i * C}" y="${y}" width="${C}" height="${C}" fill="${shade(v, faint)}"/>`).join("");
+    const parts = [];
+    for (let r = 0; r < 8; r++) {
+      parts.push(`<text x="${L + r * 32 + 16}" y="${TOP - 2}" text-anchor="middle">rank ${r + 1} (a${r + 1} to h${r + 1})</text>`);
+      if (r) parts.push(`<line x1="${L + r * 32}" y1="${TOP - 1.5}" x2="${L + r * 32}" y2="${TOP + 64}" stroke="#fff" stroke-width="0.6"/>`);
+    }
+    for (let code = 0; code < 16; code++) {
+      const used = (chars[code] ?? ".") !== ".", y = TOP + code * C;
+      parts.push(`<text x="${L - 2}" y="${y + 3.1}" text-anchor="end">${code} ${used ? chars[code] : "unused"}</text>`);
+      parts.push(cells(L, y, draws.slice(code * 64, code * 64 + 64), !used));
+    }
+    const frame = (x, y, w, h, colour, label, sub) =>
+      `<rect x="${x - 0.6}" y="${y - 0.6}" width="${w + 1.2}" height="${h + 1.2}" fill="none" stroke="${colour}" stroke-width="1.2"/>` +
+      `<text x="${x + w + 4}" y="${y + Math.min(h, 8) / 2 + 1.4}" fill="${colour}" font-weight="bold">${label}</text>` +
+      (sub ? `<text x="${x + w + 4}" y="${y + Math.min(h, 8) / 2 + 6}">${sub}</text>` : "");
+    parts.push(frame(L, TOP, 256, 64, ZSEC.piece, "zobPiece", "16 &times; 64 = 1,024"));
+    parts.push(`<rect x="${L - 0.3}" y="${TOP + 2 * C - 0.3}" width="${256.6}" height="${C + 0.6}" fill="none" stroke="#000" stroke-width="0.6" stroke-dasharray="1.5 1"/>`);
+    const y1 = TOP + 64 + 7, y2 = y1 + C + 6, y3 = y2 + C + 6;
+    parts.push(`<text x="${L - 2}" y="${y1 + 3.1}" text-anchor="end">rights</text>`, cells(L, y1, draws.slice(1024, 1040)),
+      frame(L, y1, 16 * C, C, ZSEC.castle, "zobCastle", "16, one per set of rights"));
+    parts.push(`<text x="${L - 2}" y="${y2 + 3.1}" text-anchor="end">file</text>`, cells(L, y2, draws.slice(1040, 1048)),
+      frame(L, y2, 8 * C, C, ZSEC.ep, "zobEp", "8, one per file"));
+    parts.push(cells(L, y3, draws.slice(1048)), frame(L, y3, C, C, ZSEC.side, "zobSide", "1, Black to move"));
+    const width = L + 256 + 44, height = y3 + C + 8;
+    return `<div class="zobgrid"><svg viewBox="0 0 ${width} ${height}" width="100%" font-size="3.4" font-family="Cambria, serif">${parts.join("")}</svg></div>`;
+  }
+
+  // One piece code's 64 numbers on the board, beside a strip of all 1,049 draws with that band marked.
+  function zobristKnight(draws) {
+    const code = 2, S = 34, B = 12, files = "abcdefgh";
+    const parts = [];
+    for (let rank = 7; rank >= 0; rank--) {
+      for (let file = 0; file < 8; file++) {
+        const x = B + file * S, y = (7 - rank) * S, i = rank * 8 + file;
+        parts.push(`<rect x="${x}" y="${y}" width="${S}" height="${S}" fill="${(rank + file) % 2 ? "#fff" : "#e2e2e2"}"/>`);
+        parts.push(`<text x="${x + 2}" y="${y + 6}" font-size="4.6" fill="#555">${files[file]}${rank + 1} &#183; ${code * 64 + i}</text>`);
+        parts.push(`<text x="${x + S / 2}" y="${y + S / 2 + 4}" text-anchor="middle" font-size="6.3" font-family="Consolas, monospace">${hex8(draws[code * 64 + i])}</text>`);
+      }
+      parts.push(`<text x="${B / 2}" y="${(7 - rank) * S + S / 2 + 2}" text-anchor="middle" font-size="6">${rank + 1}</text>`);
+    }
+    for (let file = 0; file < 8; file++) parts.push(`<text x="${B + file * S + S / 2}" y="${8 * S + 8}" text-anchor="middle" font-size="6">${files[file]}</text>`);
+    parts.push(`<rect x="${B}" y="0" width="${8 * S}" height="${8 * S}" fill="none" stroke="#000" stroke-width="0.8"/>`);
+    // The strip: draws 0 at the top to 1048 at the bottom, scaled to the board's height.
+    const X = B + 8 * S + 28, W = 14, k = (8 * S) / 1049, chars = PIECE_CHARS_PRINT;
+    for (let c = 0; c < 16; c++) {
+      const y = c * 64 * k, used = (chars[c] ?? ".") !== ".";
+      parts.push(`<rect x="${X}" y="${y}" width="${W}" height="${64 * k}" fill="${c === code ? ZSEC.piece : used ? "#fff" : "#d0d0d0"}" stroke="${ZSEC.piece}" stroke-width="0.5"/>`);
+      parts.push(`<text x="${X - 2}" y="${y + 64 * k / 2 + 1.8}" text-anchor="end" font-size="5">${used ? chars[c] : "&#183;"}</text>`);
+    }
+    const tail = (from, n, colour) => `<rect x="${X}" y="${from * k}" width="${W}" height="${n * k}" fill="${colour}"/>`;
+    parts.push(tail(1024, 16, ZSEC.castle), tail(1040, 8, ZSEC.ep), tail(1048, 1, ZSEC.side));
+    parts.push(`<text x="${X + W / 2}" y="${-3}" text-anchor="middle" font-size="5">draw 0</text>`);
+    // The last 25 draws, magnified.
+    const ZX = X + W + 22, ZW = 14, zk = 7, zy = 8 * S - 25 * zk;
+    parts.push(`<path d="M${X + W} ${1024 * k} L${ZX} ${zy} M${X + W} ${8 * S} L${ZX} ${8 * S}" stroke="#888" stroke-width="0.4" fill="none"/>`);
+    const zoom = (from, n, colour, label) =>
+      `<rect x="${ZX}" y="${zy + (from - 1024) * zk}" width="${ZW}" height="${n * zk}" fill="${colour}" stroke="#fff" stroke-width="0.3"/>` +
+      `<text x="${ZX + ZW + 3}" y="${zy + (from - 1024 + n / 2) * zk + 1.8}" font-size="5" fill="${colour}" font-weight="bold">${label}</text>`;
+    parts.push(zoom(1024, 16, ZSEC.castle, "zobCastle"), zoom(1040, 8, ZSEC.ep, "zobEp"), zoom(1048, 1, ZSEC.side, "zobSide"));
+    parts.push(`<text x="${ZX}" y="${zy - 4}" font-size="5">draws 1024 to 1048</text>`);
+    parts.push(`<text x="${X + W + 3}" y="${2 * 64 * k + 64 * k / 2 + 1.8}" font-size="5" fill="${ZSEC.piece}" font-weight="bold">&#8592; N, shown left</text>`);
+    const width = ZX + ZW + 34, height = 8 * S + 11;
+    return `<div class="zobknight"><svg viewBox="0 -8 ${width} ${height + 8}" width="100%" font-family="Cambria, serif">${parts.join("")}</svg></div>`;
+  }
+
+  function zobristTable() {
+    const draws = zobDraws();
+    return {
+      anchor: "function zobristKeys",
+      html: `<h2>The Zobrist numbers, laid out <span class="at">line ${lineOf("const { zobPiece")}</span></h2>
+<p>The same 1,049 numbers as a table: one row of 64 for each piece code, a column for each square in
+<code>index64()</code> order, then the short castling, en passant and side rows. Each section is framed in its own colour;
+the dashed row is the white knight, below on its board.</p>
+${zobristGrid(draws)}
+${figcap("zobgrid", "The four sections of <code>zobristKeys()</code>, one cell per number; the grey is its top byte. The unused codes are faded.")}
+${zobristKnight(draws)}
+${figcap("zobknight", "The white knight&rsquo;s 64 numbers, <code>zobPiece[2 * 64 + index64(sq)]</code>, each with its square and draw. Right: where its band sits among all 1,049 draws, and the last 25 magnified.")}`,
+    };
+  }
+
+  // The key of the position after 1. e4, built the way parseFen() builds it, one XOR per row.
+  function zobristSum() {
+    const draws = zobDraws();
+    const fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+    const shown = engine(`position fen ${fen}\nd\n`).find((l) => l.startsWith("key "));
+    const rows = [];
+    fen.split(" ")[0].split("/").forEach((row, r) => {
+      let file = 0;
+      for (const ch of row) {
+        if (/\d/.test(ch)) { file += Number(ch); continue; }
+        const rank = 7 - r, code = PIECE_CHARS_PRINT.indexOf(ch), i = code * 64 + rank * 8 + file;
+        const colour = ch === ch.toUpperCase() ? "white" : "black";
+        rows.push(["piece", `${colour} ${PIECE_NAMES[ch.toLowerCase()]} ${"abcdefgh"[file]}${rank + 1}`,
+          `zobPiece[${code} * 64 + ${rank * 8 + file}]`, draws[i]]);
+        file++;
+      }
+    });
+    rows.push(["side", "Black to move", "zobSide", draws[1048]]);
+    rows.push(["castle", "rights KQkq = 15", "zobCastle[15]", draws[1024 + 15]]);
+    rows.push(["ep", "en passant e3: file e", "zobEp[4]", draws[1040 + 4]]);
+    const keys = rows.reduce((acc, row) => [...acc, (acc.at(-1) ?? 0) ^ row[3]], []);
+    if (`key ${hex8(keys.at(-1))}` !== shown) throw new Error(`Zobrist sum: ${hex8(keys.at(-1))} but engine prints "${shown}"`);
+    const names = { piece: "zobPiece: one per piece (32)", side: "zobSide", castle: "zobCastle", ep: "zobEp" };
+    const body = rows.map(([sec, what, entry, v], n) => {
+      const first = n === 0 || rows[n - 1][0] !== sec;
+      const span = rows.filter((r) => r[0] === sec).length;
+      return `<tr class="z${sec}">${first ? `<td class="sec" rowspan="${span}" style="border-left-color:${ZSEC[sec]};color:${ZSEC[sec]}">${names[sec]}</td>` : ""}` +
+        `<td>${what}</td><td class="hex">${entry}</td><td class="hex">${hex8(v)}</td><td class="hex">${hex8(keys[n])}</td></tr>`;
+    }).join("\n");
+    return {
+      anchor: "function zobristKeys",
+      html: `<h2>One key, number by number <span class="at">line ${lineOf("const { zobPiece")}</span></h2>
+<p>A key is the XOR of one number from each section that applies. After 1. e4 every section does: 32 pieces,
+Black to move, all four castling rights and an en passant square, 35 numbers in all. <code>parseFen()</code> takes them
+in this order; XOR does not care about order, so <code>makeMove()</code> can reach the same key by changing only what
+moved.</p>
+<div class="zsum"><div class="zsumboard">${board(fen).replace(/<!--POS:.*?-->/, "")}</div>
+<table class="zkey"><caption>${fig("zobsum")} The key of <code>${fen}</code>, built a row at a time.<!--CAP:The key after 1. e4, built a row at a time--></caption>
+<tr><th>section</th><th>what</th><th>entry</th><th>number</th><th>key so far</th></tr>
+${body}</table></div>
+<p>The last row is the key: <code>d</code> prints <code>${shown}</code> for this position.</p>`,
+    };
+  }
+
+  function zobristUse() {
+    return {
+      anchor: "function zobristKeys",
+      html: `<h2>Zobrist keys in use <span class="at">line ${lineOf("const { zobPiece")}</span></h2>
 <h3>Keeping the key up to date</h3>
 <p><code>parseFen()</code> builds a key from nothing: every piece&rsquo;s number, then the side, castling and en passant.
 <code>makeMove()</code> keeps it up to date with XOR alone, as XOR is its own inverse:</p>
@@ -640,8 +879,7 @@ key ^= zobEp[new file]                  if a pawn moved two squares
 key ^= zobCastle[old] ^ zobCastle[new]  castling rights before and after</pre>
 <p>Two different positions can share a key: among about 77,000 positions there are even odds that some two
 share one of 2<sup>32</sup> keys (the birthday bound). Repetition detection (<code>isDraw()</code>) compares a key only
-with earlier positions in the same line, so that rarely matters here; a transposition table holding
-millions would want 64 bits.</p>
+with earlier positions in the same line, so that rarely matters here.</p>
 <p class="ref"><a href="https://chessprogramming.org/Zobrist_Hashing">Chess Programming Wiki: Zobrist Hashing</a>
 <span class="url">chessprogramming.org/Zobrist_Hashing</span> &middot; A. L. Zobrist, &ldquo;A New Hashing Method with
 Application for Game Playing&rdquo;, 1970.</p>`,
@@ -673,17 +911,315 @@ the corner.</p>
     };
   }
 
-  const sheets = [boardLayout(), bitsPacked(), bitsHashing(), depthPly(), constants(), psqTables(), startPosition(),
-    offsets(), zobrist(), uciSession(), sampleOutput(), bench()]
+  function enPassant() {
+    return {
+      anchor: "const STANDARD_START_FEN",
+      html: `<h2>En passant <span class="at">line ${lineOf("const STANDARD_START_FEN")}</span></h2>
+<p>After 1.&nbsp;e4 c5 2.&nbsp;e5 d5, Black&rsquo;s pawn has just skipped d6, so the fourth field is <code>d6</code>:
+for this one move White&rsquo;s e5 pawn may capture it as if it had stopped there.</p>
+<div class="dpair"><div>${board(fenOf(epD), false, "d6")}${figcap("ep", "The en passant square, d6, framed")}</div><div>${input(`position startpos moves ${EP_MOVES}\nd`)}<pre class="out">${escape(epD.join("\n"))}</pre></div></div>
+<p>The capture <code>e5d6</code> lands on d6 and removes the pawn on d5. The field goes back to <code>-</code>: the right
+lasts one move, so it is gone whether White takes or not.</p>
+<div class="dpair"><div>${board(fenOf(epTakenD))}${figcap("eptaken", "After e5xd6 en passant")}</div><div>${input(`position startpos moves ${EP_MOVES} e5d6\nd`)}<pre class="out">${escape(epTakenD.join("\n"))}</pre></div></div>`,
+    };
+  }
+
+  function castling() {
+    return {
+      anchor: "const STANDARD_START_FEN",
+      html: `<h2>Castling <span class="at">line ${lineOf("const STANDARD_START_FEN")}</span></h2>
+<p>After 1.&nbsp;e4 e5 2.&nbsp;Nf3 Nc6 3.&nbsp;Bc4 Nf6, nothing stands between White&rsquo;s king and the h1 rook, and
+neither has moved: the third field is still <code>KQkq</code>. UCI writes castling as the king&rsquo;s two-square
+step, <code>e1g1</code>; inside, the engine stores it as king-takes-own-rook, <code>e1h1</code>.</p>
+<div class="dpair"><div>${board(fenOf(castleD), false, "e1 h1")}${figcap("castle", "Before castling, king and rook framed")}</div><div>${input(`position startpos moves ${CASTLE_MOVES}\nd`)}<pre class="out">${escape(castleD.join("\n"))}</pre></div></div>
+<p>The king lands on g1 and the rook on f1. White loses both rights, <code>K</code> and <code>Q</code>, and the field
+becomes <code>kq</code>. Moving the king or a rook, or losing a rook on its square, takes rights away the same way
+(${ref("rights")}).</p>
+<div class="dpair"><div>${board(fenOf(castledD), false, "g1 f1")}${figcap("castled", "After e1g1, castling kingside")}</div><div>${input(`position startpos moves ${CASTLE_MOVES} e1g1\nd`)}<pre class="out">${escape(castledD.join("\n"))}</pre></div></div>`,
+    };
+  }
+
+  // ---- The fifty-move rule, beside isDraw(): the same position with the halfmove clock at 0 and at 99.
+  function fiftyMove() {
+    const [fresh, late] = fiftyRuns;
+    const pair = (run, mark, key, caption) =>
+      `<div class="dpair"><div>${board(run.fen, false, mark)}${figcap(key, caption)}</div><div>${input(`position fen ${run.fen}\nd\ngo depth 6`)}<pre class="out">${escape(run.out.join("\n"))}</pre></div></div>`;
+    return {
+      anchor: "function isDraw(",
+      html: `<h2>The fifty-move rule <span class="at">line ${lineOf("function isDraw(")}</span></h2>
+<p>The fifth FEN field, the halfmove clock, counts plies since the last capture or pawn move; <code>makeMove()</code>
+adds one and resets it to 0 on either. At 100 plies (fifty moves each) <code>isDraw()</code> calls the game drawn.
+With the clock at 0, White, a rook and a pawn up, brings the king over first.</p>
+${pair(fresh, "e1", "fifty0", "Clock 0: the king steps up, e1f2")}
+<p>The same position at 99: any rook or king move makes it 100, a draw. Only the pawn resets the clock, so the
+search pushes it now, <code>e2e3</code>, and the score stays winning. (The engine counts moves from the position it
+is given, so <code>d</code> prints move 1 rather than 120.)</p>
+${pair(late, "e2", "fifty99", "Clock 99: only a pawn move keeps the win, e2e3")}`,
+    };
+  }
+
+  // ---- Textbook beside ours: a published outline of an algorithm on the left, our lines on the right, row by
+  // row. Our lines are read from engine.ts, so a page fails to build if the code drifts. A line ending "…" is a
+  // prefix. Marks: = the same step, ≈ the same step done differently, + ours only, − theirs only.
+  // The first engine.ts line at or after line `from` (wrapping round) that starts with `text`, trimmed. `text`'s
+  // own leading spaces set the indentation shown. "}" is the brace that closes the declaration at line `from`.
+  function ours(text, from) {
+    const elided = text.endsWith("…");
+    const prefix = (elided ? text.slice(0, -1) : text).trim();
+    const indent = text.length - text.trimStart().length;
+    if (prefix === "}") {
+      const close = lines[from - 1].match(/^ */)[0] + "}";
+      if (!lines.slice(from).some((l) => l === close)) throw new Error(`comparison: no closing brace after line ${from}`);
+      return " ".repeat(indent) + "}";
+    }
+    const order = [...lines.keys()].map((k) => (k + from - 1) % lines.length);
+    const at = order.find((k) => lines[k].trim().startsWith(prefix));
+    if (at === undefined) throw new Error(`comparison: no engine.ts line starting "${prefix}"`);
+    return " ".repeat(indent) + (elided ? `${prefix} …` : lines[at].trim());
+  }
+  function comparison({ title, anchor, at, theirsName, oursName, prose, rows, closing, parts, credit, after = "" }) {
+    const marks = { "=": "=", "~": "&#8776;", "+": "+", "-": "&#8722;", " ": "" };
+    let noteCount = 0;
+    const notes = [];
+    const table = (part) => {
+      const body = [...part.rows, part.closing ?? [" ", [], ["}"]]].map(([mark, theirs, ourLines, note]) => {
+        const n = note ? (notes.push(note), ++noteCount) : 0;
+        const left = theirs.map(escape).join("\n");
+        const right = ourLines.map((t) => escape(ours(t, lineOf(part.at)))).join("\n");
+        return `<tr class="m${mark === "+" ? "plus" : mark === "-" ? "minus" : mark === "=" ? "same" : "diff"}">` +
+          `<td class="mark">${marks[mark]}${n ? `<sup>${n}</sup>` : ""}</td>` +
+          `<td class="theirs"><pre>${left}</pre></td><td class="ours"><pre>${right}</pre></td></tr>`;
+      }).join("\n");
+      // Lines as printed, counting a long textbook line as the several it wraps to.
+      const height = [...part.rows, part.closing ?? [" ", [], ["}"]]].reduce((sum, [, theirs, ourLines]) =>
+        sum + Math.max(theirs.reduce((n, t) => n + Math.ceil(Math.max(t.length, 1) / 45), 0), ourLines.length, 1), 0);
+      // A short listing is kept on one page where the page is short (the sideways book).
+      return `<!--LST:${part.oursName}|${part.theirsName}--><table class="cmp${height <= 16 ? " short" : ""}"><caption><span class="fig">Listing&nbsp;@@LST@@</span></caption>` +
+        `<tr><th></th><th>${part.theirsName}</th><th>${part.oursName}</th></tr>\n${body}</table>`;
+    };
+    const tables = parts ?? [{ at, theirsName, oursName, rows, closing }];
+    const where = tables.length > 1 ? `lines ${tables.map((p) => lineOf(p.at)).join(", ")}` : `line ${lineOf(tables[0].at)}`;
+    return {
+      anchor,
+      html: `<h2>${title} <span class="at">${where}</span></h2>
+${prose}
+${tables.map(table).join("\n")}
+<p class="cmp-key">= the same step &#160; &#8776; the same step, done differently &#160; + ours only &#160; &#8722; theirs
+only.</p>
+<ol class="cmp-notes">${notes.map((t) => `<li>${t}</li>`).join("")}</ol>
+${after}<p class="credit">${credit}</p>`,
+    };
+  }
+
+  const WIKI = (page) => `Left: pseudocode from Wikipedia, &ldquo;${page}&rdquo;, CC BY-SA 4.0.`;
+
+  function searchCompare() {
+    return comparison({
+      title: "<code>search()</code> beside the textbook",
+      anchor: "const overlookedAll",
+      at: "  search(",
+      theirsName: "Negamax with alpha&ndash;beta (Wikipedia)",
+      oursName: "<code>Search.search()</code>",
+      prose: `<p>Wikipedia&rsquo;s negamax with alpha&ndash;beta pruning is the shape most engines start from. Ours keeps
+every step of it, adds what a real game needs (a clock, draws, mate, legality), and adds the skill&rsquo;s blind spots.</p>`,
+      rows: [
+        ["~", ["function negamax(node, depth, α, β, color) is"],
+          ["search(", "  pos: Position, alpha: Score, beta: Score,", "  draft: number, ply: number,", "): Line {"],
+          "<code>draft</code> is Wikipedia&rsquo;s <code>depth</code>. No <code>color</code>: <code>evaluate()</code> already scores for the side to move. <code>ply</code> counts from the root, for mate scores and the skill. A <code>Line</code> is the score and the moves that lead to it."],
+        ["+", [], ["if (this.countNodeAndCheckStop()) return STOPPED;"], "Node count, clock and stop request."],
+        ["+", [], ["if (ply > 0 && isDraw(pos)) return { score: DRAW, pv: NO_LINE };"], "Repetition and the fifty-move rule."],
+        ["~", ["if depth = 0 or node is a terminal node then", "    return color × the heuristic value of node"],
+          ["const atLeaf = draft === 0 || ply >= MAX_PLY - 1;", "if (atLeaf) return { score: evaluate(pos), pv: NO_LINE };"],
+          "Also a leaf at the ply cap. Terminal nodes (mate, stalemate) are found after the loop, when no move was legal."],
+        ["~", ["childNodes := generateMoves(node)", "childNodes := orderMoves(childNodes)", "value := −∞"],
+          ["let bestScore = -INF, pv = NO_LINE;", "let raisedAlpha = alpha; …", "let legalMoveCount = 0;"],
+          "Generating and ordering happen in the <code>for</code> line below. Besides the value we keep the line, raise a copy of alpha (we never reassign a parameter), and count legal moves."],
+        ["=", ["foreach child in childNodes do"], ["for (const move of orderMoves(pos, generateMoves(pos))) {"]],
+        ["+", [], ["const next = makeMove(pos, move);", "if (next === null) continue;", "legalMoveCount++;"],
+          "Moves are pseudo-legal; <code>makeMove()</code> returns null when the king would be left in check."],
+        ["+", [], ["if (this.overlooks(next, move, ply)) continue;"], "The skill level: a move the player does not see is not searched."],
+        ["~", ["value := max(value, −negamax(child, depth − 1, −β, −α, −color))"],
+          ["const child = this.search(next, -beta, -raisedAlpha,", "  draft - 1, ply + 1);", "if (this.stopped) return STOPPED;",
+            "const score = -child.score;", "if (score > bestScore) {", "  bestScore = score;"],
+          "The same recursive call; <code>max</code> becomes an <code>if</code> so the line can follow the best move. A stopped search unwinds at once."],
+        ["~", ["α := max(α, value)"], ["  if (score > raisedAlpha) {", "    raisedAlpha = score;", "    pv = [move, ...child.pv];"],
+          "The principal variation: this move, then the child&rsquo;s line."],
+        ["=", ["if α ≥ β then", "    break (* cut-off *)"], ["    if (raisedAlpha >= beta) break;"]],
+        ["+", [], ["if (legalMoveCount === 0)", "  return { score: inCheck(pos) ? -MATE + ply : DRAW, pv: NO_LINE };"],
+          "Checkmate or stalemate. <code>-MATE + ply</code> makes a nearer mate score higher for the winner."],
+        ["+", [], ["const overlookedAll = bestScore === -INF;", "if (overlookedAll)", "  return { score: evaluate(pos), pv: NO_LINE };"],
+          "The skill overlooked every legal move: judge the position as it stands."],
+        ["=", ["return value"], ["return { score: bestScore, pv };"],
+          null],
+      ],
+      credit: `${WIKI("Negamax")} Both are fail-soft: the score returned may lie outside alpha..beta.`,
+    });
+  }
+
+  function thinkCompare() {
+    return comparison({
+      title: "<code>think()</code> beside the textbook",
+      anchor: "return { ...best, nodes: search.nodes };",
+      at: "function think(",
+      theirsName: "Iterative deepening (Chess Programming Wiki)",
+      oursName: "<code>think()</code>",
+      prose: `<p>The Chess Programming Wiki describes iterative deepening in words rather than code; its four sentences are
+on the left, split where our lines do the same thing.</p>`,
+      rows: [
+        ["+", [], ["const rootMoves = legalMoves(pos);", "if (rootMoves.length === 0)", "  return {…"], "No legal move: no search, bestMove NO_MOVE (UCI prints <code>bestmove 0000</code>)."],
+        ["+", [], ["if (skill.level === 1) {"], "Level 1 plays a random move (or a mate in one) without searching."],
+        ["+", [], ["const unseen = overlookedRootMoves(pos, skill, rootMoves);", "const maxDepth = Math.min(limits.depth, skill.depth);",
+          "const search = new Search(limits, skill, io, unseen, startTime);", "let best: Result = {…"],
+          "The skill picks root moves to overlook and caps the depth. <code>best</code> starts as a move the player sees, so there is an answer even if depth 1 is cut short."],
+        ["=", ["the program starts with a one ply search,"], ["for (let depth = 1; depth <= maxDepth; depth++) {"]],
+        ["=", ["then increments the search depth and does", "another search."], ["  const { score, pv } = search.root(pos, depth);"]],
+        ["~", ["In case of an unfinished search, the program", "always has the option to fall back to the move", "selected in the last iteration of the search."],
+          ["  if (search.stopped) break;", "  best = {…"],
+          "An unfinished depth is thrown away; <code>best</code> is replaced only when a depth finishes."],
+        ["+", [], ["  io.onInfo(best);"], "One UCI <code>info</code> line per finished depth."],
+        ["~", ["This process is repeated until the time", "allocated for the search is exhausted."],
+          ["  if (best.elapsed > limits.softMs) break;"],
+          "Two clocks: the soft limit is checked between depths, as here; the hard limit stops the search mid-depth (<code>countNodeAndCheckStop()</code>)."],
+        ["+", [], ["return { ...best, nodes: search.nodes };"], "The last finished depth, with every node counted."],
+      ],
+      credit: "Left: from &ldquo;Iterative Deepening&rdquo;, Chess Programming Wiki (chessprogramming.org), How it Works, CC BY-SA 3.0. " +
+        "The wiki adds that searching the last iteration&rsquo;s best move first lets a partial result be kept; we have no such ordering, so we discard it.",
+    });
+  }
+
+  function perftCompare() {
+    return comparison({
+      title: "<code>perft()</code> beside the textbook",
+      anchor: "function perftDivide(",
+      at: "function perft(",
+      theirsName: "Perft, pseudo-legal moves (Chess Programming Wiki)",
+      oursName: "<code>perft()</code>",
+      prose: `<p>The Chess Programming Wiki&rsquo;s perft for a pseudo-legal move generator is ours line for line, except that
+we copy positions instead of making and unmaking moves on one board.</p>`,
+      rows: [
+        ["~", ["u64 Perft(int depth)", "{"], ["function perft(pos: Position, depth: number): number {"],
+          "The position is an argument, not a global board: copy-make."],
+        ["-", ["  MOVE move_list[256];", "  int n_moves, i;"], [], "Our move list is a new array from <code>generateMoves()</code>."],
+        ["~", ["  u64 nodes = 0;"], [], "Ours is declared after the depth test, below."],
+        ["=", ["  if (depth == 0)", "    return 1ULL;"], ["  if (depth === 0) return 1;"]],
+        ["~", [], ["  let count = 0;"]],
+        ["=", ["  n_moves = GenerateMoves(move_list);", "  for (i = 0; i < n_moves; i++) {"], ["  for (const move of generateMoves(pos)) {"]],
+        ["~", ["    MakeMove(move_list[i]);"], ["    const next = makeMove(pos, move);"], "Returns a new position; <code>pos</code> is unchanged."],
+        ["~", ["    if (!IsIncheck())", "      nodes += Perft(depth - 1);"], ["    if (next !== null) count += perft(next, depth - 1);"],
+          "<code>makeMove()</code> does the in-check test itself and returns null for an illegal move."],
+        ["-", ["    UndoMove(move_list[i]);"], [], "Nothing to undo: the old position was never changed."],
+        ["=", ["  return nodes;"], ["  return count;"]],
+      ],
+      closing: ["=", ["}"], ["}"]],
+      credit: "Left: C from &ldquo;Perft&rdquo;, Chess Programming Wiki (chessprogramming.org), Pseudo Legal Moves, CC BY-SA 3.0.",
+    });
+  }
+
+  function zobristCompare() {
+    return comparison({
+      title: "Zobrist keys beside the textbook",
+      anchor: "const { zobPiece, zobCastle, zobEp, zobSide }",
+      prose: `<p>Wikipedia fills a table with random numbers, then hashes a board by XORing the numbers of what is on it.
+Ours does the same, with a fixed seed and extra numbers for castling and en passant, and computes the key once, in
+<code>parseFen()</code>; <code>makeMove()</code> updates it from there.</p>`,
+      parts: [{
+        at: "function zobristKeys",
+        theirsName: "Filling the table (Wikipedia)",
+        oursName: "<code>zobristKeys()</code>",
+        rows: [
+          ["~", ["function init_zobrist():", "    table := a 2-d array of size 64×12"],
+            ["function zobristKeys(seed: number) {", "  const draws = new Int32Array(16 * 64 + 16 + 8 + 1);"],
+            "One flat array: 16 piece codes &times; 64 squares (some codes unused), then 16 castling, 8 en passant files and the side."],
+          ["~", ["    for i from 1 to 64:", "        for j from 1 to 12:", "            table[i][j] := random_bitstring()"],
+            ["  for (let i = 0, state = seed; i < draws.length; i++) {", "    state = xorshift32(state);", "    draws[i] = state;"],
+            "A seeded xorshift generator, so every machine draws the same keys."],
+          ["~", ["    table.black_to_move = random_bitstring()"],
+            ["  return {", "    zobPiece: draws.subarray(0, 1024),", "    zobCastle: draws.subarray(1024, 1040),", "    zobEp: draws.subarray(1040, 1048),", "    zobSide: draws[1048],"],
+            "Wikipedia keys only pieces and the side; a position also differs by castling rights and en passant."],
+        ],
+      }, {
+        at: "function parseFen(",
+        theirsName: "Hashing a board (Wikipedia)",
+        oursName: "<code>parseFen()</code>",
+        rows: [
+          ["~", ["function hash(board):", "    h := 0"], ["function parseFen(fen: string): Position {", "  let key = 0;"]],
+          ["~", ["    if is_black_turn(board):", "        h := h XOR table.black_to_move"], [],
+            "Ours XORs the side after the pieces, below."],
+          ["=", ["    for i from 1 to 64:", "        if board[i] ≠ empty:", "            j := the piece at board[i]", "            h := h XOR table[i][j]"],
+            ["  for (const ch of parts[0]) {", "      key ^= zobPiece[piece * 64 + index64(sq)];"]],
+          ["=", [], ["  if (sideToMove === BLACK) key ^= zobSide;"]],
+          ["+", [], ["  key ^= zobCastle[castlingRights];", "  if (epSquare !== NO_SQUARE) key ^= zobEp[fileOf(epSquare)];"]],
+          ["~", ["    return h"], ["    epSquare, halfmoveClock: toInteger(parts[4], 0), key,"], "The key goes into the new position."],
+        ],
+      }],
+      credit: `${WIKI("Zobrist hashing")} One line of it is shortened (the piece index).`,
+    });
+  }
+
+  function mixCompare() {
+    return comparison({
+      title: "<code>mix32()</code> beside its source",
+      anchor: "return (b ^ (b >>> 16)) >>> 0;",
+      at: "function mix32(",
+      theirsName: "Thomas Mueller&rsquo;s integer hash (C)",
+      oursName: "<code>mix32()</code>",
+      prose: `<p><code>mix32()</code> scrambles a position key, a move and the skill&rsquo;s seed into the number behind each of the skill&rsquo;s choices.
+It is a widely copied 32-bit hash, two rounds of shift-XOR then multiply, and a last shift-XOR.</p>`,
+      rows: [
+        ["=", ["uint32_t hash(uint32_t x) {"], ["function mix32(x: number): number {"]],
+        ["~", ["    x = ((x >> 16) ^ x) * 0x45d9f3bu;"], ["  const a = Math.imul(x ^ (x >>> 16), MIX_MULTIPLIER);"],
+          "JavaScript numbers are doubles: <code>Math.imul</code> multiplies as 32-bit integers, and <code>&gt;&gt;&gt;</code> shifts in zeros like C&rsquo;s unsigned shift."],
+        ["~", ["    x = ((x >> 16) ^ x) * 0x45d9f3bu;"], ["  const b = Math.imul(a ^ (a >>> 16), MIX_MULTIPLIER);"],
+          "New names <code>a</code>, <code>b</code> instead of reassigning the parameter."],
+        ["~", ["    x = (x >> 16) ^ x;", "    return x;"], ["  return (b ^ (b >>> 16)) >>> 0;"],         "<code>&gt;&gt;&gt; 0</code> makes the result unsigned."],
+              ],
+              closing: ["=", ["}"], ["}"]],
+      after: `<p>The constant <code>0x45d9f3b</code> (our <code>MIX_MULTIPLIER</code>) was found by a test program,
+<code>CalculateHashConstant.java</code> from the H2 database, that ran for many hours scoring the <em>avalanche effect</em>
+(a property, not a program): flipping one input bit should flip each output bit half the time.</p>`,
+      credit: "Left: from Thomas Mueller&rsquo;s answer to &ldquo;What integer hash function are good that accepts an integer hash key?&rdquo;, " +
+        "Stack Overflow, 2012, CC BY-SA 4.0.",
+    });
+  }
+
+  const sheets = [boardLayout(), bitsPacked(), bitsCastling(), bitsMixing(), bitsXorshift(), depthPly(), constants(),
+    psqTables(), startPosition(), enPassant(), castling(), fiftyMove(),
+    searchCompare(), thinkCompare(), perftCompare(), zobristCompare(), mixCompare(),
+    offsets(), zobrist(), zobristTable(), zobristSum(), zobristUse(), uciSession(), sampleOutput(), bench()]
     .sort((a, b) => lineOf(a.anchor) - lineOf(b.anchor));
   const numbers = new Map();
-  const html = sheets.map((s) => `<section class="note">\n${s.html}\n</section>`).join("\n")
-    .replace(/@@FIG:(\w+)@@/g, (_, key) => { numbers.set(key, numbers.size + 1); return numbers.size; })
-    .replace(/@@REF:(\w+)@@/g, (_, key) => {
+  let listings = 0;
+  const numbered = sheets.map((s) => s.html
+    .replace(/@@LST@@/g, () => ++listings)
+    .replace(/@@FIG:(\w+)@@/g, (_, key) => { numbers.set(key, numbers.size + 1); return numbers.size; }))
+    .map((h) => h.replace(/@@REF:(\w+)@@/g, (_, key) => {
       if (!numbers.has(key)) throw new Error(`no figure ${key}`);
       return numbers.get(key);
-    });
-  return { html, anchors: sheets.map((s) => s.anchor), css: CSS };
+    }));
+  // Cambria's en dash is barely longer than a hyphen; ranges (0–15, files a–h) get a wider one, like TeX's --.
+  const html = numbered.map((h) => `<section class="note">\n${h}\n</section>`).join("\n")
+    .replace(/(\d|\b[a-h])&ndash;(?=\d|[a-h]\b)/g, '$1<span class="range">&ndash;</span>');
+  // For the index pages: every listing and every board, with the note (k) it is on.
+  const plain = (h) => h.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+  const listingIndex = numbered.flatMap((h, k) => [...h.matchAll(/<!--LST:(.*?)\|(.*?)-->[\s\S]*?Listing&nbsp;(\d+)/g)]
+    .map(([, ours, theirs, n]) => ({ n: Number(n), ours, theirs, k })));
+  const positionIndex = numbered.flatMap((h, k) =>
+    [...h.matchAll(/<!--POS:(.*?)-->[\s\S]*?Fig\.&nbsp;(\d+)<\/span>([\s\S]*?)<\/p>/g)]
+      .map(([, fen, n, caption]) => ({ n: Number(n), fen, caption: plain(caption), k })));
+  // Every other figure: its caption runs from the number to the end of the heading, paragraph or figcaption.
+  const boards = new Set(positionIndex.map((p) => p.n));
+  const figureIndex = numbered.flatMap((h, k) =>
+    [...h.matchAll(/Fig\.&nbsp;(\d+)<\/span>([\s\S]*?)<\/(?:p|h3|div|figcaption|caption)>/g)]
+      .map(([, n, caption]) => {
+        // A figure may name itself for the index (<!--CAP:...-->); otherwise its caption's first sentence.
+        const named = caption.match(/<!--CAP:(.*?)-->/);
+        return { n: Number(n), caption: named ? named[1] : plain(caption).replace(/^(.*?\.)\s.*$/, "$1"), k };
+      }))
+    .filter((f) => !boards.has(f.n));
+  return {
+    html, anchors: sheets.map((s) => s.anchor), css: CSS,
+    listings: listingIndex, positions: positionIndex, figures: figureIndex,
+  };
 }
 
 function benchFens(lines, start) {
@@ -706,6 +1242,19 @@ function engineConst(lines, name) {
 const CSS = `
 section.note { break-before: page; }
 .fig { font-weight: bold; font-style: normal; color: #444; white-space: nowrap; margin-right: 0.25em; }
+.zobgrid { margin: 0.5em auto 0; width: 100%; }
+.zobknight { margin: 0.8em auto 0; width: 88%; }
+table.zkey { border-collapse: collapse; font-size: 7.6pt; margin: 0.4em auto; }
+table.zkey caption { font-size: 8pt; color: #333; margin-bottom: 0.3em; }
+table.zkey th { font-weight: normal; color: #555; text-align: left; border-bottom: 0.6pt solid #999; padding: 0 0.6em; }
+table.zkey td { padding: 0.05em 0.6em; line-height: 1.15; }
+table.zkey td.hex { font-family: Consolas, monospace; }
+table.zkey td.sec { border-left: 3pt solid; font-weight: bold; vertical-align: middle; width: 7em; }
+table.zkey tr.zside td, table.zkey tr.zcastle td, table.zkey tr.zep td { border-top: 0.5pt solid #ccc; }
+table.zkey tr:last-child td.hex:last-child { font-weight: bold; }
+.zsum { display: flex; justify-content: center; align-items: flex-start; gap: 1.6em; }
+.zsum table.zkey { margin-top: 0; }
+.zsumboard { margin-top: 2.2em; } /* level with the table's first row, below its caption */
 p.figcap { text-align: center; font-size: 8pt; margin: 0.25em 0 0.6em; color: #333; }
 table.bits { border-collapse: collapse; margin: 0.35em 0 0.1em; font: 7pt Consolas, monospace; }
 table.bits th { font-weight: normal; text-align: right; padding-right: 5pt; white-space: nowrap; }
@@ -722,6 +1271,11 @@ table.bits td.u { background: #f4f4f4; color: #999; }
 pre.ops { font-size: 7.5pt; line-height: 1.25; margin: 0.2em 0 0; }
 ul.draws { margin: 0.3em 0 0; padding-left: 1.4em; }
 .psq { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6em 1.2em; margin-top: 0.6em; }
+.psq .pp { break-inside: avoid; }
+/* A figure's caption stays on the figure's page, whether it comes above the figure or below it. */
+section.note p:has(> span.fig:first-child) { break-after: avoid; }
+section.note p.figcap { break-before: avoid; }
+section.note figure, section.note svg { break-inside: avoid; }
 .psq .who { font-size: 9pt; display: flex; align-items: center; gap: 0.3em; }
 .psq .who img { width: 15pt; height: 15pt; }
 .psq .pair { display: flex; gap: 0.5em; }
@@ -760,7 +1314,7 @@ section.note li { margin: 0.25em 0; }
 .tree rect.stm-white { fill: #fff; stroke: #444; stroke-width: 0.6; }
 .tree rect.frame { fill: none; stroke: #444; stroke-width: 0.6; }
 .tree line.leader { stroke: #999; stroke-width: 0.6; }
-.two { display: flex; gap: 1.6em; }
+.two { display: flex; gap: 1.6em; break-inside: avoid; } /* two lists side by side: split, each column breaks on its own */
 .two > dl { flex: 1; margin: 0; }
 dt { font-weight: bold; margin-top: 0.45em; }
 dd { margin: 0.1em 0 0; text-align: justify; hyphens: auto; }
@@ -772,7 +1326,7 @@ table.x88 th.rank { padding-right: 4pt; text-align: right; } table.x88 th.file {
 table.x88 th.file.off { color: #999; font-style: italic; }
 table.x88 td.l { background: #f4f4f4; } table.x88 td.d { background: #d6d6d6; }
 table.x88 td.off { background: #ececec; color: #999; }
-.diagrams { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6em 1em; margin: 0.7em 0 0.3em; }
+.diagrams { display: grid; grid-template-columns: repeat(4, max-content); justify-content: center; gap: 0.6em 1em; margin: 0.7em 0 0.3em; }
 .diagrams figure { margin: 0; text-align: center; }
 .diagrams figcaption { font-size: 8pt; color: #444; margin-top: 0.2em; max-width: 100pt; }
 table.steps { border-collapse: collapse; margin: 0 auto; font: 7.5pt Consolas, monospace; }
@@ -783,6 +1337,7 @@ table.steps td.l { background: #f4f4f4; } table.steps td.d { background: #d6d6d6
 table.steps img { width: 16pt; height: 16pt; display: block; margin: auto; }
 .lead { margin-bottom: 0.6em !important; }
 .positions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.9em 1.1em; margin-top: 0.6em; }
+.positions .six { display: contents; } /* groups of six, for page sizes that put each group on its own page */
 .pos { break-inside: avoid; font-size: 7.8pt; line-height: 1.25; }
 .pos p { margin: 0.15em 0 0 !important; text-align: left !important; }
 .pos .name { font-size: 8.6pt; margin-top: 0.3em !important; }
@@ -800,10 +1355,26 @@ table.steps img { width: 16pt; height: 16pt; display: block; margin: auto; }
 /* The board drops below the two command lines (7.8pt type, 1.2 leading) to start level with rank 8. */
 .dpair > div:first-child { margin-top: calc(2 * var(--in-line)); }
 .dpair .diagram { grid-template-columns: 7pt calc(8 * var(--line)); grid-template-rows: calc(8 * var(--line)) var(--line); }
+table.cmp { border-collapse: collapse; width: 100%; margin: 0.5em 0 0.3em; }
+table.cmp caption { text-align: left; font-size: 8pt; margin-bottom: 0.2em; }
+.ops .to { font: 11pt Cambria, serif; line-height: 1; }
+.range { display: inline-block; transform: scaleX(1.25); margin: 0 0.08em; }
+table.cmp th { font-weight: normal; font-size: 8pt; color: #555; text-align: left; padding: 0 0.6em 0.2em 0; border-bottom: 0.6pt solid #999; }
+table.cmp td { vertical-align: top; padding: 0.22em 0.6em 0.22em 0; }
+table.cmp td pre { margin: 0; font-size: 7.2pt; line-height: 1.25; white-space: pre; }
+table.cmp td.mark { width: 1.6em; font-weight: bold; text-align: center; padding-right: 0.3em; }
+table.cmp td.mark sup { font-weight: normal; font-size: 6pt; }
+table.cmp td.theirs { width: 42%; color: #333; }
+table.cmp tr.mplus td.ours { background: #eee; }
+table.cmp tr.mminus td.theirs { background: #eee; }
+p.cmp-key { font-size: 7.5pt; color: #555; margin: 0.2em 0 0.4em; }
+ol.cmp-notes { font-size: 8pt; margin: 0.2em 0 0.4em; padding-left: 1.6em; }
+ol.cmp-notes li { margin: 0.1em 0; }
+p.credit { font-size: 7.5pt; color: #555; font-style: italic; }
 .dpair .board { width: calc(8 * var(--line)); height: calc(8 * var(--line)); }
 .dpair p.figcap { width: calc(7pt + 8 * var(--line)); }
 .board { width: 1.42in; height: 1.42in; position: relative; }
-.board .stm { position: absolute; right: -9pt; width: 6pt; height: 6pt; border: 0.6pt solid #444; }
+.board .stm { position: absolute; right: -13pt; width: 6pt; height: 6pt; border: 0.6pt solid #444; }
 .board .stm.white { bottom: 0; background: #fff; } .board .stm.black { top: 0; background: #111; }
 .board svg { display: block; overflow: visible; }
 table.session { border-collapse: collapse; width: 100%; margin: 0.4em 0; }

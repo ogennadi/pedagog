@@ -1151,7 +1151,7 @@ const SLIDER_RAYS: readonly (readonly [PieceType, readonly number[]])[] =
 
 /* Does `pieceType` keep stepping along its rays: bishop, rook or queen? */
 function isSlider(pieceType: PieceType): boolean {
-  return pieceType >= BISHOP && pieceType <= QUEEN;
+  return pieceType === BISHOP || pieceType === ROOK || pieceType === QUEEN;
 }
 
 /* The pseudo-legal moves of pos for the side to move, as a new array.
@@ -1610,9 +1610,9 @@ function printBoard(
    until think() returns. A posted "stop" message would therefore
    arrive too late. Instead, the main thread sets a stop flag in a
    SharedArrayBuffer and the worker's shouldStop() polls it during
-   search. Atomics.store/load synchronize that shared flag across
-   threads; they do not make the search parallel. Ordinary commands
-   and results still travel through worker messages.
+   search. `Atomics.store` and `Atomics.load` synchronize that shared
+   flag across threads; they do not make the search parallel. Ordinary
+   commands and results still travel through worker messages.
 
    Each host below keeps the current session in its own `let session`
    and replaces it with whatever uciCommand() returns. A port to a

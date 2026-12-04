@@ -1,10 +1,12 @@
-// Typeset engine.ts for printing:  bun extra/tools/print-engine.js [--html-only] [--no-notes]
+// Typeset engine.ts for printing:  bun extra/tools/print-engine.js [--html-only] [--no-notes] [--7x10 | --6x9]
 // Writes print/engine.html and print/engine.pdf (gitignored). The PDF is printed by headless Edge or Chrome,
 // then note-pages.py (Python + PyMuPDF) puts each note page from print-notes.js right after the code page it
 // annotates; --no-notes leaves them out.
 // Section and subsection comments (S0..S6 banners, "---- X ----") become serif prose; every other comment
 // stays in the code. Sections start a new page with a running header; code keeps the file's line numbers (every fifth one shown) and keywords are bold.
-// A contents page and an index of declarations give line numbers, which match the file.
+// A contents page and an index of declarations give line numbers, which match the file. A function or method named in
+// prose or notes, as `name()`, links to its declaration. --7x10 and --6x9 typeset for a book page instead of
+// Letter (print/engine-7x10.pdf, print/engine-6x9.pdf): code smaller, the notes scaled to fit.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -16,6 +18,53 @@ const root = resolve(import.meta.dir, "..", "..");
 const outDir = resolve(root, "print");
 const source = readFileSync(resolve(root, "engine.ts"), "utf8").replace(/\r\n/g, "\n");
 const lines = source.replace(/\n$/, "").split("\n");
+
+// The page: Letter, or a book page with smaller code (80 columns must fit) and the note pages scaled down to keep
+// their layout. --6x9-side sets the book sideways: landscape 9x6 pages with large-print (12pt) code, turned in
+// the finished book; only the title page stays upright.
+const PAGES = {
+  "--7x10": { size: "7in 10in", margin: [0.65, 0.65, 0.6, 0.65], code: 8.5, notesZoom: 0.85, suffix: "-7x10" },
+  "--6x9": { size: "6in 9in", margin: [0.55, 0.5, 0.55, 0.5], code: 7.6, notesZoom: 0.7, suffix: "-6x9" },
+  "--6x9-side": { size: "9in 6in", margin: [0.55, 0.5, 0.55, 0.55], code: 12, notesZoom: 1, suffix: "-6x9-side",
+    upright: "size: 6in 9in; margin: 0.55in 0.5in;", titleWidth: "5in" },
+};
+const PAGE = PAGES[process.argv.find((arg) => arg in PAGES)] ??
+  { size: "letter", margin: [0.7, 0.6, 0.65, 0.7], code: 9, notesZoom: 1, suffix: "" };
+// The sideways book sets one type scale around its large-print code, on code and note pages alike (the notes
+// unzoomed): prose 11pt, code in the notes 9.5pt, captions and small print 8.5pt, headings 18pt and 13pt.
+const SIDEWAYS_CSS = `
+html { font-size: 11pt; }
+h2 { font-size: 18pt; }
+h3 { font-size: 13pt; }
+section.index p.intro { font-size: 11pt; }
+`;
+// ... and at most six board positions to a page.
+const SIDEWAYS_NOTES_CSS = `
+section.note > :is(p, ul, ol) { max-width: 36em; }
+section.note h3 { font-size: 13pt; }
+p.figcap, table.cmp caption, table.cmp th, table.zkey caption, .diagrams figcaption, .psq figcaption, ol.cmp-notes,
+  p.cmp-key, p.credit, .ref, .small, .url, pre.out.small, table.session td.n { font-size: 8.5pt; }
+table.cmp td pre, table.session pre, pre.in, pre.out, pre.ops, .dpair pre.in { font-size: 9.5pt; }
+.dpair { --line: 11.4pt; --in-line: 11.4pt; }
+table.cmp { width: auto; }
+table.cmp.short { break-inside: avoid; }
+section.note > ol.cmp-notes { columns: 2; column-gap: 2em; max-width: none; margin-bottom: 0.2em; }
+ol.cmp-notes li { break-inside: avoid; }
+.dpair { display: grid; grid-template-columns: max-content max-content; column-gap: 2.2em; break-inside: avoid; }
+.zobknight { break-before: page; width: 5.4in; }
+table.cmp td.theirs { width: auto; }
+table.cmp td.theirs pre { white-space: pre-wrap; } /* the textbook side wraps so ours keeps its lines whole */
+table.cmp td { padding: 0.1em 1em 0.1em 0; }
+table.session td.t { width: auto; padding-right: 1.4em; }
+.positions { display: block; }
+.positions .six { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7em 1.5em; break-inside: avoid; contain: paint; }
+.positions .six:not(:last-child) { break-after: page; }
+.positions .diagram { grid-template-columns: 8pt 1in; grid-template-rows: 1in 9pt; font-size: 7pt; }
+.positions .board { width: 1in; height: 1in; }
+.pos { font-size: 8.5pt; display: grid; grid-template-columns: max-content 1fr; grid-template-rows: auto auto 1fr; column-gap: 1.3em; align-content: start; }
+.pos > .diagram { grid-row: 1 / span 3; } .pos > p { grid-column: 2; }
+.pos .name { font-size: 9.5pt; margin-top: 0 !important; }
+`;
 
 const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
@@ -86,6 +135,18 @@ function codeLine(index) {
 }
 
 /* ---- Splitting the file into headings and code. */
+
+// Lines a note page may follow without cutting into a declaration: the last line of each top-level statement
+// or class method, and any blank lines after it.
+function cleanBreaks() {
+  const file = ts.createSourceFile("engine.ts", source, ts.ScriptTarget.Latest);
+  const endLine = (node) => file.getLineAndCharacterOfPosition(node.end).line + 1;
+  const ends = file.statements.flatMap((s) => ts.isClassDeclaration(s)
+    ? [...s.members.filter((m) => !ts.isPropertyDeclaration(m)).map(endLine), endLine(s)] : [endLine(s)]);
+  const clean = new Set(ends);
+  lines.forEach((line, i) => { if (line.trim() === "" && clean.has(i)) clean.add(i + 1); });
+  return [...clean].sort((a, b) => a - b);
+}
 
 // A top-level block comment that stands alone: from a line starting "/*" to the line ending "*/".
 function blockCommentAt(index) {
@@ -225,16 +286,25 @@ function declarations() {
 
 /* ---- The page. */
 
-// Code split at blank lines before a top-level line, so a declaration and its comment stay on one page.
+// Code split at blank lines before a top-level line, or before a member in a class body, so a declaration and its
+// comment stay on one page.
 function topLevelGroups(indices) {
   const groups = [[]];
+  let inClass = false;
   indices.forEach((index, k) => {
     const next = indices[k + 1];
-    if (lines[index].trim() === "" && next !== undefined && /^\S/.test(lines[next])) groups.push([]);
+    if (/^(export )?class\b/.test(lines[index])) inClass = true;
+    else if (/^\S/.test(lines[index])) inClass = false;
+    const member = next !== undefined && (/^\S/.test(lines[next]) || (inClass && /^  \S/.test(lines[next])));
+    if (lines[index].trim() === "" && member) groups.push([]);
     else groups[groups.length - 1].push(index);
   });
   return groups.filter((group) => group.length > 0);
 }
+
+// Code lines on a page; a group longer than a page that fits on two starts a page, so it is split only once.
+const PAGE_HEIGHT = PAGE.size === "letter" ? 11 : parseFloat(PAGE.size.split(" ")[1]);
+const PAGE_LINES = Math.floor((PAGE_HEIGHT - PAGE.margin[0] - PAGE.margin[2]) * 72 / (PAGE.code * 1.17));
 
 function render() {
   const parts = [];
@@ -247,7 +317,8 @@ function render() {
   for (const seg of segments()) {
     if (seg.kind === "code") {
       for (const group of topLevelGroups(seg.lines)) {
-        const long = group.length > 20 ? " long" : "";
+        const long = group.length > PAGE_LINES && group.length <= 2 * PAGE_LINES ? " long two"
+          : group.length > 20 ? " long" : "";
         parts.push(`<pre class="code${long}">${group.map(codeLine).join("\n")}</pre>`);
       }
       continue;
@@ -281,21 +352,47 @@ function titlePage() {
     `<td class="about"><a href="#${t.id}">${escape(t.about)}</a></td><td class="at"><a href="#${t.id}">${startLine(t.id)}</a></td></tr>`).join("\n");
   const commit = spawnSync("git", ["log", "-1", "--format=%h %cs", "--", "engine.ts"], { cwd: root, encoding: "utf8" })
     .stdout.trim();
+  const [hash, day] = commit.split(" ");
+  const monthYear = new Date(`${day}T12:00:00`).toLocaleString("en-US", { month: "long", year: "numeric" });
   return `<section class="title">
 <h1>P&#8202;E&#8202;D&#8202;A&#8202;G&#8202;O&#8202;G</h1>
+<p class="edition">${escape(hash)} &middot; ${monthYear}</p>
 <div class="prose">${proseHtml(intro.slice(from, to))}</div>
 <h2 class="contents">Contents</h2>
 <table class="toc"><tr><th></th><th></th><th></th><th>line</th></tr>
-${rows}
+${rows}${withNotes ? `
+<tr><td></td><td><a href="#listings">Listings</a></td><td class="about"><a href="#listings">Our code beside published versions</a></td><td></td></tr>
+<tr><td></td><td><a href="#figures">Figures</a></td><td class="about"><a href="#figures">Every other figure</a></td><td></td></tr>
+<tr><td></td><td><a href="#positions">Positions</a></td><td class="about"><a href="#positions">Every board diagram, with its FEN</a></td><td></td></tr>` : ""}
 <tr><td></td><td><a href="#index">Index</a></td><td class="about"><a href="#index">Types, classes and functions</a></td><td></td></tr></table>
-<p class="colophon">engine.ts &middot; ${lines.length.toLocaleString("en-US")} lines &middot; ${escape(commit)}.
-Line numbers are the file&rsquo;s.</p>
 </section>`;
 }
 
+// `name()` in prose links to name's declaration: a top-level function, or a method if only one class has it.
+// The note pages are printed apart from the code, so their links point at NOTE_LINK#L<line>; note-pages.py turns
+// them into links to the code page.
+const NOTE_LINK = "https://pedagog.invalid/";
+const declared = declarations();
+function declarationLine(name) {
+  const bare = name.replace(/^this\./, "");
+  const exact = declared.find((d) => d.name === bare);
+  if (exact !== undefined) return exact.line;
+  const last = bare.split(".").pop();
+  const methods = declared.filter((d) => d.name.endsWith(`.${last}`));
+  return methods.length === 1 ? methods[0].line : null;
+}
+function linkDefs(html, base = "") {
+  return html.replace(/<code>([A-Za-z_][\w.]*)(\([^<]*\))<\/code>/g, (whole, name) => {
+    const line = declarationLine(name);
+    return line === null ? whole : `<a class="def" href="${base}#L${line}">${whole}</a>`;
+  });
+}
+
 function indexPage() {
-  const items = declarations().map((d) =>
-    `<li><a href="#L${d.line}"><span class="name">${escape(d.name)}</span><span class="dots"></span><span class="at">${d.line}</span></a></li>`);
+  const initial = (d) => d.name[0].toUpperCase();
+  const items = declarations().flatMap((d, i, all) => [
+    ...(i === 0 || initial(all[i - 1]) !== initial(d) ? [`<li class="letter">${initial(d)}</li>`] : []),
+    `<li><a href="#L${d.line}"><span class="name">${escape(d.name)}</span><span class="dots"></span><span class="at">${d.line}</span></a></li>`]);
   return `<section class="index" style="page: index">
 <h2 id="index">Index</h2>
 <p class="intro">Types, classes, methods and functions; numbers are lines of engine.ts.</p>
@@ -304,18 +401,53 @@ function indexPage() {
 }
 
 const withNotes = !process.argv.includes("--no-notes");
+const notesData = withNotes ? notes(root, lines) : null;
+
+// Indexes of the note pages' listings and board positions. `pages[k]` is the printed page of note k; it is known
+// only once the notes are placed, so the first pass prints "00" and a second pass the real numbers.
+function listingsIndex(pages) {
+  const rows = notesData.listings.map((l) =>
+    `<tr><td class="lbl">Listing&nbsp;${l.n}</td><td>${l.ours}</td><td class="about">${l.theirs}</td><td class="at">${pages[l.k] ?? "00"}</td></tr>`);
+  return `<section class="index notes-index" style="page: index">
+<h2 id="listings">Listings</h2>
+<p class="intro">Our code beside a published version of it; numbers are pages.</p>
+<table>${rows.join("\n")}</table>
+</section>`;
+}
+
+function positionsIndex(pages) {
+  const rows = notesData.positions.map((p) =>
+    `<tr><td class="lbl">Fig.&nbsp;${p.n}</td><td>${p.caption}</td><td class="fen">${escape(p.fen)}</td><td class="at">${pages[p.k] ?? "00"}</td></tr>`);
+  return `<section class="index notes-index" style="page: index">
+<h2 id="positions">Positions</h2>
+<p class="intro">Every board diagram, with its FEN; numbers are pages.</p>
+<table>${rows.join("\n")}</table>
+</section>`;
+}
+
+function figuresIndex(pages) {
+  const rows = notesData.figures.map((f) =>
+    `<tr><td class="lbl">Fig.&nbsp;${f.n}</td><td>${f.caption}</td><td class="at">${pages[f.k] ?? "00"}</td></tr>`);
+  return `<section class="index notes-index" style="page: index">
+<h2 id="figures">Figures</h2>
+<p class="intro">Every figure other than a board position; numbers are pages.</p>
+<table>${rows.join("\n")}</table>
+</section>`;
+}
 
 // With note pages, note-pages.py numbers the pages instead, in their final order.
 const CSS = `
-@page { size: letter; margin: 0.7in 0.6in 0.65in 0.7in;
+@page { size: ${PAGE.size}; margin: ${PAGE.margin.map((m) => `${m}in`).join(" ")};
   @bottom-center { content: ${withNotes ? "none" : "counter(page)"}; font: 9pt Cambria, Georgia, serif; color: #555; } }
-@page :first { @bottom-center { content: none; } }
+@page :first { @bottom-center { content: none; } ${PAGE.upright ?? ""} }
+${PAGE.upright ? `body section.title { width: ${PAGE.titleWidth}; } body section.title h1 { margin-top: 0.7in; }
+body section.title .edition { margin-bottom: 0.35in; } body section.title h2.contents { margin-top: 0.4in; }` : ""}
 @page index { @top-left { content: "Pedagog"; font: italic 9pt Cambria, Georgia, serif; color: #555; }
   @top-right { content: "Index"; font: 9pt Cambria, Georgia, serif; color: #555; } }
 ${toc.map((t) => `@page ${t.id} {
   @top-left { content: "Pedagog"; font: italic 9pt Cambria, Georgia, serif; color: #555; }
   @top-right { content: "${t.id}  ${t.name}"; font: 9pt Cambria, Georgia, serif; color: #555; white-space: pre; } }`).join("\n")}
-:root { --gutter: 29.7pt; } /* six Consolas columns at 9pt: the line-number gutter */
+:root { --gutter: ${(6 * 0.55 * PAGE.code).toFixed(1)}pt; } /* six Consolas columns of code: the line-number gutter */
 html { font: 10pt/1.38 Cambria, Georgia, serif; color: #111; -webkit-print-color-adjust: exact; }
 body { margin: 0; }
 code, pre { font-family: Consolas, "Courier New", monospace; }
@@ -326,8 +458,9 @@ section.chapter, section.index { break-before: page; }
 .prose, h3 { margin-left: var(--gutter); max-width: 39em; }
 .prose p { margin: 0.55em 0 0; text-align: justify; hyphens: auto; }
 pre.figure { font-size: 8.5pt; line-height: 1.2; margin: 0.45em 0 0 1.5em; break-inside: avoid; }
-pre.code { font-size: 9pt; line-height: 1.17; margin: 0 0 1.17em; break-inside: avoid; orphans: 4; widows: 4; }
+pre.code { font-size: ${PAGE.code}pt; line-height: 1.17; margin: 0 0 1.17em; break-inside: avoid; orphans: 4; widows: 4; }
 pre.code.long { break-inside: auto; }
+pre.code.two { break-before: page; }
 .prose + pre.code { margin-top: 1.1em; } /* air between a section's prose and its first code */
 .prose { break-after: avoid; }
 h2, h3 { break-after: avoid; }
@@ -340,37 +473,50 @@ h2 { font-size: 17pt; font-weight: normal; margin: 0 0 0.4em 0; padding-bottom: 
 h2 .sid { font-variant-numeric: lining-nums; color: #666; margin-right: 0.4em; }
 h2 .at, .toc .at { float: right; font-size: 9pt; color: #777; margin-top: 0.7em; }
 h3 { font-size: 11.5pt; font-style: italic; font-weight: normal; margin-top: 1.4em; margin-bottom: 0; }
+${PAGE.upright ? SIDEWAYS_CSS : ""}
 section.title h1 { text-align: center; font-size: 34pt; font-weight: normal; letter-spacing: 0.08em;
-  margin: 1.6in 0 0.5in; }
+  margin: 1.6in 0 0.15in; }
+section.title .edition { text-align: center; font-size: 11pt; color: #555; margin: 0 0 0.5in; }
 section.title .prose { margin: 0 auto; }
 h2.contents { margin-top: 0.6in; margin-left: var(--gutter); max-width: 39em; }
-.toc { margin-left: var(--gutter); width: 39em; border-collapse: collapse; }
+.toc { margin-left: var(--gutter); width: min(39em, 100% - var(--gutter)); border-collapse: collapse; }
 .toc th { font-weight: normal; font-size: 8.5pt; color: #777; text-align: right; }
 .toc td { padding: 0.18em 0.6em 0.18em 0; vertical-align: baseline; }
 .toc td.sid { color: #666; width: 2.2em; }
 .toc td.about { color: #444; font-style: italic; }
 .toc td.at { float: none; text-align: right; margin: 0; }
 .toc a { color: inherit; text-decoration: none; }
-.colophon { margin: 0.5in 0 0 var(--gutter); max-width: 39em; font-size: 8.5pt; color: #666; }
+a.def { color: inherit; text-decoration: none; }
 .index .intro { font-size: 9pt; color: #555; }
 .index ul { columns: 3; column-gap: 2em; list-style: none; padding: 0; margin: 0; font-size: 8.6pt; line-height: 1.3; }
 .index li { break-inside: avoid; }
+.index li.letter { font-weight: bold; font-size: 10pt; margin: 0.5em 0 0.15em; break-after: avoid; }
+.index li.letter:first-child { margin-top: 0; }
 .index li a { display: flex; color: inherit; text-decoration: none; }
 .index .name { font-family: Consolas, monospace; font-size: 8.2pt; }
 .index .dots { flex: 1; border-bottom: 0.5pt dotted #aaa; margin: 0 0.3em 0.3em; }
+.notes-index { break-before: page; }
+.notes-index table { border-collapse: collapse; width: 100%; font-size: 8.6pt; }
+.notes-index td { padding: 0.15em 0.8em 0.15em 0; vertical-align: top; border-bottom: 0.4pt solid #e4e4e4; }
+.notes-index td.lbl { white-space: nowrap; color: #555; }
+.notes-index td.about { font-style: italic; color: #444; }
+.notes-index td.fen { font: 6.8pt Consolas, monospace; color: #333; }
+.notes-index td.at { text-align: right; padding-right: 0; color: #777; }
 `;
 
-const html = `<!doctype html>
+const mainHtml = (pages = []) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Pedagog &middot; engine.ts</title>
 <style>${CSS}</style></head><body>
 ${titlePage()}
-${render()}
+${linkDefs(render())}
+${withNotes ? listingsIndex(pages) + figuresIndex(pages) + positionsIndex(pages) : ""}
 ${indexPage()}
 </body></html>
 `;
+const html = mainHtml();
 
 mkdirSync(outDir, { recursive: true });
-const htmlPath = resolve(outDir, "engine.html");
+const htmlPath = resolve(outDir, `engine${PAGE.suffix}.html`);
 writeFileSync(htmlPath, html);
 console.log(`wrote ${htmlPath}`);
 
@@ -386,11 +532,17 @@ if (!process.argv.includes("--html-only")) {
   if (browser === undefined) {
     console.log("no Edge or Chrome found; print engine.html from a browser instead");
   } else {
-    const pdfPath = resolve(outDir, "engine.pdf");
-    const printed = withNotes ? resolve(outDir, "engine-pages.pdf") : pdfPath;
-    const print = (htmlFile, pdfFile) => {
+    const pdfPath = resolve(outDir, `engine${PAGE.suffix}.pdf`);
+    const printed = withNotes ? resolve(outDir, `engine-pages${PAGE.suffix}.pdf`) : pdfPath;
+    // Headless Edge sometimes hangs without printing: give up after two minutes and try once more.
+    const print = (htmlFile, pdfFile, tries = 2) => {
+      rmSync(pdfFile, { force: true });
       const run = spawnSync(browser, ["--headless", "--disable-gpu", "--no-pdf-header-footer",
-        `--print-to-pdf=${pdfFile}`, pathToFileURL(htmlFile).href], { encoding: "utf8" });
+        `--print-to-pdf=${pdfFile}`, pathToFileURL(htmlFile).href], { encoding: "utf8", timeout: 120000 });
+      if (run.error?.code === "ETIMEDOUT" && tries > 1) {
+        console.error(`warning: printing ${htmlFile} timed out; retrying`);
+        return print(htmlFile, pdfFile, tries - 1);
+      }
       if (run.status !== 0 || !existsSync(pdfFile)) {
         console.error(run.stderr);
         process.exit(1);
@@ -399,31 +551,52 @@ if (!process.argv.includes("--html-only")) {
     print(htmlPath, printed);
     if (withNotes) {
       // Each note page goes right after the code page it annotates.
-      const { html: notesBody, anchors, css: notesCss } = notes(root, lines);
-      const notesHtmlPath = resolve(outDir, "notes.html");
-      const notesPdf = resolve(outDir, "notes.pdf"), anchorsPath = resolve(outDir, "notes.json");
+      const { html: notesBody, anchors, css: notesCss, listings, positions, figures } = notesData;
+      const notesHtmlPath = resolve(outDir, `notes${PAGE.suffix}.html`);
+      const notesPdf = resolve(outDir, `notes${PAGE.suffix}.pdf`), anchorsPath = resolve(outDir, `notes${PAGE.suffix}.json`);
+      const pagesPath = resolve(outDir, `note-pages${PAGE.suffix}.json`);
       writeFileSync(notesHtmlPath, `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Pedagog notes</title>
 <style>${CSS}
+${PAGE.upright ? `@page :first { size: ${PAGE.size}; margin: ${PAGE.margin.map((m) => `${m}in`).join(" ")}; }` : ""}
 @page note { @top-left { content: "Pedagog"; font: italic 9pt Cambria, Georgia, serif; color: #555; }
   @top-right { content: "Notes"; font: 9pt Cambria, Georgia, serif; color: #555; } }
-section.note { page: note; }
-${notesCss}</style></head><body>
-${notesBody}
+section.note { page: note; zoom: ${PAGE.notesZoom}; }
+.note-mark { font-size: 2pt; line-height: 2pt; height: 2pt; margin-bottom: -2pt; color: #fff; }
+${notesCss}
+${PAGE.upright ? SIDEWAYS_NOTES_CSS : ""}</style></head><body>
+${linkDefs(notesBody, NOTE_LINK).replace(/<section class="note">/g,
+  '$&<div class="note-mark">NOTESTARTMARK</div>')}
 </body></html>
 `);
-      writeFileSync(anchorsPath, JSON.stringify(anchors));
+      const links = [...listings.map((l) => ({ label: `Listing ${l.n}`, k: l.k })),
+        ...[...positions, ...figures].map((p) => ({ label: `Fig. ${p.n}`, k: p.k }))];
+      writeFileSync(anchorsPath, JSON.stringify({ anchors, lines, clean: cleanBreaks(), links,
+        top: PAGE.margin[0] * 72, right: PAGE.margin[1] * 72, lineHeight: PAGE.code * 1.17, noteLink: NOTE_LINK,
+        sideways: Boolean(PAGE.upright) }));
       print(notesHtmlPath, notesPdf);
-      const merge = spawnSync("python",
-        [resolve(import.meta.dir, "note-pages.py"), printed, pdfPath, notesPdf, anchorsPath], { encoding: "utf8" });
+      const merge = () => {
+        const run = spawnSync("python", [resolve(import.meta.dir, "note-pages.py"), printed, pdfPath, notesPdf,
+          anchorsPath, pagesPath], { encoding: "utf8" });
+        if (run.status !== 0) {
+          console.error(run.stderr || run.error);
+          process.exit(1);
+        }
+        return { out: run.stdout, pages: JSON.parse(readFileSync(pagesPath, "utf8")) };
+      };
+      // Pass 1 places the notes; pass 2 reprints the code with the indexes' page numbers filled in.
+      const first = merge();
+      writeFileSync(htmlPath, mainHtml(first.pages));
+      print(htmlPath, printed);
+      const second = merge();
+      if (JSON.stringify(second.pages) !== JSON.stringify(first.pages)) {
+        console.error("warning: note pages moved between passes; the listings and positions indexes may be off");
+      }
       rmSync(printed, { force: true });
       rmSync(notesPdf, { force: true });
       rmSync(anchorsPath, { force: true });
-      if (merge.status !== 0) {
-        console.error(merge.stderr || merge.error);
-        process.exit(1);
-      }
-      process.stdout.write(merge.stdout);
+      rmSync(pagesPath, { force: true });
+      process.stdout.write(second.out);
     } else console.log(`wrote ${pdfPath}`);
   }
 }
