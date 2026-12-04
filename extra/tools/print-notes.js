@@ -311,8 +311,9 @@ fromSq(move)    = move &amp; 127            127 = 0x7F, seven 1 bits
 toSq(move)      = (move &gt;&gt; 7) &amp; 127
 promoType(move) = (move &gt;&gt; 14) &amp; 7
 moveType(move)  = (move &gt;&gt; 17) &amp; 3`)}
-<p class="small">Castling is written king-takes-own-rook (e1h1), so it works in Chess960 too. No real move has
-from = to = a1, so 0 is free to mean <code>NO_MOVE</code>.</p>`,
+<p class="small">Castling is written king-takes-own-rook (e1h1), so it works in Chess960 too. A packed 0 would be
+a1 to a1, no promotion, which no piece can play; so 0 is free to mean <code>NO_MOVE</code>, and a new, all-zero
+array starts out holding no moves.</p>`,
     };
   }
 

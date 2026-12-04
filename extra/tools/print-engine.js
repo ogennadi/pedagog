@@ -40,6 +40,9 @@ h3 { font-size: 13pt; }
 section.index p.intro { font-size: 11pt; }
 body section.title { display: grid; grid-template-columns: 3.3in 1fr; grid-template-rows: auto 1fr; column-gap: 0.45in; }
 body section.title h1 { grid-area: 1 / 1; margin: 0.6in 0 0.08in; font-size: 30pt; }
+body section.title h1.illum { font: 34pt Centaur, "Goudy Old Style", serif; letter-spacing: 0.06em; color: #000; }
+body section.title h1.illum b { font: 52pt "Old English Text MT", serif; color: #000;
+  border: 0.75pt solid #000; padding: 0 0.06em; margin-right: 0.04em; vertical-align: -0.1em; }
 body section.title .edition { grid-area: 2 / 1; margin: 0; }
 body section.title .prose { grid-area: 2 / 1; margin: 0.45in 0 0; max-width: none; font-size: 10pt; }
 body section.title h2.contents { grid-area: 1 / 2; align-self: end; margin: 0 0 0.25em; max-width: none; }
@@ -364,7 +367,7 @@ function titlePage() {
   const [hash, day] = commit.split(" ");
   const monthYear = new Date(`${day}T12:00:00`).toLocaleString("en-US", { month: "long", year: "numeric" });
   return `<section class="title">
-<h1>P&#8202;E&#8202;D&#8202;A&#8202;G&#8202;O&#8202;G</h1>
+${PAGE.sideways ? `<h1 class="illum"><b>P</b>edagog</h1>` : "<h1>P&#8202;E&#8202;D&#8202;A&#8202;G&#8202;O&#8202;G</h1>"}
 <p class="edition">${escape(hash)} &middot; ${monthYear}</p>
 <div class="prose">${proseHtml(intro.slice(from, to))}</div>
 <h2 class="contents">Contents</h2>

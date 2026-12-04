@@ -964,137 +964,6 @@ function isDraw(pos: Position): boolean {
   return count(PAWN) + count(ROOK) + count(QUEEN) === 0 && minors <= 1;
 }
 
-/* ---- FEN ----------------------------------------------------------
-   The castling field may be KQkq (standard), file letters as in
-   Shredder-FEN (HAha), or a mixture (X-FEN). K/Q mean the outermost
-   rook on that side of the king, which covers Chess960 too. */
-
-/* UCI's "position startpos" always means this standard position,
-   even with UCI_Chess960 on: a GUI sends a Chess960 start as
-   "position fen ...". */
-const STANDARD_START_FEN =
-  "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-
-/* The words of a line, split at runs of whitespace. */
-function words(line: string): string[] {
-  return line.trim().split(/\s+/);
-}
-
-/* `text` as a whole decimal integer, or `fallback` if it is not one. */
-function toInteger(text: string | undefined, fallback: number): number {
-  return text !== undefined && /^[+-]?\d+$/.test(text)
-    ? Number(text) : fallback;
-}
-
-/* A new position from a FEN string, with no earlier positions. */
-function parseFen(fen: string): Position {
-  const parts = words(fen);
-  const board = new Int8Array(BOARD_SIZE), pieceCount = new Int8Array(16);
-  const kingSq: [Square, Square] = [0, 0];
-  let key = 0;
-  let rank = 7, file = 0;
-  for (const ch of parts[0]) {
-    if (ch === "/") {
-      rank--;
-      file = 0;
-    } else if (ch >= "1" && ch <= "8") {
-      file += Number(ch);
-    } else {
-      const sq = makeSquare(file, rank), piece = PIECE_CHARS.indexOf(ch);
-      board[sq] = piece;
-      pieceCount[piece]++;
-      key ^= zobPiece[piece * 64 + index64(sq)];
-      if (typeOf(piece) === KING) kingSq[colourOf(piece)] = sq;
-      file++;
-    }
-  }
-  const sideToMove = parts[1] === "b" ? BLACK : WHITE;
-  if (sideToMove === BLACK) key ^= zobSide;
-
-  const { castlingRights, castle } =
-    castlingFromFen(board, kingSq, parts[2] ?? "-");
-  key ^= zobCastle[castlingRights];
-
-  const epField = parts[3] ?? "-";
-  const epSquare = epField !== "-" ? parseSquare(epField) : NO_SQUARE;
-  if (epSquare !== NO_SQUARE) key ^= zobEp[fileOf(epSquare)];
-  return {
-    board, kingSq, pieceCount, sideToMove, castlingRights, castle,
-    epSquare, halfmoveClock: toInteger(parts[4], 0), key,
-    gamePly: 0, capturedPiece: EMPTY, previous: null,
-  };
-}
-
-/* Interpret the FEN castling field for a loaded board and king
-   squares. */
-function castlingFromFen(board: Board, kingSq: KingSquares, field: string):
-  { castlingRights: Rights; castle: Castle } {
-  // The first file, walking from `edge` towards `kingFile`, that holds
-  // `rook` on `rank`; -1 if there is none.
-  const outermostRook = (
-    rank: Rank, rook: Piece, edge: File, kingFile: File,
-  ): File => {
-    const step = edge < kingFile ? 1 : -1;
-    for (let file = edge; file !== kingFile; file += step)
-      if (board[makeSquare(file, rank)] === rook) return file;
-    return -1;
-  };
-
-  let castlingRights = 0;
-  const castlingRookSquare = new Int32Array(4).fill(NO_SQUARE);
-  const castlingRightsMask = new Int8Array(BOARD_SIZE).fill(15);
-  for (const ch of field) {
-    if (ch === "-") continue;
-    const letter = ch.toUpperCase();
-    const colour = ch === letter ? WHITE : BLACK;
-    const rank = colour === WHITE ? 0 : 7;
-    const rook = makePiece(ROOK, colour);
-    const kingFile = fileOf(kingSq[colour]);
-    const rookFile = letter === "K" ? outermostRook(rank, rook, 7, kingFile)
-      : letter === "Q" ? outermostRook(rank, rook, 0, kingFile)
-      : FILE_NAMES.indexOf(letter.toLowerCase());
-    if (rookFile < 0 || board[makeSquare(rookFile, rank)] !== rook) continue;
-    const right = castlingRight(colour, rookFile > kingFile);
-    castlingRights |= 1 << right;
-    castlingRookSquare[right] = makeSquare(rookFile, rank);
-    castlingRightsMask[makeSquare(rookFile, rank)] &= ~(1 << right);
-    castlingRightsMask[kingSq[colour]] &= ~(3 << (colour * 2));
-  }
-  return { castlingRights, castle: { castlingRookSquare, castlingRightsMask } };
-}
-
-/* The FEN string for pos. Castling rights are written as file letters
-   only for Chess960 rooks that are not in the corners. */
-function toFen(pos: Position, chess960: boolean): string {
-  let fen = "";
-  for (let rank = 7; rank >= 0; rank--) {
-    let empty = 0;
-    for (let file = 0; file < 8; file++) {
-      const piece = pos.board[makeSquare(file, rank)];
-      if (piece === EMPTY) empty++;
-      else {
-        if (empty > 0) fen += empty;
-        empty = 0;
-        fen += PIECE_CHARS[piece];
-      }
-    }
-    if (empty > 0) fen += empty;
-    if (rank > 0) fen += "/";
-  }
-  let rights = "";
-  for (let right = 0; right < 4; right++) {
-    if (!hasRight(pos.castlingRights, right)) continue;
-    const file = fileOf(pos.castle.castlingRookSquare[right]);
-    const standard = isKingside(right) ? file === 7 : file === 0;
-    const ch = chess960 && !standard ? FILE_NAMES[file]
-      : isKingside(right) ? "k" : "q";
-    rights += right < 2 ? ch.toUpperCase() : ch;
-  }
-  return `${fen} ${pos.sideToMove === WHITE ? "w" : "b"} ${rights || "-"} ` +
-    `${pos.epSquare !== NO_SQUARE ? squareName(pos.epSquare) : "-"} ` +
-    `${pos.halfmoveClock} ${1 + Math.floor(pos.gamePly / 2)}`;
-}
-
 /* ---- Move notation -------------------------------------------------
    UCI moves are "e2e4", "e7e8q". Castling is "e1g1" in standard chess
    and king-takes-rook ("e1h1") in Chess960. */
@@ -1265,6 +1134,137 @@ function isSquareAttacked(board: Board, sq: Square, by: Colour): boolean {
     }
   }
   return false;
+}
+
+/* ---- FEN ----------------------------------------------------------
+   The castling field may be KQkq (standard), file letters as in
+   Shredder-FEN (HAha), or a mixture (X-FEN). K/Q mean the outermost
+   rook on that side of the king, which covers Chess960 too. */
+
+/* UCI's "position startpos" always means this standard position,
+   even with UCI_Chess960 on: a GUI sends a Chess960 start as
+   "position fen ...". */
+const STANDARD_START_FEN =
+  "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+/* The words of a line, split at runs of whitespace. */
+function words(line: string): string[] {
+  return line.trim().split(/\s+/);
+}
+
+/* `text` as a whole decimal integer, or `fallback` if it is not one. */
+function toInteger(text: string | undefined, fallback: number): number {
+  return text !== undefined && /^[+-]?\d+$/.test(text)
+    ? Number(text) : fallback;
+}
+
+/* A new position from a FEN string, with no earlier positions. */
+function parseFen(fen: string): Position {
+  const parts = words(fen);
+  const board = new Int8Array(BOARD_SIZE), pieceCount = new Int8Array(16);
+  const kingSq: [Square, Square] = [0, 0];
+  let key = 0;
+  let rank = 7, file = 0;
+  for (const ch of parts[0]) {
+    if (ch === "/") {
+      rank--;
+      file = 0;
+    } else if (ch >= "1" && ch <= "8") {
+      file += Number(ch);
+    } else {
+      const sq = makeSquare(file, rank), piece = PIECE_CHARS.indexOf(ch);
+      board[sq] = piece;
+      pieceCount[piece]++;
+      key ^= zobPiece[piece * 64 + index64(sq)];
+      if (typeOf(piece) === KING) kingSq[colourOf(piece)] = sq;
+      file++;
+    }
+  }
+  const sideToMove = parts[1] === "b" ? BLACK : WHITE;
+  if (sideToMove === BLACK) key ^= zobSide;
+
+  const { castlingRights, castle } =
+    castlingFromFen(board, kingSq, parts[2] ?? "-");
+  key ^= zobCastle[castlingRights];
+
+  const epField = parts[3] ?? "-";
+  const epSquare = epField !== "-" ? parseSquare(epField) : NO_SQUARE;
+  if (epSquare !== NO_SQUARE) key ^= zobEp[fileOf(epSquare)];
+  return {
+    board, kingSq, pieceCount, sideToMove, castlingRights, castle,
+    epSquare, halfmoveClock: toInteger(parts[4], 0), key,
+    gamePly: 0, capturedPiece: EMPTY, previous: null,
+  };
+}
+
+/* Interpret the FEN castling field for a loaded board and king
+   squares. */
+function castlingFromFen(board: Board, kingSq: KingSquares, field: string):
+  { castlingRights: Rights; castle: Castle } {
+  // The first file, walking from `edge` towards `kingFile`, that holds
+  // `rook` on `rank`; -1 if there is none.
+  const outermostRook = (
+    rank: Rank, rook: Piece, edge: File, kingFile: File,
+  ): File => {
+    const step = edge < kingFile ? 1 : -1;
+    for (let file = edge; file !== kingFile; file += step)
+      if (board[makeSquare(file, rank)] === rook) return file;
+    return -1;
+  };
+
+  let castlingRights = 0;
+  const castlingRookSquare = new Int32Array(4).fill(NO_SQUARE);
+  const castlingRightsMask = new Int8Array(BOARD_SIZE).fill(15);
+  for (const ch of field) {
+    if (ch === "-") continue;
+    const letter = ch.toUpperCase();
+    const colour = ch === letter ? WHITE : BLACK;
+    const rank = colour === WHITE ? 0 : 7;
+    const rook = makePiece(ROOK, colour);
+    const kingFile = fileOf(kingSq[colour]);
+    const rookFile = letter === "K" ? outermostRook(rank, rook, 7, kingFile)
+      : letter === "Q" ? outermostRook(rank, rook, 0, kingFile)
+      : FILE_NAMES.indexOf(letter.toLowerCase());
+    if (rookFile < 0 || board[makeSquare(rookFile, rank)] !== rook) continue;
+    const right = castlingRight(colour, rookFile > kingFile);
+    castlingRights |= 1 << right;
+    castlingRookSquare[right] = makeSquare(rookFile, rank);
+    castlingRightsMask[makeSquare(rookFile, rank)] &= ~(1 << right);
+    castlingRightsMask[kingSq[colour]] &= ~(3 << (colour * 2));
+  }
+  return { castlingRights, castle: { castlingRookSquare, castlingRightsMask } };
+}
+
+/* The FEN string for pos. Castling rights are written as file letters
+   only for Chess960 rooks that are not in the corners. */
+function toFen(pos: Position, chess960: boolean): string {
+  let fen = "";
+  for (let rank = 7; rank >= 0; rank--) {
+    let empty = 0;
+    for (let file = 0; file < 8; file++) {
+      const piece = pos.board[makeSquare(file, rank)];
+      if (piece === EMPTY) empty++;
+      else {
+        if (empty > 0) fen += empty;
+        empty = 0;
+        fen += PIECE_CHARS[piece];
+      }
+    }
+    if (empty > 0) fen += empty;
+    if (rank > 0) fen += "/";
+  }
+  let rights = "";
+  for (let right = 0; right < 4; right++) {
+    if (!hasRight(pos.castlingRights, right)) continue;
+    const file = fileOf(pos.castle.castlingRookSquare[right]);
+    const standard = isKingside(right) ? file === 7 : file === 0;
+    const ch = chess960 && !standard ? FILE_NAMES[file]
+      : isKingside(right) ? "k" : "q";
+    rights += right < 2 ? ch.toUpperCase() : ch;
+  }
+  return `${fen} ${pos.sideToMove === WHITE ? "w" : "b"} ${rights || "-"} ` +
+    `${pos.epSquare !== NO_SQUARE ? squareName(pos.epSquare) : "-"} ` +
+    `${pos.halfmoveClock} ${1 + Math.floor(pos.gamePly / 2)}`;
 }
 
 /* ================================================================
