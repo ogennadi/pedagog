@@ -12,7 +12,9 @@
    web app gets engine.js, this file with its types removed
    (extra/tools/engine-js.js does that for `bun run web` and
    `bun run build`). Type-check it with `bun run check`.
-================================================================
+
+
+
 
    TABLE OF CONTENTS
    -----------------
@@ -23,7 +25,6 @@
    S4  Chess Rules         Position, copy/make, draws, moves, attacks
    S5  Zobrist Hashing     Position keys for repetition detection
    S6  UCI                 Sessions, options, bench, perft, I/O
-================================================================
 */
 
 /* ================================================================
@@ -366,6 +367,21 @@ class Search {
      in check. With no legal move, the position is checkmate or
      stalemate.
 
+     alpha and beta are scores for the side to move, and bound the
+     only scores that can still change a choice higher up:
+
+       -INF ------------ alpha ======== beta ------------ +INF
+           no better than        worth       the opponent
+            what we have        finding      won't allow
+
+     alpha: the best we are sure of, from a move already tried here
+       or by an ancestor. A line worth alpha or less changes nothing.
+     beta: the most the opponent lets us have; higher up they have a
+       move that holds us to beta. A line worth beta or more, and
+       they avoid this position: stop (a beta cutoff).
+     A child sees the window from its side: (-beta, -raisedAlpha).
+     Only a score inside the window is exact; outside, a bound.
+
      The skill may overlook a move (overlooks()). If it overlooks
      every legal move, it judges the position as it stands. */
   search(
@@ -557,14 +573,14 @@ const ZOBRIST_SEED = 0x92D68CA2;    // seeds zobristKeys() (Marsaglia's)
    settings. */
 const LEVEL_SETTINGS: readonly LevelSettings[] = [
   //                               level  target  measured
-  { depth: 0, vision: 0 },        //  1
+  { depth: 0, vision:    0 },     //  1
   { depth: 2, vision: 1024 },     //  2    945     948
-  { depth: 3, vision: 795 },      //  3   1046    1018
-  { depth: 3, vision: 872 },      //  4   1148    1168
-  { depth: 3, vision: 940 },      //  5   1249    1242
-  { depth: 3, vision: 998 },      //  6   1350    1344
-  { depth: 4, vision: 965 },      //  7   1451    1447
-  { depth: 5, vision: 942 },      //  8   1553    1536
+  { depth: 3, vision:  795 },     //  3   1046    1018
+  { depth: 3, vision:  872 },     //  4   1148    1168
+  { depth: 3, vision:  940 },     //  5   1249    1242
+  { depth: 3, vision:  998 },     //  6   1350    1344
+  { depth: 4, vision:  965 },     //  7   1451    1447
+  { depth: 5, vision:  942 },     //  8   1553    1536
   { depth: 5, vision: 1003 },     //  9   1654    1684
   { depth: 6, vision: 1024 },     // 10   1755    1744
 ];

@@ -4,6 +4,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import { createContext, runInContext } from "node:vm";
+import { engineJs } from "./engine-js.js";
 
 const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const thousands = (n) => n.toLocaleString("en-US");
@@ -42,6 +44,10 @@ export function notes(root, lines) {
   const epD = engine(`position startpos moves ${EP_MOVES}\nd\n`);
   const epTakenD = engine(`position startpos moves ${EP_MOVES} e5d6\nd\n`);
   const fenOf = (dOut) => dOut.find((l) => l.startsWith("fen ")).slice(4);
+  // Chess960 start position 419, given with KQkq; the engine writes the rights back as rook files.
+  const SP419_IN = "setoption name UCI_Chess960 value true\nposition fen brnqnkrb/pppppppp/8/8/8/8/PPPPPPPP/BRNQNKRB w KQkq - 0 1\nd";
+  const sp419D = engine(`${SP419_IN}\n`);
+  if (fenOf(sp419D).split(" ")[2] !== "GBgb") throw new Error("Chess960 note expects GBgb");
   if (!fenOf(epD).includes(" d6 ")) throw new Error("en passant note expects d6 in the FEN");
   const CASTLE_MOVES = "e2e4 e7e5 g1f3 b8c6 f1c4 g8f6";
   const castleD = engine(`position startpos moves ${CASTLE_MOVES}\nd\n`);
@@ -64,29 +70,22 @@ export function notes(root, lines) {
     throw new Error(`fifty-move note expects e1f2, then e2e3; got ${fiftyRuns.map((r) => r.best).join(", ")}`);
   }
 
-  // Board diagrams are inline SVG, one unit per square, so they print as vectors: white light squares, and
-  // dark squares hatched with thin lines rising to the right, as in Farnsworth's chesstactics.org figures. The
-  // hatch inks about a tenth of a dark square, light enough for a black-and-white printer: lines spaced wide
-  // rather than thinned, as hairlines break up in print.
+  // Board diagrams are inline SVG, one unit per square, so they print as vectors: white light squares and
+  // pale grey dark squares. A flat fill halftones evenly on a black-and-white printer, where grey or thin hatch
+  // lines would break up.
+  const DARK_SQUARE = "#e0e0e0";
   const pieceSvgs = Object.fromEntries([..."PNBRQKpnbrqk"].map((c) => {
     const name = (c === c.toUpperCase() ? "w" : "b") + c.toUpperCase();
     const svg = readFileSync(resolve(pieceDir, `${name}.svg`), "utf8");
     return [c, svg.slice(svg.indexOf(">") + 1, svg.lastIndexOf("</svg>"))];
   }));
-  let clipCount = 0;
-  const boardUnits = (fen, linesPerSquare, lineWidth) => {
-    const id = `dark${++clipCount}`;
+  const boardUnits = (fen, lineWidth) => {
     const dark = Array.from({ length: 64 }, (_, i) => [i % 8, Math.floor(i / 8)])
       .filter(([f, r]) => (f + r) % 2).map(([f, r]) => `<rect x="${f}" y="${r}" width="1" height="1"/>`).join("");
-    const hatch = Array.from({ length: 16 * linesPerSquare - 1 }, (_, k) => {
-      const c = (k + 1) / linesPerSquare;
-      return `M${+(c - 8).toFixed(4)} 8L${+c.toFixed(4)} 0`;
-    }).join("");
     const pieces = fen.split(" ")[0].split("/").flatMap((row, r) =>
       [...row].flatMap((c) => /\d/.test(c) ? Array(Number(c)).fill("") : [c]).map((c, f) =>
         c ? `<svg x="${f}" y="${r}" width="1" height="1" viewBox="0 0 45 45">${pieceSvgs[c]}</svg>` : ""));
-    return `<defs><clipPath id="${id}">${dark}</clipPath></defs><rect width="8" height="8" fill="#fff"/>` +
-      `<path d="${hatch}" clip-path="url(#${id})" stroke="#000" stroke-width="${lineWidth}" fill="none"/>` +
+    return `<rect width="8" height="8" fill="#fff"/><g fill="${DARK_SQUARE}">${dark}</g>` +
       `${pieces.join("")}<rect width="8" height="8" fill="none" stroke="#000" stroke-width="${lineWidth * 2.5}"/>`;
   };
 
@@ -94,14 +93,25 @@ export function notes(root, lines) {
   const markSvg = (squares) => squares.split(" ").filter(Boolean).map((sq) =>
     `<rect x="${sq.charCodeAt(0) - 97 + 0.06}" y="${8 - Number(sq[1]) + 0.06}" width="0.88" height="0.88" fill="none" stroke="#000" stroke-width="0.09"/>`).join("");
 
+  // `arrows`, e.g. ["e7d6"], draws dashed arrows from square to square, for moves a player overlooks.
+  const arrowSvg = (moves) => moves.map((m) => {
+    const [x1, y1, x2, y2] = [m.charCodeAt(0) - 96.5, 8.5 - Number(m[1]), m.charCodeAt(2) - 96.5, 8.5 - Number(m[3])];
+    const len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+    const [tx, ty] = [x2 - ux * 0.12, y2 - uy * 0.12], [bx, by] = [tx - ux * 0.34, ty - uy * 0.34];
+    const head = `${tx},${ty} ${bx - uy * 0.17},${by + ux * 0.17} ${bx + uy * 0.17},${by - ux * 0.17}`;
+    return `<line x1="${x1 + ux * 0.18}" y1="${y1 + uy * 0.18}" x2="${bx}" y2="${by}" stroke="#fff" stroke-width="0.2" stroke-linecap="round"/>` +
+      `<line x1="${x1 + ux * 0.18}" y1="${y1 + uy * 0.18}" x2="${bx}" y2="${by}" stroke="#000" stroke-width="0.1" stroke-dasharray="0.16 0.1"/>` +
+      `<polygon points="${head}" fill="#000" stroke="#fff" stroke-width="0.05"/>`;
+  }).join("");
+
   // Each board leaves a POS marker so the positions index can find it and the figure number after it.
-  function board(fen, big = false, mark = "") {
+  function board(fen, big = false, mark = "", arrows = []) {
     const side = fen.split(" ")[1] === "b" ? "black" : "white";
     const ranks = [..."87654321"].map((r) => `<span>${r}</span>`).join("");
     const files = [..."abcdefgh"].map((f) => `<span>${f}</span>`).join("");
-    const units = big ? boardUnits(fen, 7, 0.01) : boardUnits(fen, 4, 0.018);
+    const units = big ? boardUnits(fen, 0.01) : boardUnits(fen, 0.018);
     return `<!--POS:${fen}--><div class="diagram"><div class="ranks">${ranks}</div><div class="board">` +
-      `<svg viewBox="0 0 8 8" width="100%" height="100%">${units}${markSvg(mark)}</svg>` +
+      `<svg viewBox="0 0 8 8" width="100%" height="100%">${units}${markSvg(mark)}${arrowSvg(arrows)}</svg>` +
       `<b class="stm ${side}" title="${side} to move"></b></div><div class="files">${files}</div></div>`;
   }
 
@@ -172,7 +182,7 @@ export function notes(root, lines) {
       label(leaf.x, rowY[3], b.x, rowY[4], b.move, "faint"));
 
     const root = nodes[0][0], sq = 9, boardX = root.x + 22, boardY = 6;
-    const boardSvg = `<g transform="translate(${boardX} ${boardY}) scale(${sq})">${boardUnits(fen, 3, 0.025)}</g>` +
+    const boardSvg = `<g transform="translate(${boardX} ${boardY}) scale(${sq})">${boardUnits(fen, 0.025)}</g>` +
       `<rect x="${boardX + 8 * sq + 3}" y="${boardY + 8 * sq - 6}" width="6" height="6" class="stm-white"/>` +
       `<line x1="${root.x + 7}" y1="${rowY[0] - 4}" x2="${boardX}" y2="${boardY + 8 * sq - 8}" class="leader"/>` +
       `<text x="${boardX + 8 * sq + 14}" y="${boardY + 9}" class="small-label">White to move</text>` +
@@ -369,7 +379,7 @@ ${bitTable(32, whole, [
 ])}
 <p class="small">The high half is XORed onto the low half, so the multiplication that follows
 (<code>Math.imul</code>, which keeps the low 32 bits of the product) carries high bits into the low ones as well.</p>
-<h3>${fig()} Two looks from one hash in <code>seesMove()</code></h3>
+<h3>${fig("twolooks")} Two looks from one hash in <code>seesMove()</code></h3>
 ${bitTable(32, [[29, 20, "first look", 0], [17, 8, "second look", 1]], [
   ["hash", hash, hex32(hash)],
 ])}
@@ -659,6 +669,249 @@ April 2006 <span class="url">backscattering.de/chess/uci</span></p>`,
     };
   }
 
+  // ---- Same blunders every time: how seesMove() decides, one blind spot in a real level-3 game, and how the
+  // seed forks the games. The engine runs in a VM with its clock stopped at 0, so no search is cut short.
+  function determinism() {
+    const host = () => {
+      const output = [];
+      const context = createContext({ performance: { now: () => 0 }, console: { log: (line) => output.push(line) } });
+      runInContext(engineJs(enginePath), context, { filename: enginePath });
+      return { output, read: (expr) => runInContext(expr, context), uci: (line) => context.Pedagog.uci(line) };
+    };
+    const e = host();
+    const c = e.read("({ parseFen, legalMoves, makeLegalMove, moveToUci, overlookedRootMoves, skillFor, seesMove, mix32, GOLDEN, toFen, STANDARD_START_FEN, LEVEL_SETTINGS })");
+    const uci = (m) => c.moveToUci(m, false);
+    const play = (moves) => moves.reduce((p, u) => {
+      const move = c.legalMoves(p).find((m) => uci(m) === u);
+      if (move === undefined) throw new Error(`determinism note: ${u} is not legal`);
+      return c.makeLegalMove(p, move);
+    }, c.parseFen(c.STANDARD_START_FEN));
+    const unseenIn = (p, level) => c.overlookedRootMoves(p, c.skillFor(level, 0), c.legalMoves(p)).map(uci);
+    const LEVEL = 3, skill = c.skillFor(LEVEL, 0);
+    const game = (seed, plies) => {
+      const g = host();
+      g.uci(`setoption name Skill_Level value ${LEVEL}`);
+      g.uci(`setoption name Skill_Seed value ${seed}`);
+      const moves = [];
+      for (let i = 0; i < plies; i++) {
+        g.output.length = 0;
+        g.uci(`position startpos${moves.length ? ` moves ${moves.join(" ")}` : ""}`);
+        g.uci("go depth 20");
+        moves.push(g.output.find((l) => l.startsWith("bestmove ")).split(" ")[1]);
+      }
+      return moves;
+    };
+
+    // The blind spot: seed 0's game, Black to move after 9.Nd6, which a free capture answers.
+    const games = [0, 0, 1, 2].map((seed) => ({ seed, moves: game(seed, 18) }));
+    const BLIND_PLY = 17, BLUNDER = "e7d6";
+    const before = games[0].moves.slice(0, BLIND_PLY);
+    const blindPos = play(before);
+    const unseen = unseenIn(blindPos, LEVEL);
+    const played = games[0].moves[BLIND_PLY];
+    if (!unseen.includes(BLUNDER)) throw new Error(`determinism note expects level ${LEVEL} to overlook ${BLUNDER}; got ${unseen.join(" ")}`);
+    const legalCount = c.legalMoves(blindPos).length;
+    const numbered = (moves, from = 0) => moves.map((m, i) => (i + from) % 2 ? m : `${(i + from) / 2 + 1}.&nbsp;${m}`).join(" ");
+
+    // The same position by two move orders: one key, so one set of blind spots.
+    const orders = ["e2e4 e7e5 g1f3 b8c6", "g1f3 e7e5 e2e4 b8c6"].map((o) => o.split(" "));
+    const [ta, tb] = orders.map((o) => play(o));
+    const [ua, ub] = [unseenIn(ta, LEVEL), unseenIn(tb, LEVEL)];
+    if (ta.key !== tb.key || ua.join() !== ub.join()) throw new Error("determinism note: the transposition should share its blind spots");
+
+    // The seed fork: each game beside seed 0's, the moves after the first difference in bold.
+    if (games[1].moves.join() !== games[0].moves.join()) throw new Error("determinism note: seed 0 played two different games");
+    const forkRows = games.map(({ seed, moves }, k) => {
+      const split = k < 2 ? moves.length : moves.findIndex((m, i) => m !== games[0].moves[i]);
+      const text = moves.map((m, i) => {
+        const s = i % 2 ? m : `${i / 2 + 1}.${m}`;
+        return i >= split ? `<b>${s}</b>` : s;
+      }).join(" ");
+      return `<tr><th>seed ${seed}${k === 1 ? ", again" : ""}</th><td>${text}</td></tr>`;
+    });
+
+    const pct = (x) => `${Math.round(100 * x)}%`;
+    const v = skill.vision / 1024, cv = skill.checkVision / 1024;
+
+    // The two looks at the overlooked capture and at the move played instead, from their real hashes.
+    const moveIn = (p, u) => c.legalMoves(p).find((m) => uci(m) === u);
+    const hashOf = (p, u) => {
+      const m = moveIn(p, u);
+      return c.mix32(c.makeLegalMove(p, m).key ^ Math.imul(m, c.GOLDEN) ^ skill.seedKey);
+    };
+    const looks = (h) => [(h >>> 20) & 1023, (h >>> 8) & 1023];
+    const [blunderHash, playedHash] = [hashOf(blindPos, BLUNDER), hashOf(blindPos, played)];
+    const [b1, b2] = looks(blunderHash), [p1] = looks(playedHash);
+    if (b1 < skill.vision || b2 < skill.vision || p1 >= skill.vision) throw new Error("determinism note: unexpected looks");
+    const lookStrip = bitTable(32, [[29, 20, "first look", 0], [17, 8, "second look", 1]], [
+      [BLUNDER, blunderHash, `${b1} and ${b2}: both &#8805; ${skill.vision}, unseen`],
+      [played, playedHash, `${p1} &lt; ${skill.vision}, seen (quiet: one look)`],
+    ]);
+
+    // Holes in the tree: the same test runs at every ply, for both sides. Moves are real; flags are computed.
+    const TREE = [["e7d6"], ["b7b6"], ["b7b5"], ["f6e4", ["d6e4", "f3f7", "d6b5"]], ["b8a6", ["d6c8", "f3e3"]], ["d8a5", ["a1a5"]]];
+    const seesIn = (p, u) => c.seesMove(c.makeLegalMove(p, moveIn(p, u)), skill, moveIn(p, u));
+    const tree = TREE.map(([u, replies = []]) => {
+      const p = c.makeLegalMove(blindPos, moveIn(blindPos, u));
+      return { u, seen: !unseen.includes(u), kids: replies.map((r) => ({ u: r, seen: seesIn(p, r) })),
+        hidden: c.legalMoves(p).filter((m) => !c.seesMove(c.makeLegalMove(p, m), skill, m)).length, total: c.legalMoves(p).length };
+    });
+    const flags = tree.map((n) => `${n.seen ? "" : "*"}${n.kids.map((k) => k.seen ? "" : "*").join("")}`).join("|");
+    if (flags !== "*|*|*|**|*|") throw new Error(`determinism note: tree flags changed: ${flags}`);
+    const T = { W: 510, y: [22, 92, 162], root: 300, ply1: [145, 192, 239, 300, 395, 470], ply2: [[], [], [], [255, 300, 345], [385, 425], [475]] };
+    const tEdge = (x1, y1, x2, y2, text, cls, at = 0.5) => {
+      const raw = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+      const angle = raw > 90 ? raw - 180 : raw < -90 ? raw + 180 : raw;
+      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${cls}"/>` +
+        `<text transform="translate(${(x1 + at * (x2 - x1)).toFixed(1)} ${(y1 + at * (y2 - y1)).toFixed(1)}) rotate(${angle.toFixed(1)})" ` +
+        `y="-2.6" text-anchor="middle" class="edge-move ${cls === "past" ? "faint" : cls}">${text}</text>`;
+    };
+    const tNode = (x, y, seen, cls = "") => `<circle cx="${x}" cy="${y}" r="5.5" class="${seen ? cls : "past"}"/>` +
+      (seen ? "" : `<text x="${x}" y="${y + 16}" text-anchor="middle" class="faint small-label">unseen</text>`);
+    const treeParts = tree.flatMap((n, i) => {
+      const x = T.ply1[i], cls = n.u === played ? "pv" : "";
+      return [
+        tEdge(T.root, T.y[0], x, T.y[1], n.u, n.seen ? cls : "past", 0.66),
+        ...n.kids.map((k, j) => tEdge(x, T.y[1], T.ply2[i][j], T.y[2], k.u, k.seen ? "" : "past")),
+        ...n.kids.map((k, j) => tNode(T.ply2[i][j], T.y[2], k.seen)),
+        tNode(x, T.y[1], n.seen, cls),
+      ];
+    });
+    const nxe4 = tree.find((n) => n.u === "f6e4");
+    const holes = `<svg class="tree" viewBox="0 0 ${T.W} 200" width="${T.W}pt" height="200pt">
+<text x="4" y="${T.y[0] + 4}">ply 0</text><text x="40" y="${T.y[0] + 4}" class="row-label">Black to move</text>
+<text x="4" y="${T.y[1] + 4}">ply 1</text><text x="40" y="${T.y[1] + 4}" class="row-label">Black&#8217;s moves</text>
+<text x="4" y="${T.y[2] + 4}">ply 2</text><text x="40" y="${T.y[2] + 4}" class="row-label">White&#8217;s replies</text>
+${treeParts.join("")}<circle cx="${T.root}" cy="${T.y[0]}" r="7"/>
+<text x="${T.root + 12}" y="${T.y[0] + 4}" class="small-label">${unseen.length} of ${legalCount} moves unseen</text>
+<text x="${T.ply1[3]}" y="${T.y[2] + 30}" text-anchor="middle" class="small-label">${nxe4.hidden} of ${nxe4.total} replies unseen</text>
+</svg>`;
+
+    return {
+      anchor: "function overlookedRootMoves(",
+      html: `<h2>Same blunders every time <span class="at">lines ${lineOf("function seesMove(")}&ndash;${lineOf("function mateOrRandomMove(") + 3}</span></h2>
+<p>Nothing in a skill level is random. Whether a player notices a move is a hash of the key of the position the
+move leads to, the move, and the seed; the search is single-threaded with a fixed move order. So a level plays
+the same move in the same position every time.</p>
+<p>A look is a number from 0 to 1023 spread evenly by the hash, so a test <code>look &lt; vision</code> passes with
+chance vision/1024. At level ${LEVEL} (vision ${skill.vision}, check vision ${skill.checkVision}) a quiet move is noticed
+${pct(v)} of the time, a capture, with two looks, <span class="nobr">1 &#8722; (1 &#8722; ${skill.vision}/1024)<sup>2</sup></span> = ${pct(1 - (1 - v) ** 2)},
+and a check ${pct(cv)}.</p>
+<div class="dpair beside" style="--in-lines: 0"><div>${board(c.toFen(blindPos, false), false, "", [BLUNDER])}${figcap("blind", `Level ${LEVEL}, seed 0, Black to move: the capture it overlooks, dashed`)}</div>
+<div class="blindtext"><p>From seed 0&rsquo;s game below, after ${numbered(before.slice(-3), BLIND_PLY - 3)}.
+White&rsquo;s knight on d6 is free: <code>${BLUNDER}</code> takes it. Both looks at that capture came out at or above
+${skill.vision}, so Black never tries it, at any depth, and plays <code>${played}</code>. It overlooks ${unseen.length} of its
+${legalCount} moves here, the others ${unseen.filter((m) => m !== BLUNDER).map((m) => `<code>${m}</code>`).join(" and ")}. Replay the game and it
+misses the knight again.</p></div></div>
+<p>${fig("looks")} The hashes behind ${ref("blind")}: <code>mix32(after.key ^ imul(move, GOLDEN) ^ seedKey)</code>
+for the capture Black overlooks and the move it plays. Bits 29&ndash;20 are the first look, 17&ndash;8 the second
+(as in ${ref("twolooks")}).</p>
+${lookStrip}
+<p>${fig("holes")} The test runs at every node, for both sides, so the tree has holes at each ply. In
+the same position, Black&rsquo;s search drops ${unseen.map((m) => `<code>${m}</code>`).join(" and ")} at the root, and
+below <code>f6e4</code> imagines a White who never plays ${nxe4.kids.filter((k) => !k.seen).map((k) => `<code>${k.u}</code>`).join(" or ")}.
+A move can look safe because the reply that refutes it is not seen: no subtree hangs from a dashed edge. Bold:
+the move played.</p>
+${holes}
+<p>The key is of the position, not of the moves that reached it. After ${numbered(orders[0])} and after
+${numbered(orders[1])} the key is the same, <code>${hex32(ta.key)}</code>, and level ${LEVEL} overlooks the same ${ua.length}
+moves in both: ${ua.map((m) => `<code>${m}</code>`).join(", ")}. A blind spot belongs to a position, as a person&rsquo;s
+does.</p>
+<p>${fig("fork")} Level ${LEVEL} against itself from the start, by seed. Seed 0 twice plays one game; another seed is
+another opponent, from its first different blind spot (bold) on.</p>
+<table class="fork">${forkRows.join("")}</table>
+<p>Uses: a player can learn an opponent&rsquo;s habits; a match or a reported blunder can be replayed from its FEN,
+level and seed; the bench prints the same node count on every machine. Only the clock can break it: a search
+stopped by time before the level&rsquo;s depth (${Math.max(...c.LEVEL_SETTINGS.map((s) => s.depth))} plies at most) may choose
+differently. A fixed <code>go depth</code> or <code>go nodes</code> is always repeatable.</p>`,
+    };
+  }
+
+  // ---- Where a level's "measured" rating comes from: the cutechess match, cached in extra/tools/rating-cache.json
+  // (written by rating-cache.js) so the book plays no games. One cached game is replayed here, both engines, so a
+  // changed engine fails the build instead of printing a stale result.
+  function levelRating() {
+    const cache = JSON.parse(readFileSync(resolve(root, "extra", "tools", "rating-cache.json"), "utf8"));
+    const LEVEL = cache.level;
+    const classicPath = resolve(root, "extra", "variants", "engine-classic", "engine-classic.ts");
+    const replay = (run) => {
+      const { fen, white, moves } = run.sample;
+      const firstWhite = fen.split(" ")[1] === "w";
+      const players = Object.fromEntries([["L", enginePath], ["prev", classicPath]].map(([name, path]) => {
+        const output = [];
+        const context = createContext({ performance: { now: () => 0 }, console: { log: (line) => output.push(line) } });
+        runInContext(engineJs(path), context, { filename: path });
+        context.Pedagog.uci(`setoption name Skill_Level value ${LEVEL}`);
+        return [name, (before) => {
+          output.length = 0;
+          context.Pedagog.uci(`position fen ${fen}${before.length ? ` moves ${before.join(" ")}` : ""}`);
+          context.Pedagog.uci("go depth 20");
+          return output.find((l) => l.startsWith("bestmove ")).split(" ")[1];
+        }];
+      }));
+      moves.forEach((move, i) => {
+        const whiteMoves = (i % 2 === 0) === firstWhite;
+        const name = whiteMoves === (white === `L${LEVEL}`) ? "L" : "prev";
+        const chosen = players[name](moves.slice(0, i));
+        if (chosen !== move) throw new Error(`rating-cache.json is stale (seed ${run.seed}, ply ${i + 1}: ` +
+          `${name === "L" ? "engine.ts" : "engine-classic.ts"} plays ${chosen}, cached ${move}); replay the matches, then ` +
+          "bun extra/tools/rating-cache.js (see its header)");
+      });
+    };
+    cache.runs.forEach(replay);
+
+    const rate = ({ wins, losses, draws }) => {
+      const n = wins + losses + draws;
+      const s = Math.min(Math.max((wins + draws / 2) / n, 0.5 / n), 1 - 0.5 / n);
+      const diff = -400 * Math.log10(1 / s - 1);
+      const margin = 1.96 * (400 / Math.LN10) * Math.sqrt(s * (1 - s) / n) / (s * (1 - s));
+      return { n, s, diff, margin };
+    };
+    const sum = (key) => cache.runs.reduce((t, r) => t + r[key], 0);
+    const pooled = { wins: sum("wins"), losses: sum("losses"), draws: sum("draws") };
+    const opp = cache.opponentRating;
+    const target = Math.round(945 + (LEVEL - 2) * 101.25);
+    const row = lines.find((l) => new RegExp(`//\\s+${LEVEL}\\s+\\d+\\s+\\d+\\s*$`).test(l)).trim().split(/\s+/);
+    if (Number(row[row.length - 2]) !== target) throw new Error(`level ${LEVEL} target is not ${target}`);
+    const printed = Number(row[row.length - 1]);
+    const signed = (x) => `${x < 0 ? "&#8722;" : "+"}${Math.abs(Math.round(x))}`;
+    const line = (label, r) => {
+      const { n, s, diff, margin } = rate(r);
+      return `<li>${label}: <span class="nobr">${r.wins}-${r.losses}-${r.draws}</span> of ${n}, score ${(100 * s).toFixed(1)}%,
+<span class="nobr">${signed(diff)} &plusmn; ${Math.round(margin)} &rarr; <b>${Math.round(opp + diff)}</b></span></li>`;
+    };
+    // The command as a shell would take it, wrapped at about 52 columns, one option group per line.
+    const wrap = ([command, ...args]) => args.reduce((acc, arg) => {
+      const last = acc[acc.length - 1];
+      return arg.startsWith("-") || `${last} ${arg}`.length > 52 ? [...acc, `  ${arg}`] : [...acc.slice(0, -1), `${last} ${arg}`];
+    }, [command]).join(" \\\n");
+    const [first] = cache.runs;
+    const now = rate(pooled), then = cache.earlier && rate(cache.earlier);
+    return {
+      anchor: "const LEVEL_SETTINGS",
+      html: `<h2>Measuring a level <span class="at">lines ${lineOf("/* Each level's depth")}&ndash;${lineOf("const LEVEL_SETTINGS") + 11}</span></h2>
+<p>The targets are evenly spaced, from level 2 at 945 to level 10 at Maia-1900&rsquo;s 1755:
+<span class="nobr">945 + (n &#8722; 2) &times; 101.25</span>, so ${target} for level ${LEVEL}. A level is measured by playing
+a rated opponent, here ${cache.opponent} (rated ${opp}), and turning the score into a rating difference.</p>
+<p>${fig("match")} Level ${LEVEL}&rsquo;s match: ${cache.runs.length} runs of ${rate(first).n} games, each opening played with
+both colours. <code>match.js</code> (left) writes a PGN and a JSON holding the cutechess command it ran (right, seed
+${first.seed}). <code>tc=inf</code> sends <code>go infinite</code>, and a level stops at its own depth, so the games
+are the same on every run and machine.</p>
+<div class="dpair cmds"><pre class="out">${cache.runs.map((r) => escape(wrap(["bun", ...r.match]))).join("\n\n")}</pre>
+<pre class="out">${escape(wrap(first.cutechess))}</pre></div>
+<p>${fig("rating")} Wins-losses-draws for level ${LEVEL}, and its rating,
+<span class="nobr">${opp} &#8722; 400 log<sub>10</sub>(1/score &#8722; 1)</span>, &plusmn; a 95% margin:</p>
+<ul class="rating">${cache.runs.map((r) => line(`seed ${r.seed}`, r)).join("\n")}
+${line("both", pooled)}
+${then ? line(`before ZOBRIST_SEED was ${cache.earlier.zobristSeed}`, cache.earlier) : ""}</ul>
+<p>The table says ${printed}${then && Math.round(opp + rate(cache.earlier).diff) === printed
+    ? `, measured before the seed change; the same settings now measure ${Math.round(opp + now.diff)}.
+The seed decides which moves a level overlooks, so a new seed is a new player of about the same strength`
+    : ""}. The book plays no games: the results are cached (<code>rating-cache.json</code>, beside
+<code>match.js</code>), and the build replays one game from each run and stops if either engine no longer plays it.</p>`,
+    };
+  }
+
   // ---- How the hashing constants were picked.
   function constants() {
     const anchorLine = lineOf("/* Hashing constants");
@@ -911,7 +1164,11 @@ Application for Game Playing&rdquo;, 1970.</p>`,
 <p><code>parseFen()</code> reads the fields in this order and <code>toFen()</code> writes them back. In Chess960 the
 castling field may name the rook&rsquo;s file instead (Shredder-FEN, e.g. HAha), since a rook need not start in
 the corner.</p>
-<div class="dpair"><div>${board(startFen)}${figcap("start", "The start position")}</div><div>${input("position startpos\nd")}<pre class="out">${escape(startD.join("\n"))}</pre></div></div>`,
+<div class="dpair"><div>${board(startFen)}${figcap("start", "The start position")}</div><div>${input("position startpos\nd")}<pre class="out">${escape(startD.join("\n"))}</pre></div></div>
+<p>Chess960 shuffles the back rank: bishops on opposite colours, the king between the rooks, Black mirroring
+White. Start position 419 of the 960 puts the rooks on b and g. Given <code>KQkq</code>, the engine finds the
+outermost rook on each side of the king and writes the rights back as files, <code>GBgb</code>.</p>
+<div class="dpair" style="--in-lines: 3"><div>${board(fenOf(sp419D), false, "b1 g1")}${figcap("sp419", "Chess960 start position 419, rooks framed")}</div><div>${input(SP419_IN)}<pre class="out">${escape(sp419D.join("\n"))}</pre></div></div>`,
     };
   }
 
@@ -1160,7 +1417,7 @@ It is a widely copied 32-bit hash, two rounds of shift-XOR then multiply, and a 
     });
   }
 
-  const sheets = [boardLayout(), bitsPacked(), bitsCastling(), bitsMixing(), bitsXorshift(), depthPly(), constants(),
+  const sheets = [boardLayout(), bitsPacked(), bitsCastling(), bitsMixing(), bitsXorshift(), depthPly(), constants(), determinism(), levelRating(),
     psqTables(), startPosition(), enPassant(), castling(), fiftyMove(),
     searchCompare(), perftCompare(), zobristCompare(), mixCompare(),
     offsets(), zobrist(), zobristTable(), zobristSum(), zobristUse(), uciSession(), sampleOutput(), bench()]
@@ -1294,6 +1551,16 @@ section.note li { margin: 0.25em 0; }
 .tree rect.frame { fill: none; stroke: #444; stroke-width: 0.6; }
 .tree line.leader { stroke: #999; stroke-width: 0.6; }
 .two { display: flex; gap: 1.6em; break-inside: avoid; } /* two lists side by side: split, each column breaks on its own */
+.nobr { white-space: nowrap; }
+.dpair.beside { grid-template-columns: max-content minmax(0, 1fr); }
+.blindtext p { margin-top: 0 !important; max-width: 27em; }
+table.fork { border-collapse: collapse; font: 7.2pt Consolas, monospace; margin: 0.3em 0 0.6em; }
+table.fork th { font: 8pt Cambria, Georgia, serif; text-align: left; padding: 0.15em 0.9em 0.15em 0; white-space: nowrap; color: #333; font-weight: normal; }
+table.fork td { padding: 0.15em 0; color: #555; }
+table.fork td b { color: #000; }
+.dpair.cmds { gap: 1.5em; }
+.dpair.cmds pre.out { font-size: 7.2pt; margin: 0.3em 0 0.6em; }
+ul.rating { margin: 0.3em 0 0.6em; padding-left: 1.2em; max-width: 36em; }
 .two > dl { flex: 1; margin: 0; }
 dt { font-weight: bold; margin-top: 0.45em; }
 dd { margin: 0.1em 0 0; text-align: justify; hyphens: auto; }
