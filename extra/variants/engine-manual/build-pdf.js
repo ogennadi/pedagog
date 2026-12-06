@@ -39,8 +39,8 @@ const printerPatches = [
     'import { notes } from "./print-notes.js";\nimport { partPages, linkLines, lineTargets, codeIds, sectionNotes } from "../variants/engine-manual/parts.js";'],
   ["function render() {", "function render(pages = []) {\n"
     + "  const noted = sectionNotes({ toc, lines, section: SECTION, anchors: notesData.anchors, code: notesData.code, pages });"],
-  ['<span class="at">line ${seg.start + 1}${bare ? CLOSE : ""}</span>',
-    '<span class="at">line ${seg.start + 1}${noted[s.id] ? ` &middot; notes p.&nbsp;${noted[s.id]}` : ""}${bare ? CLOSE : ""}</span>'],
+  ['<span class="at">line ${seg.start + 1}</span></h2>',
+    '<span class="at">line ${seg.start + 1}${noted[s.id] ? ` &middot; notes p.&nbsp;${noted[s.id]}` : ""}</span></h2>'],
   ["${linkDefs(render())}", "${linkDefs(render(pages))}"],
   ['Types, classes and functions</a></td><td></td></tr></table>',
     'Types, classes and functions</a></td><td></td></tr></table>${lineTargets(notesData.html, codeIds(render()))}'],

@@ -83,14 +83,14 @@ table.bits td.a1 { background: #fff; }`],
   ['class="row-label">White&#8217;s replies</text>', 'class="row-label">Black&#8217;s replies</text>'],
   ["`Level ${LEVEL}, seed 0, Black to move: the capture it overlooks, dashed`",
     "`Level ${LEVEL}, seed 0, White to move: the capture it overlooks, dashed`"],
-  ["after ${numbered(before.slice(-3), BLIND_PLY - 3)}.\nWhite&rsquo;s knight on d6 is free: <code>${BLUNDER}</code> takes it.",
-    "after ${numbered(before.slice(-4), BLIND_PLY - 4)}.\nBlack&rsquo;s queen on b2 is free: <code>${BLUNDER}</code> takes it."],
+  ["after ${numbered(sansOf(before).slice(-3), BLIND_PLY - 3)}.\nWhite&rsquo;s knight on d6 is free: ${S(BLUNDER)} takes it.",
+    "after ${numbered(sansOf(before).slice(-4), BLIND_PLY - 4)}.\nBlack&rsquo;s queen on b2 is free: ${S(BLUNDER)} takes it."],
   ["${skill.vision}, so Black never tries it, at any depth,", "${skill.vision}, so White never tries it, at any depth,"],
   ["misses the knight again.</p>", "misses the queen again.</p>"],
   ['.join(" and ")}. Replay the game', '.join(", ")}. Replay the game'],
   ["for the capture Black overlooks and the move it plays.", "for the capture White overlooks and the move it plays."],
-  ["the same position, Black&rsquo;s search drops ${unseen.map((m) => `<code>${m}</code>`).join(\" and \")} at the root, and\nbelow <code>f6e4</code> imagines a White who never plays",
-    "the same position, White&rsquo;s search drops ${unseen.length} moves at the root, and\nbelow <code>g4f5</code> imagines a Black who never plays"],
+  ["the same position, Black&rsquo;s search drops ${unseen.map(S).join(\" and \")} at the root, and\nbelow ${S(nxe4.u)} imagines a White who never plays",
+    "the same position, White&rsquo;s search drops ${unseen.length} moves at the root, and\nbelow ${S(nxe4.u)} imagines a Black who never plays"],
       // No Zobrist hashing: positionKey() (S2) folds the board into a key with mix32(), so the xorshift and
   // Zobrist notes go, and the notes that mentioned them are reworded.
   ["bitsMixing(), bitsXorshift(), depthPly(), constants(), determinism(), levelRating(),",
@@ -140,7 +140,8 @@ const PRINTER_PATCHES = [
     '      const tree = callTreeHtml(s.rest, { proseHtml, escape, indentOf, declarationLine });\n'
     + '      const bare = tree.replace(/<[^>]*>/g, "").trim() === "";\n'
     + '      parts.push(`<h2 id="${s.id}">${OPEN}<span class="sid">${s.id}</span><span>${escape(s.name)}</span>'
-    + '<span class="at">line ${seg.start + 1}${bare ? CLOSE : ""}</span></h2>`);\n'
+    + '<span class="at">line ${seg.start + 1}</span></h2>`);\n'
+    + '      parts.push(sourceBar(s.id, bare));\n'
     + '      if (!bare) parts.push(`<div class="prose">${closeComment(tree)}</div>`);'],
   ["      parts.push(`<h3>${inline(sub.title)}</h3>`);\n      const html = proseHtml(sub.rest);\n"
     + '      if (html !== "") parts.push(`<div class="prose">${html}</div>`);',
@@ -152,6 +153,17 @@ const PRINTER_PATCHES = [
 function closeComment(html) {
   if (html.replace(/<[^>]*>/g, "").includes("*/")) throw new Error("a comment set as prose contains */");
   return html.replace(/((?:<\\/[a-z0-9]+>\\s*)*)$/i, CLOSE + "$1");
+}
+
+// You are here: the whole source as one strip under a section's heading, a linked segment per section sized by
+// its lines (the title comment counts with S0), this section's dark. It is inside the heading's comment.
+function sourceBar(current, close) {
+  const starts = toc.map((t) => lines.findIndex((line, i) => SECTION.test(line) && line.trim().startsWith(t.id) &&
+    i > 0 && /^\\/\\* =+/.test(lines[i - 1])));
+  const ends = [...starts.slice(1), lines.length];
+  const cells = toc.map((t, k) => \`<a href="#\${t.id}"\${t.id === current ? ' class="here"' : ""} \` +
+    \`style="flex: \${ends[k] - (k === 0 ? 0 : starts[k])}">\${t.id}</a>\`);
+  return \`<div class="srcbar">\${cells.join("")}\${close ? CLOSE : '<span class="cmt ghost">*/</span>'}</div>\`;
 }
 
 function inline(text) {`],
@@ -238,9 +250,15 @@ function identifierUses() {
   ["a.def { color: inherit; text-decoration: none; }", "a.def, a.use { color: inherit; text-decoration: none; }"],
   // The call tree under each section heading sits in a pale panel, so it does not read as the first code.
   [".prose { break-after: avoid; }", `.prose { break-after: avoid; }
-h2 + .prose { background: #f2f2f2; border: 0.5pt solid #bbb; border-radius: 2pt; padding: 0.1em 0.9em 0.55em;
+.srcbar + .prose { background: #f2f2f2; border: 0.5pt solid #bbb; border-radius: 2pt; padding: 0.1em 0.9em 0.55em;
   box-decoration-break: clone; -webkit-box-decoration-break: clone; }
-h2 + .prose + pre.code { margin-top: 1.6em; }`],
+.srcbar + .prose + pre.code { margin-top: 1.6em; }
+.srcbar { display: flex; gap: 1pt; margin: -0.1em 0 0.7em var(--gutter); height: 8pt; line-height: 8pt; font-size: 6.5pt;
+  break-after: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.srcbar a { min-width: 0; overflow: hidden; padding-left: 2pt; background: #dcdcdc; color: #555; text-decoration: none; }
+.srcbar a.here { background: #555; color: #fff; }
+.srcbar .cmt { flex: none; margin-left: 2pt; line-height: 8pt; }
+.srcbar .ghost { visibility: hidden; }`],
   ['`<pre class="figure">${escape(block.lines.map((l) => l.slice(base)).join("\\n"))}</pre>`',
     '`<pre class="figure">${linkFigure(escape(block.lines.map((l) => l.slice(base)).join("\\n")))}</pre>`'],
   ["function linkDefs(html, base = \"\") {", `function linkFigure(html) {
@@ -300,6 +318,7 @@ export function buildBook({
     readdirSync(toolsDir, { withFileTypes: true }).filter((e) => e.isFile())
       .forEach((e) => copyFileSync(resolve(toolsDir, e.name), staged(resolve(toolsDir, e.name))));
     copyIn(resolve(root, "extra", "web", "vendor", "pieces"));
+    copyIn(resolve(root, "extra", "web", "vendor", "chess.mjs"));
     copyIn(resolve(root, "extra", "variants", "engine-classic", "engine-classic.ts"));
     [here, ...dirs].forEach((dir) => copyIn(dir, (path) => !path.endsWith(".pdf")));
     copyFileSync(resolve(here, "engine-noprose.ts"), staged(enginePath));

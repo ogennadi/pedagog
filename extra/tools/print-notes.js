@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createContext, runInContext } from "node:vm";
 import { engineJs } from "./engine-js.js";
+import { Chess } from "../web/vendor/chess.mjs/src/Chess.js";
 
 const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const thousands = (n) => n.toLocaleString("en-US");
@@ -542,7 +543,7 @@ entry of its own, since its rays are the bishop&rsquo;s and the rook&rsquo;s tog
     const about = [
       ["Start position", "20 legal moves; perft 5 is 4,865,609."],
       ["Kiwipete", "Peter McKenzie&rsquo;s perft position: castling both ways, en passant, pins and promotions in one. The usual first stress test of a move generator."],
-      ["Perft position 3", "From the Chess Programming Wiki. Kings and rooks share ranks: checks, discovered checks, and after e2e4 an en passant capture that would expose Black&rsquo;s king."],
+      ["Perft position 3", "From the Chess Programming Wiki. Kings and rooks share ranks: checks, discovered checks, and after e4 an en passant capture that would expose Black&rsquo;s king."],
       ["Perft position 4", "White is in check from the b6 bishop. Pawns promote for both sides; only Black can castle."],
       ["Perft position 5", "From the Chess Programming Wiki, where it &ldquo;caught bugs in many engines&rdquo;: d7 promotes on d8 or by capturing on c8, and the f2 knight forks Qd1 and Rh1."],
       ["Perft position 6", "Steven Edwards&rsquo; symmetrical middlegame: both sides castled, every minor piece out, Bg5 and Bg4 pinning knights to queens."],
@@ -711,6 +712,13 @@ April 2006 <span class="url">backscattering.de/chess/uci</span></p>`,
     const played = games[0].moves[BLIND_PLY];
     if (!unseen.includes(BLUNDER)) throw new Error(`determinism note expects level ${LEVEL} to overlook ${BLUNDER}; got ${unseen.join(" ")}`);
     const legalCount = c.legalMoves(blindPos).length;
+    // Moves are found and tested as UCI, and printed in algebraic notation.
+    const sansOf = (moves) => {
+      const chess = new Chess();
+      return moves.map((u) => chess.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }).san);
+    };
+    const sanAfter = (moves, u) => sansOf([...moves, u]).at(-1);
+    const S = (u) => sanAfter(before, u);
     const numbered = (moves, from = 0) => moves.map((m, i) => (i + from) % 2 ? m : `${(i + from) / 2 + 1}.&nbsp;${m}`).join(" ");
 
     // The same position by two move orders: one key, so one set of blind spots.
@@ -723,7 +731,7 @@ April 2006 <span class="url">backscattering.de/chess/uci</span></p>`,
     if (games[1].moves.join() !== games[0].moves.join()) throw new Error("determinism note: seed 0 played two different games");
     const forkRows = games.map(({ seed, moves }, k) => {
       const split = k < 2 ? moves.length : moves.findIndex((m, i) => m !== games[0].moves[i]);
-      const text = moves.map((m, i) => {
+      const text = sansOf(moves).map((m, i) => {
         const s = i % 2 ? m : `${i / 2 + 1}.${m}`;
         return i >= split ? `<b>${s}</b>` : s;
       }).join(" ");
@@ -744,8 +752,8 @@ April 2006 <span class="url">backscattering.de/chess/uci</span></p>`,
     const [b1, b2] = looks(blunderHash), [p1] = looks(playedHash);
     if (b1 < skill.vision || b2 < skill.vision || p1 >= skill.vision) throw new Error("determinism note: unexpected looks");
     const lookStrip = bitTable(32, [[29, 20, "first look", 0], [17, 8, "second look", 1]], [
-      [BLUNDER, blunderHash, `${b1} and ${b2}: both &#8805; ${skill.vision}, unseen`],
-      [played, playedHash, `${p1} &lt; ${skill.vision}, seen (quiet: one look)`],
+      [S(BLUNDER), blunderHash, `${b1} and ${b2}: both &#8805; ${skill.vision}, unseen`],
+      [S(played), playedHash, `${p1} &lt; ${skill.vision}, seen (quiet: one look)`],
     ]);
 
     // Holes in the tree: the same test runs at every ply, for both sides. Moves are real; flags are computed.
@@ -771,8 +779,8 @@ April 2006 <span class="url">backscattering.de/chess/uci</span></p>`,
     const treeParts = tree.flatMap((n, i) => {
       const x = T.ply1[i], cls = n.u === played ? "pv" : "";
       return [
-        tEdge(T.root, T.y[0], x, T.y[1], n.u, n.seen ? cls : "past", 0.66),
-        ...n.kids.map((k, j) => tEdge(x, T.y[1], T.ply2[i][j], T.y[2], k.u, k.seen ? "" : "past")),
+        tEdge(T.root, T.y[0], x, T.y[1], S(n.u), n.seen ? cls : "past", 0.66),
+        ...n.kids.map((k, j) => tEdge(x, T.y[1], T.ply2[i][j], T.y[2], sanAfter([...before, n.u], k.u), k.seen ? "" : "past")),
         ...n.kids.map((k, j) => tNode(T.ply2[i][j], T.y[2], k.seen)),
         tNode(x, T.y[1], n.seen, cls),
       ];
@@ -798,24 +806,24 @@ chance vision/1024. At level ${LEVEL} (vision ${skill.vision}, check vision ${sk
 ${pct(v)} of the time, a capture, with two looks, <span class="nobr">1 &#8722; (1 &#8722; ${skill.vision}/1024)<sup>2</sup></span> = ${pct(1 - (1 - v) ** 2)},
 and a check ${pct(cv)}.</p>
 <div class="dpair beside" style="--in-lines: 0"><div>${board(c.toFen(blindPos, false), false, "", [BLUNDER])}${figcap("blind", `Level ${LEVEL}, seed 0, Black to move: the capture it overlooks, dashed`)}</div>
-<div class="blindtext"><p>From seed 0&rsquo;s game below, after ${numbered(before.slice(-3), BLIND_PLY - 3)}.
-White&rsquo;s knight on d6 is free: <code>${BLUNDER}</code> takes it. Both looks at that capture came out at or above
-${skill.vision}, so Black never tries it, at any depth, and plays <code>${played}</code>. It overlooks ${unseen.length} of its
-${legalCount} moves here, the others ${unseen.filter((m) => m !== BLUNDER).map((m) => `<code>${m}</code>`).join(" and ")}. Replay the game and it
+<div class="blindtext"><p>From seed 0&rsquo;s game below, after ${numbered(sansOf(before).slice(-3), BLIND_PLY - 3)}.
+White&rsquo;s knight on d6 is free: ${S(BLUNDER)} takes it. Both looks at that capture came out at or above
+${skill.vision}, so Black never tries it, at any depth, and plays ${S(played)}. It overlooks ${unseen.length} of its
+${legalCount} moves here, the others ${unseen.filter((m) => m !== BLUNDER).map(S).join(" and ")}. Replay the game and it
 misses the knight again.</p></div></div>
 <p>${fig("looks")} The hashes behind ${ref("blind")}: <code>mix32(after.key ^ imul(move, GOLDEN) ^ seedKey)</code>
 for the capture Black overlooks and the move it plays. Bits 29&ndash;20 are the first look, 17&ndash;8 the second
 (as in ${ref("twolooks")}).</p>
 ${lookStrip}
 <p>${fig("holes")} The test runs at every node, for both sides, so the tree has holes at each ply. In
-the same position, Black&rsquo;s search drops ${unseen.map((m) => `<code>${m}</code>`).join(" and ")} at the root, and
-below <code>f6e4</code> imagines a White who never plays ${nxe4.kids.filter((k) => !k.seen).map((k) => `<code>${k.u}</code>`).join(" or ")}.
+the same position, Black&rsquo;s search drops ${unseen.map(S).join(" and ")} at the root, and
+below ${S(nxe4.u)} imagines a White who never plays ${nxe4.kids.filter((k) => !k.seen).map((k) => sanAfter([...before, nxe4.u], k.u)).join(" or ")}.
 A move can look safe because the reply that refutes it is not seen: no subtree hangs from a dashed edge. Bold:
 the move played.</p>
 ${holes}
-<p>The key is of the position, not of the moves that reached it. After ${numbered(orders[0])} and after
-${numbered(orders[1])} the key is the same, <code>${hex32(ta.key)}</code>, and level ${LEVEL} overlooks the same ${ua.length}
-moves in both: ${ua.map((m) => `<code>${m}</code>`).join(", ")}. A blind spot belongs to a position, as a person&rsquo;s
+<p>The key is of the position, not of the moves that reached it. After ${numbered(sansOf(orders[0]))} and after
+${numbered(sansOf(orders[1]))} the key is the same, <code>${hex32(ta.key)}</code>, and level ${LEVEL} overlooks the same ${ua.length}
+moves in both: ${ua.map((m) => sanAfter(orders[0], m)).join(", ")}. A blind spot belongs to a position, as a person&rsquo;s
 does.</p>
 <p>${fig("fork")} Level ${LEVEL} against itself from the start, by seed. Seed 0 twice plays one game; another seed is
 another opponent, from its first different blind spot (bold) on.</p>
