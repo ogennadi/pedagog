@@ -1,6 +1,4 @@
-// Fit Elo ratings to only the explicitly supplied PGNs; do not mix calibration rounds by default.
-//
-//   bun extra/tools/elo.js [--anchor maia-1900=1755] [--anchor-note "..."] [--only L,maia] [--json docs/skill-curve.json] [files...]
+// Fit Elo ratings to only the explicitly supplied PGNs; do not mix calibration rounds by default. (--help)
 //
 // Model: Elo's logistic expectation E = 1 / (1 + 10^(-(Ra - Rb) / 400)); a draw counts half.
 // Ratings are found by iterating each player's rating so its expected total score matches its
@@ -9,22 +7,38 @@
 // rating of the bot that runs that network (maia9, RD 45 over 141,012 games) on 2026-10-06.
 
 import { readFileSync, writeFileSync } from "node:fs";
-import { resolve, dirname } from "node:path";
+import { resolve } from "node:path";
+import { exitOnError, parseCli, usageError } from "./cli.js";
 
-const here = dirname(Bun.main);
-const args = process.argv.slice(2);
-const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : def; };
+exitOnError("elo.js");
+const help = `Usage: bun extra/tools/elo.js [options] <file.pgn>...
+
+Fits one Elo rating per player to the games in the given PGN files, with 95% intervals
+from a bootstrap, and the gaps between adjacent levels.
+
+Options:
+  --anchor NAME=ELO     Player held at a fixed rating (default: maia-1900=1755)
+  --anchor-note TEXT    Where the anchor's rating comes from, for --json
+  --only P1,P2          Keep only games with a player whose name starts with one of these
+  --json FILE           Also write the ratings and gaps as JSON
+  --help                Show this help`;
+
+const cli = parseCli(process.argv.slice(2), { valued: ["--anchor", "--anchor-note", "--only", "--json"] });
+if (cli.help) {
+  console.log(help);
+  process.exit(0);
+}
+const opt = (name, def) => cli.values[name] ?? def;
 const [anchorName, anchorElo] = opt("--anchor", "maia-1900=1755").split("=");   // maia9's Lichess classical rating, 2026-10-06
+if (!anchorName || !Number.isFinite(Number(anchorElo))) throw usageError("--anchor expects NAME=ELO");
 const anchorNote = opt("--anchor-note", "its Lichess classical rating on 2026-10-06");
 const only = opt("--only", "").split(",").filter(Boolean);
 const jsonOut = opt("--json", "");
-let files = args.filter((x, i) => !x.startsWith("--") && !(i > 0 && args[i - 1].startsWith("--")));
-if (files.length === 0) {
-  console.error("Pass the PGN files to fit explicitly; refusing to combine every historical file in extra/tools/out.");
-  console.error("Example: bun extra/tools/elo.js --anchor maia-1900=1755 extra/tools/out/r9-L2-vs-L1.pgn ...");
-  process.exit(2);
+if (cli.positional.length === 0) {
+  throw usageError("pass the PGN files to fit explicitly; it never combines every file in extra/tools/out\n" +
+    "  e.g. bun extra/tools/elo.js --anchor maia-1900=1755 extra/tools/out/r9-L2-vs-L1.pgn ...");
 }
-files = [...new Set(files.map((file) => resolve(file)))];
+const files = [...new Set(cli.positional.map((file) => resolve(file)))];
 
 // ---- Collect games: [white, black, score for white]
 const games = [];
@@ -38,7 +52,7 @@ for (const f of files) {
   }
 }
 const players = [...new Set(games.flatMap((g) => [g[0], g[1]]))].sort(sortPlayers);
-if (!players.includes(anchorName)) { console.error(`anchor ${anchorName} not found among`, players); process.exit(1); }
+if (!players.includes(anchorName)) throw new Error(`anchor ${anchorName} not found among ${players.join(", ")}`);
 
 // Pedagog levels first: the aggressive ladder (L1..L10), then the plain one (R1..R10).
 function sortPlayers(a, b) {

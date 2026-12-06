@@ -10,12 +10,12 @@
 // Example: PEDAGOG_APP_BOOK=hedgehog PEDAGOG_BOOK_ENGINE=extra/variants/engine-hedgehog/engine-hedgehog.ts
 //          bun extra/tools/match.js L10 sf1550 200 --book none --engine extra/tools/book-engine.js
 import { existsSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import { Chess } from "../web/vendor/chess.mjs/src/Chess.js";
 import { bookMove } from "../web/book.js";
 import { BOOKS } from "../web/books.js";
+import { repoRoot as root } from "./cli.js";
 
-const root = resolve(dirname(Bun.main), "..", "..");
 const bookId = process.env.PEDAGOG_APP_BOOK;
 if (!Object.hasOwn(BOOKS, bookId ?? "")) throw new Error(`PEDAGOG_APP_BOOK must be one of ${Object.keys(BOOKS).join(", ")}`);
 const tree = BOOKS[bookId];

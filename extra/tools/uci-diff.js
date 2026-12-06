@@ -1,15 +1,26 @@
 // Differential test: feed the same UCI scripts to engine.ts and to another engine
-// (a port, or an older engine.ts), and compare the output.
-// Usage (from the repo root):  bun run diff <command> [args...]
-//   e.g.  bun run diff dotnet ports/csharp/bin/Engine.dll
-//         bun run diff bun path/to/old/engine.ts
+// (a port, or an older engine.ts), and compare the output. (--help)
 // Timing (nps/time) is ignored; everything else must match line for line.
 import { spawnSync } from "node:child_process";
-import { resolve, dirname } from "node:path";
+import { exitOnError, repoRoot as root, usageError } from "./cli.js";
 
-const root = resolve(dirname(import.meta.path), "..", "..");
+exitOnError("uci-diff.js");
+const help = `Usage: bun extra/tools/uci-diff.js <command> [args...]   (or: bun run diff <command> [args...])
+
+Feeds the same UCI scripts (perft, searches at every level, Chess960, bench) to engine.ts and
+to <command> [args...], and compares the output line for line, ignoring time and nps.
+Exits 0 if every script matches, 1 otherwise.
+
+Examples:
+  bun run diff dotnet ports/csharp/bin/Engine.dll
+  bun run diff bun path/to/old/engine.ts`;
+
 const [cmd, ...args] = process.argv.slice(2);
-if (!cmd) { console.log("usage: bun run diff <command> [args...]"); process.exit(2); }
+if (cmd === "--help" || cmd === "-h") {
+  console.log(help);
+  process.exit(0);
+}
+if (!cmd) throw usageError("name the engine command to compare with engine.ts");
 
 const strip = (text) => text.split(/\r?\n/).filter((l) => l !== "").map((l) => l
   .replace(/ nps \d+ time \d+/, "")

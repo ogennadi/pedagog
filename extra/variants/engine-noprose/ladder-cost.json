@@ -1,0 +1,278 @@
+{
+ "note": "Written by hand from extra/tools/out/noprose-tune (gitignored), the 2026-12-06 retune; and from bun extra/tools/tune.js --simulate (its schedule) with per-game costs measured in that retune.",
+ "retune": {
+  "date": "2026-12-06",
+  "concurrency": 26,
+  "matches": [
+   {
+    "level": 2,
+    "vision": 1024,
+    "opponent": "engine-classic",
+    "seed": 43,
+    "games": 400,
+    "seconds": 10,
+    "score": [
+     213,
+     29,
+     158
+    ]
+   },
+   {
+    "level": 2,
+    "vision": 1024,
+    "opponent": "engine-classic",
+    "seed": 61,
+    "games": 400,
+    "seconds": 10,
+    "score": [
+     216,
+     14,
+     170
+    ]
+   },
+   {
+    "level": 3,
+    "vision": 795,
+    "opponent": "engine-classic",
+    "seed": 43,
+    "games": 400,
+    "seconds": 11,
+    "score": [
+     212,
+     8,
+     180
+    ]
+   },
+   {
+    "level": 3,
+    "vision": 795,
+    "opponent": "engine-classic",
+    "seed": 61,
+    "games": 400,
+    "seconds": 11,
+    "score": [
+     230,
+     2,
+     168
+    ]
+   },
+   {
+    "level": 4,
+    "vision": 872,
+    "opponent": "engine-classic",
+    "seed": 43,
+    "games": 400,
+    "seconds": 11,
+    "score": [
+     216,
+     8,
+     176
+    ]
+   },
+   {
+    "level": 4,
+    "vision": 872,
+    "opponent": "engine-classic",
+    "seed": 61,
+    "games": 400,
+    "seconds": 12,
+    "score": [
+     219,
+     10,
+     171
+    ]
+   },
+   {
+    "level": 4,
+    "vision": 842,
+    "opponent": "engine-classic",
+    "seed": 43,
+    "games": 400,
+    "seconds": 12,
+    "score": [
+     193,
+     5,
+     202
+    ]
+   },
+   {
+    "level": 4,
+    "vision": 842,
+    "opponent": "engine-classic",
+    "seed": 61,
+    "games": 400,
+    "seconds": 12,
+    "score": [
+     185,
+     5,
+     210
+    ]
+   },
+   {
+    "level": 5,
+    "vision": 940,
+    "opponent": "engine-classic",
+    "seed": 43,
+    "games": 400,
+    "seconds": 12,
+    "score": [
+     219,
+     4,
+     177
+    ]
+   },
+   {
+    "level": 5,
+    "vision": 940,
+    "opponent": "engine-classic",
+    "seed": 61,
+    "games": 400,
+    "seconds": 12,
+    "score": [
+     195,
+     8,
+     197
+    ]
+   },
+   {
+    "level": 6,
+    "vision": 998,
+    "opponent": "engine-classic",
+    "seed": 43,
+    "games": 400,
+    "seconds": 14,
+    "score": [
+     195,
+     10,
+     195
+    ]
+   },
+   {
+    "level": 6,
+    "vision": 998,
+    "opponent": "engine-classic",
+    "seed": 61,
+    "games": 400,
+    "seconds": 14,
+    "score": [
+     183,
+     5,
+     212
+    ]
+   },
+   {
+    "level": 7,
+    "vision": 965,
+    "opponent": "engine-classic",
+    "seed": 43,
+    "games": 400,
+    "seconds": 27,
+    "score": [
+     178,
+     26,
+     196
+    ]
+   },
+   {
+    "level": 7,
+    "vision": 965,
+    "opponent": "engine-classic",
+    "seed": 61,
+    "games": 400,
+    "seconds": 28,
+    "score": [
+     204,
+     14,
+     182
+    ]
+   },
+   {
+    "level": 8,
+    "vision": 942,
+    "opponent": "engine-classic",
+    "seed": 43,
+    "games": 400,
+    "seconds": 139,
+    "score": [
+     192,
+     9,
+     199
+    ]
+   },
+   {
+    "level": 8,
+    "vision": 942,
+    "opponent": "engine-classic",
+    "seed": 61,
+    "games": 400,
+    "seconds": 128,
+    "score": [
+     205,
+     9,
+     186
+    ]
+   },
+   {
+    "level": 9,
+    "vision": 1003,
+    "opponent": "engine-classic",
+    "seed": 43,
+    "games": 400,
+    "seconds": 180,
+    "score": [
+     198,
+     25,
+     177
+    ]
+   },
+   {
+    "level": 9,
+    "vision": 1003,
+    "opponent": "engine-classic",
+    "seed": 61,
+    "games": 400,
+    "seconds": 173,
+    "score": [
+     202,
+     14,
+     184
+    ]
+   },
+   {
+    "level": 10,
+    "vision": 1024,
+    "opponent": "maia-1900",
+    "seed": 4,
+    "games": 1000,
+    "seconds": 2518,
+    "score": [
+     371,
+     201,
+     428
+    ]
+   }
+  ]
+ },
+ "tune": {
+  "engine": "extra/variants/engine-classic/engine-classic.ts",
+  "concurrency": 26,
+  "map": {
+   "matches": 32,
+   "gamesEach": 200,
+   "minutes": 9.9
+  },
+  "round": {
+   "matches": 18,
+   "gamesEach": 300,
+   "minutes": 5.8
+  },
+  "rounds": 4,
+  "cpuSecondsPerGame": {
+   "depth 2": 0.65,
+   "depth 3": 0.78,
+   "depth 4": 1.8,
+   "depth 5": 10,
+   "Maia vs L2": 2
+  }
+ }
+}

@@ -2,10 +2,10 @@
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
+import { defaultConcurrency, exitOnError, parseCli, repoRoot as root, toolsDir as here, usageError } from "./cli.js";
 
-const here = dirname(Bun.main);
-const root = resolve(here, "..", "..");
+exitOnError("match.js");
 const defaultEngine = resolve(root, "engine.ts");
 const defaultBook = resolve(here, "8moves_v3.epd");
 const help = `Usage: bun extra/tools/match.js <A> <B> <even-games> [options]
@@ -23,7 +23,7 @@ Options:
   --book none|FILE          none: start every game from the initial position; FILE: an EPD
                             book played in order (default: the 8-move book, in random order)
   --variant standard|960    960: Chess960 (cutechess fischerandom); needs --book FILE of 960 starts
-  --concurrency N           Parallel games (default: min(10, CPU count))
+  --concurrency N           Parallel games (default: half the logical cores)
   --tag NAME                Output basename (must be new unless --force)
   --out DIR                 Output directory (default: extra/tools/out)
   --force                   Replace only this run's PGN and metadata files
@@ -32,50 +32,38 @@ Options:
 Environment: CUTECHESS_CLI, LC0, MAIA_DIR, GAIA, STOCKFISH, PEDAGOG_ENGINE,
 PEDAGOG_PREVIOUS_ENGINE, PEDAGOG_OUTPUT_DIR, PEDAGOG_CONCURRENCY.`;
 
-const values = new Map();
-const positional = [];
-const engineOptions = [];
-let force = false;
-const valuedOptions = new Set(["--engine", "--previous-engine", "--time", "--seed", "--book", "--variant", "--concurrency", "--tag", "--out"]);
-for (let i = 2; i < process.argv.length; i++) {
-  const arg = process.argv[i];
-  if (arg === "--help" || arg === "-h") {
-    console.log(help);
-    process.exit(0);
-  } else if (arg === "--force") {
-    force = true;
-  } else if (arg === "--option") {
-    const value = process.argv[++i];
-    if (!value || !/^[^=]+=.*$/.test(value)) throw new Error("--option expects NAME=VALUE");
-    engineOptions.push(value);
-  } else if (valuedOptions.has(arg)) {
-    const value = process.argv[++i];
-    if (!value || value.startsWith("--")) throw new Error(`missing value for ${arg}`);
-    values.set(arg, value);
-  } else if (arg.startsWith("-")) {
-    throw new Error(`unknown option: ${arg}\n\n${help}`);
-  } else {
-    positional.push(arg);
-  }
+const cli = parseCli(process.argv.slice(2), {
+  valued: ["--engine", "--previous-engine", "--time", "--seed", "--book", "--variant", "--concurrency", "--tag", "--out"],
+  flags: ["--force"],
+  repeated: ["--option"],
+});
+if (cli.help) {
+  console.log(help);
+  process.exit(0);
 }
+const values = new Map(Object.entries(cli.values));
+const positional = cli.positional;
+const force = cli.values["--force"] === true;
+const engineOptions = cli.lists["--option"];
+if (engineOptions.some((value) => !/^[^=]+=.*$/.test(value))) throw usageError("--option expects NAME=VALUE");
 
 const [a, b, gamesArg] = positional;
-if (!a || !b || !gamesArg || positional.length !== 3) throw new Error(`expected two players and an even game count\n\n${help}`);
+if (!a || !b || !gamesArg || positional.length !== 3) throw usageError("expected two players and an even game count");
 const games = Number(gamesArg);
-if (!Number.isSafeInteger(games) || games < 2 || games % 2 !== 0) throw new Error("game count must be a positive even integer");
+if (!Number.isSafeInteger(games) || games < 2 || games % 2 !== 0) throw usageError("game count must be a positive even integer");
 const seed = Number(values.get("--seed") ?? 1);
-if (!Number.isSafeInteger(seed) || seed < 0) throw new Error("--seed must be a non-negative integer");
+if (!Number.isSafeInteger(seed) || seed < 0) throw usageError("--seed must be a non-negative integer");
 const bookValue = values.get("--book");
 const useBook = bookValue !== "none";
 const book = bookValue === undefined ? defaultBook : resolve(bookValue);
 const bookOrder = bookValue === undefined ? "random" : "sequential";
 const variant = values.get("--variant") ?? "standard";
-if (!["standard", "960"].includes(variant)) throw new Error("--variant must be standard or 960");
-if (variant === "960" && (bookValue === undefined || !useBook)) throw new Error("--variant 960 needs --book FILE of Chess960 starts");
-const concurrency = Number(values.get("--concurrency") ?? process.env.PEDAGOG_CONCURRENCY ?? Math.min(10, availableParallelism()));
-if (!Number.isSafeInteger(concurrency) || concurrency < 1) throw new Error("--concurrency must be a positive integer");
+if (!["standard", "960"].includes(variant)) throw usageError("--variant must be standard or 960");
+if (variant === "960" && (bookValue === undefined || !useBook)) throw usageError("--variant 960 needs --book FILE of Chess960 starts");
+const concurrency = Number(values.get("--concurrency") ?? defaultConcurrency());
+if (!Number.isSafeInteger(concurrency) || concurrency < 1) throw usageError("--concurrency must be a positive integer");
 const fixedTime = values.get("--time") === undefined ? undefined : Number(values.get("--time"));
-if (fixedTime !== undefined && (!Number.isFinite(fixedTime) || fixedTime <= 0)) throw new Error("--time must be a positive number of seconds");
+if (fixedTime !== undefined && (!Number.isFinite(fixedTime) || fixedTime <= 0)) throw usageError("--time must be a positive number of seconds");
 
 const enginePath = resolve(values.get("--engine") ?? process.env.PEDAGOG_ENGINE ?? defaultEngine);
 const previousEngineValue = values.get("--previous-engine") ?? process.env.PEDAGOG_PREVIOUS_ENGINE;
@@ -92,7 +80,7 @@ function executablePath(command) {
 const cutechess = executablePath(cutechessSetting);
 if (!cutechess) throw new Error(`cutechess-cli not found: ${cutechessSetting} (set CUTECHESS_CLI or add it to PATH)`);
 const tag = (values.get("--tag") ?? `${a}-vs-${b}`).replace(/[:,]/g, "-");
-if (!/^[A-Za-z0-9_.-]+$/.test(tag)) throw new Error("--tag may contain only letters, numbers, dots, underscores, and hyphens");
+if (!/^[A-Za-z0-9_.-]+$/.test(tag)) throw usageError("--tag may contain only letters, numbers, dots, underscores, and hyphens");
 const outDir = resolve(values.get("--out") ?? process.env.PEDAGOG_OUTPUT_DIR ?? join(here, "out"));
 const pgn = resolve(outDir, `${tag}.pgn`);
 const metadataPath = resolve(outDir, `${tag}.json`);

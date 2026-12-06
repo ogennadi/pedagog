@@ -20,7 +20,8 @@ const bookPath = resolve(root, "print", "engine-6x9.pdf");
 const outPath = resolve(here, "engine-noprose-6x9.pdf");
 
 const ANCHORS = {
-  "Squares use the 0x88 layout": "---- The board layout",
+  // The comment is set as the subhead "The board layout", so its dashes are not in the page's text.
+  "Squares use the 0x88 layout": "The board layout",
   "Everything that depends on the layout": "const BOARD_SIZE",
   "Colours are 0 and 1": "function opponent(",
   "draft and ply move in opposite": "class Search {",
@@ -32,9 +33,12 @@ const ANCHORS = {
 const PATCHES = [
   // This book's own notes: glossary and measurements (notes-noprose.js).
   [`import { engineJs } from "./engine-js.js";`,
-    `import { engineJs } from "./engine-js.js";\nimport { noproseSheets } from "../variants/engine-noprose/notes-noprose.js";`],
+    `import { engineJs } from "./engine-js.js";\nimport { noproseSheets, edgeSamples } from "../variants/engine-noprose/notes-noprose.js";`],
   ["const sheets = [boardLayout(),", "const sheets = [...noproseSheets({ lines, figcap, ref, escape, thousands, enginePath, "
     + "engineJs, createContext, runInContext }), boardLayout(),"],
+  // Steps from the edge of the board, under the 0x88 board figure.
+  ["<p>Tables that should not depend on the layout", "${edgeSamples({ pieceImg, figcap, enginePath, engineJs, createContext, "
+    + "runInContext })}\n<p>Tables that should not depend on the layout"],
   // A whole 32-bit value (no fields to tint) is printed as its bits in bytes: no cells, tints or rules.
   ["  const bitTable = (width, fields, rows) => {", `  const bitTable = (width, fields, rows) => {
     if (fields.length === 1 && fields[0][2] === "" && fields[0][0] === width - 1 && fields[0][1] === 0) {
@@ -168,7 +172,7 @@ function linkDefs(html, base = "") {`],
   ["<style>${CSS}</style></head><body>", "<style>${CSS}${appendix.css}</style></head><body>"],
   ["${withNotes ? listingsIndex(pages)", "${appendix.html}\n${withNotes ? listingsIndex(pages)"],
   ['<tr><td></td><td><a href="#listings">Listings</a>', '<tr><td></td><td><a href="#appendix">Appendix</a></td>'
-    + '<td class="about"><a href="#appendix">Chal, Gaia, Lc0 and Stockfish</a></td><td></td></tr>\n'
+    + '<td class="about"><a href="#appendix">Chal, Gaia, Lc0/Maia and Stockfish</a></td><td></td></tr>\n'
     + '<tr><td></td><td><a href="#listings">Listings</a>'],
   // The edition on the title page: engine.ts's last commit, asked of the repo rather than the scratch tree.
   ['"--", "engine.ts"], { cwd: root,', `"--", "engine.ts"], { cwd: ${JSON.stringify(root)},`],

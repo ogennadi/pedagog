@@ -1,5 +1,7 @@
 // Note pages for the noprose book only: a glossary, and measurements in place of argument.
 // build-pdf.js wires noproseSheets() into print-notes.js for its build; `lines` is engine-noprose.ts.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 export const noproseCss = `
 table.gloss { border-collapse: collapse; margin: 0.2em 0 0.4em; font-size: 0.9em; line-height: 1.25; }
@@ -16,6 +18,67 @@ table.measure th { font-weight: normal; color: #555; border-bottom: 0.6pt solid 
 table.measure td:first-child, table.measure th:first-child { text-align: left; }
 table.measure td code { font-size: 0.85em; }
 `;
+
+const edgeCss = `
+div.edges { display: flex; justify-content: center; gap: 14pt; margin: 0.5em 0 0.2em; }
+div.edges figure { margin: 0; }
+div.edges figcaption { text-align: center; font-size: 8pt; margin-top: 0.25em; }
+table.edge { border-collapse: collapse; font: 5.8pt Consolas, monospace; }
+table.edge td { width: 22pt; height: 21pt; padding: 0; text-align: center; border: 0.4pt solid #aaa; color: #999; line-height: 1.1; }
+table.edge td.l { background: #f4f4f4; } table.edge td.d { background: #d6d6d6; }
+table.edge td.off { background: #fff; border-style: dashed; }
+table.edge td b { display: block; font: bold 7pt Consolas, monospace; color: #111; }
+table.edge td.t { color: #111; }
+table.edge img { width: 16pt; height: 16pt; display: block; margin: auto; }
+`;
+
+// Steps from squares at the edge of the 0x88 board, for the board-layout note (patched in by build-pdf.js):
+// each piece's window of the grid, its step targets bold, and the knight's arithmetic, checked with onBoard().
+export function edgeSamples({ pieceImg, figcap, enginePath, engineJs, createContext, runInContext }) {
+  const context = createContext({ performance: { now: () => 0 }, console: { log() {} } });
+  runInContext(engineJs(enginePath), context);
+  const c = runInContext("({ onBoard, KNIGHT_OFFSETS, ROOK_OFFSETS, KING_OFFSETS })", context);
+  const hex = (n) => "0x" + n.toString(16).toUpperCase().padStart(2, "0");
+  const label = (sq) => sq < 0 ? `&#8722;${-sq}` : hex(sq);
+  const name = (sq) => "abcdefgh"[sq & 7] + ((sq >> 4) + 1);
+  const inside = (rank, file) => rank >= 0 && rank < 8 && file >= 0 && file < 8;
+  const why = (sq) => sq < 0 ? "off: below rank 1" : sq > 0x7f ? "off: above rank 8" : "off: right half";
+
+  const sample = (piece, from, offsets, title) => {
+    const [rank0, file0] = [from >> 4, from & 7];
+    const rows = [2, 1, 0, -1, -2].map((dr) => [-2, -1, 0, 1, 2].map((df) => {
+      const [rank, file] = [rank0 + dr, file0 + df];
+      const sq = 16 * rank + file, on = inside(rank, file);
+      const shade = on ? ((rank + file) % 2 ? "l" : "d") : "off";
+      if (inside(rank, file) !== c.onBoard(sq)) throw new Error(`edge samples: onBoard(${sq}) disagrees with the grid`);
+      const text = sq === from ? pieceImg(piece)
+        : offsets.includes(sq - from) ? `<b>${label(sq)}</b>${on ? name(sq) : hex(sq & 0x88)}`
+        : label(sq);
+      return `<td class="${shade}${offsets.includes(sq - from) ? " t" : ""}">${text}</td>`;
+    }));
+    return `<figure><table class="edge">${rows.map((r) => `<tr>${r.join("")}</tr>`).join("")}</table>
+<figcaption>${title}</figcaption></figure>`;
+  };
+
+  const h1 = 0x07;
+  const plain = (sq) => sq < 0 ? String(sq) : hex(sq);
+  const arithmetic = [...c.KNIGHT_OFFSETS].sort((a, b) => b - a).map((off) => {
+    const sq = h1 + off;
+    return [`h1 ${off > 0 ? "+" : "-"} ${String(Math.abs(off)).padStart(2)} = ${plain(sq).padEnd(4)}`,
+      `${plain(sq).padStart(4)} & 0x88 = ${hex(sq & 0x88)}`, c.onBoard(sq) ? `on: ${name(sq)}` : why(sq)].join("   ");
+  }).join("\n").replace(/&/g, "&amp;").replace(/-/g, "&#8722;");
+  return `<style>${edgeCss}</style><div class="edges">
+${sample("N", h1, c.KNIGHT_OFFSETS, "Knight on h1")}
+${sample("R", 0x77, c.ROOK_OFFSETS, "Rook on h8")}
+${sample("K", 0x00, c.KING_OFFSETS, "King on a1")}
+</div>
+${figcap("edges", `Steps from the edge. Each grid is the 0x88 board around the piece; dashed cells are off the board,
+labelled with the number a step lands on. Bold cells are one step away: on the board they show the square, off it
+the nonzero <code>sq &amp; 0x88</code> that <code>onBoard()</code> rejects. A step left from file a wraps into the
+row below (a1 + 15 = 0x0F, right half); a step below rank 1 is negative, so bit 7 is set. Below, the knight&rsquo;s
+eight steps from h1.`)}
+<pre class="ops">${arithmetic}</pre>`;
+}
 
 export function noproseSheets({ lines, figcap, ref, escape, thousands, enginePath, engineJs, createContext, runInContext }) {
   // The line of `text`, which must occur exactly once: a moved comment must not silently cite the wrong line.
@@ -462,5 +525,255 @@ a draw. Positions given by the GUI in <code>position &hellip; moves</code> count
     };
   }
 
-  return [glossary(), parseFenTrace(), positionKeyTrace(), iterativeDeepening(), repetitionWalk(), cutechessSession(), measurements()];
+  // ---- What a ladder costs: the 2026-12-06 retune as played, against tune.js from scratch (its schedule, priced at
+  // the retune's measured cost per game). The data is ladder-cost.json; the run directories themselves are not kept.
+  function ladderCost() {
+    const data = JSON.parse(readFileSync(resolve(import.meta.dir, "ladder-cost.json"), "utf8"));
+    const { retune, tune } = data;
+    const games = (rows) => rows.reduce((sum, r) => sum + r.games, 0);
+    const minutes = (rows) => rows.reduce((sum, r) => sum + r.seconds, 0) / 60;
+    const top = retune.matches.filter((r) => r.opponent === "maia-1900");
+    const rest = retune.matches.filter((r) => r.opponent !== "maia-1900");
+    const reruns = rest.filter((r, i) => rest.findIndex((q) => q.level === r.level && q.seed === r.seed) !== i);
+    const mapGames = tune.map.matches * tune.map.gamesEach, roundGames = tune.round.matches * tune.round.gamesEach;
+    const tuneLow = tune.map.minutes + tune.round.minutes, tuneHigh = tune.map.minutes + tune.rounds * tune.round.minutes;
+
+    const W = 360, x0 = 58, x1 = 350, AXIS = 60, rowY = [14, 50], H = 12;
+    const x = (m) => x0 + (x1 - x0) * m / AXIS;
+    const bar = (from, len, cls) => `<rect x="${x(from)}" y="0" width="${x(from + len) - x(from)}" height="${H}" class="${cls}"/>`;
+    const low = minutes(rest);
+    const levelTicks = [...new Set(rest.map((r) => r.level))].map((level) => {
+      const end = minutes(rest.filter((r) => r.level <= level));
+      return `<line x1="${x(end)}" y1="0" x2="${x(end)}" y2="${H}" class="sep"/>`;
+    });
+    const retuneRow = `<g transform="translate(0 ${rowY[0]})"><text x="0" y="9">retune</text>
+${bar(0, low, "lo")}${levelTicks.join("")}${bar(low, minutes(top), "hi")}
+<text x="${x(low / 2)}" y="${H + 10}" text-anchor="middle" class="small-label">L2–L9: ${Math.round(low)} min</text>
+<text x="${x(low + minutes(top) / 2)}" y="9" text-anchor="middle" class="on-dark">L10 vs Maia-1900: ${Math.round(minutes(top))} min</text></g>`;
+    const tuneRow = `<g transform="translate(0 ${rowY[1]})"><text x="0" y="9">tune.js</text>
+${bar(0, tune.map.minutes, "lo")}${bar(tune.map.minutes, tune.round.minutes, "mid")}
+${bar(tuneLow, tuneHigh - tuneLow, "maybe")}
+<text x="${x0}" y="${H + 10}" class="small-label">map the path, round 1; dashed: rounds 2–${tune.rounds} if needed</text></g>`;
+    const axisY = rowY[1] + H + 22;
+    const ticks = Array.from({ length: AXIS / 10 + 1 }, (_, k) => k * 10).map((m) =>
+      `<line x1="${x(m)}" y1="${axisY}" x2="${x(m)}" y2="${axisY + 3}"/><text x="${x(m)}" y="${axisY + 12}" text-anchor="middle" class="small-label">${m}</text>`);
+    const svg = `<svg class="tree cost" viewBox="0 0 ${W} ${axisY + 26}" width="${W}pt" height="${axisY + 26}pt">
+<style>.cost rect.lo { fill: #e4e4e4; stroke: #555; stroke-width: 0.6; } .cost rect.mid { fill: #bdbdbd; stroke: #555; stroke-width: 0.6; }
+.cost rect.hi { fill: #6e6e6e; stroke: #333; stroke-width: 0.6; } .cost line.sep { stroke: #555; stroke-width: 0.4; }
+.cost rect.maybe { fill: none; stroke: #777; stroke-width: 0.8; stroke-dasharray: 3 2; } .cost text.on-dark { fill: #fff; font-size: 8px; }
+.cost line { stroke: #555; stroke-width: 0.6; }</style>
+${retuneRow}
+${tuneRow}
+<line x1="${x0}" y1="${axisY}" x2="${x1}" y2="${axisY}"/>${ticks.join("")}
+<text x="${(x0 + x1) / 2}" y="${axisY + 24}" text-anchor="middle" class="small-label">minutes, ${retune.concurrency} games at once</text></svg>`;
+
+    const row = (cells) => `<tr>${cells.map((c) => `<td>${c}</td>`).join("")}</tr>`;
+    const table = `<table class="measure">
+<tr><th></th><th>games</th><th>minutes</th></tr>
+${row(["<b>Retune</b> (only checks each level)", "", ""])}
+${row([`L2&ndash;L9: 2 &times; ${rest[0].games} vs engine-classic`, thousands(games(rest) - games(reruns)), Math.round(low)])}
+${row([`a level that misses, again (L4)`, thousands(games(reruns)), "(in the above)"])}
+${row([`L10: ${top[0].games} vs Maia-1900`, thousands(games(top)), Math.round(minutes(top))])}
+${row(["total, measured", `<b>${thousands(games(retune.matches))}</b>`, `<b>${Math.round(minutes(retune.matches))}</b>`])}
+${row([`<b>tune.js from scratch</b> (engine-classic)`, "", ""])}
+${row([`map the path: ${tune.map.matches} pairings &times; ${tune.map.gamesEach}`, thousands(mapGames), `&asymp;${Math.round(tune.map.minutes)}`])}
+${row([`each round: 9 levels &times; 2 &times; ${tune.round.gamesEach}`, `&le;${thousands(roundGames)}`, `&asymp;${Math.round(tune.round.minutes)}`])}
+${row([`total, 1&ndash;${tune.rounds} rounds (estimated)`, `<b>${thousands(mapGames + roundGames)}&ndash;${thousands(mapGames + tune.rounds * roundGames)}</b>`,
+      `<b>${Math.round(tuneLow)}&ndash;${Math.round(tuneHigh)}</b>`])}
+</table>`;
+    return {
+      anchor: "const LEVEL_SETTINGS",
+      html: `<h2>What a ladder costs</h2>
+${svg}
+${figcap("cost", `Time to measure and retune the ladder, ${retune.concurrency} games at once on 28 logical cores. Top: the retune of
+${retune.date}, as played. Bottom: <code>tune.js</code> run from scratch, estimated from its schedule
+(<code>--simulate</code>) at the retune&rsquo;s cost per game: about ${tune.cpuSecondsPerGame["depth 3"]}&nbsp;CPU-seconds at depth&nbsp;3,
+${tune.cpuSecondsPerGame["depth 5"]} at depth&nbsp;5.`)}
+${table}
+<p>One opponent dominates the cost: level&nbsp;10 searches depth&nbsp;6, so its ${thousands(games(top))} games take
+${Math.round(100 * minutes(top) / minutes(retune.matches))}% of the retune. <code>tune.js</code> plays more games but never
+searches deeper than depth&nbsp;5; it is the tool when the settings must move, the retune when they should only be checked.</p>`,
+    };
+  }
+
+  // ---- How much a level's rating moves with its Skill_Seed, against how much it moves with the opening order alone.
+  // The data is seed-sweep.json, written by seed-sweep.js from the matches in its header.
+  function seedSweep() {
+    const data = JSON.parse(readFileSync(resolve(import.meta.dir, "seed-sweep.json"), "utf8"));
+    const { opponentRating: opp, target, sweep, openings } = data;
+    const rate = ({ wins, losses, draws }) => {
+      const n = wins + losses + draws;
+      const s = Math.min(Math.max((wins + draws / 2) / n, 0.5 / n), 1 - 0.5 / n);
+      const margin = 1.96 * (400 / Math.LN10) * Math.sqrt(s * (1 - s) / n) / (s * (1 - s));
+      return { n, elo: opp - 400 * Math.log10(1 / s - 1), margin };
+    };
+    const pool = (runs) => rate(["wins", "losses", "draws"].reduce((t, k) => ({ ...t, [k]: runs.reduce((a, r) => a + r[k], 0) }), {}));
+    const sd = (xs) => { const m = xs.reduce((a, b) => a + b, 0) / xs.length; return Math.sqrt(xs.reduce((a, x) => a + (x - m) ** 2, 0) / (xs.length - 1)); };
+    const seeds = sweep.map((r) => ({ ...r, ...rate(r) })), orders = openings.map((r) => ({ ...r, ...rate(r) }));
+    const pooled = pool(sweep);
+    const noise = seeds.reduce((a, r) => a + r.margin / 1.96, 0) / seeds.length;
+    const spread = { seeds: sd(seeds.map((r) => r.elo)), orders: sd(orders.map((r) => r.elo)) };
+
+    const all = [...seeds, ...orders];
+    const lo = Math.floor(Math.min(target - 30, ...all.map((r) => r.elo - r.margin)) / 25) * 25;
+    const hi = Math.ceil(Math.max(target + 30, ...all.map((r) => r.elo + r.margin)) / 25) * 25;
+    const top = 8, H = 130, x0 = 36, gap = 16, step = 21;
+    const y = (e) => top + H * (hi - e) / (hi - lo);
+    const xs = seeds.map((_, i) => x0 + 14 + i * step);
+    const x2 = (i) => xs[xs.length - 1] + 14 + gap + 14 + i * step;
+    const right = x2(orders.length - 1) + 14, W = right + 30;
+    const dot = (x, r, filled) => `<line x1="${x}" y1="${y(r.elo - r.margin)}" x2="${x}" y2="${y(r.elo + r.margin)}" class="err"/>` +
+      `<circle cx="${x}" cy="${y(r.elo)}" r="2.6" class="${filled ? "base" : "pt"}"/>`;
+    const panel = (from, to, label) => `<rect x="${from}" y="${y(target + 30)}" width="${to - from}" height="${y(target - 30) - y(target + 30)}" class="band"/>
+<line x1="${from}" y1="${y(target)}" x2="${to}" y2="${y(target)}" class="target"/>
+<text x="${(from + to) / 2}" y="${top + H + 26}" text-anchor="middle" class="small-label">${label}</text>`;
+    const p1 = [xs[0] - 14, xs[xs.length - 1] + 14], p2 = [x2(0) - 14, right];
+    const ticks = Array.from({ length: (hi - lo) / 25 + 1 }, (_, k) => lo + k * 25).map((e) =>
+      `<line x1="${x0 - 3}" y1="${y(e)}" x2="${x0}" y2="${y(e)}"/><text x="${x0 - 5}" y="${y(e) + 3}" text-anchor="end" class="small-label">${e}</text>`);
+    const svg = `<svg class="tree seeds" viewBox="0 0 ${W} ${top + H + 34}" width="${W}pt" height="${top + H + 34}pt">
+<style>.seeds rect.band { fill: #ececec; } .seeds line { stroke: #555; stroke-width: 0.6; }
+.seeds line.target { stroke: #555; stroke-dasharray: 3 2; } .seeds line.pooled { stroke: #222; stroke-width: 0.9; }
+.seeds line.err { stroke: #444; stroke-width: 0.8; } .seeds circle.pt { fill: #fff; stroke: #222; stroke-width: 0.9; }
+.seeds circle.base { fill: #222; }</style>
+${panel(...p1, "Skill_Seed")}
+${panel(...p2, "opening order")}
+<line x1="${p1[0]}" y1="${y(pooled.elo)}" x2="${p1[1]}" y2="${y(pooled.elo)}" class="pooled"/>
+<line x1="${x0}" y1="${top}" x2="${x0}" y2="${top + H}"/>${ticks.join("")}
+${seeds.map((r, i) => dot(xs[i], r, r.skillSeed === 0) + `<text x="${xs[i]}" y="${top + H + 12}" text-anchor="middle" class="small-label">${r.skillSeed}</text>`).join("\n")}
+${orders.map((r, i) => dot(x2(i), r, true) + `<text x="${x2(i)}" y="${top + H + 12}" text-anchor="middle" class="small-label">${r.openingSeed}</text>`).join("\n")}
+<text x="${right + 3}" y="${y(target) + 3}" class="small-label">${target}</text></svg>`;
+    const range = (xs) => Math.min(...xs) === Math.max(...xs) ? `${xs[0]}` : `${Math.min(...xs)}&ndash;${Math.max(...xs)}`;
+    return {
+      anchor: "const LEVEL_SETTINGS",
+      html: `<h2>One level, ten seeds</h2>
+${svg}
+${figcap("seeds", `Level ${data.level}&rsquo;s rating against ${data.opponent} (rated ${opp}), ${seeds[0].n} games a point, &plusmn; a 95% margin.
+Left: Skill_Seed 0&ndash;${seeds.length - 1}, every match with the same openings in the same order (cutechess seed ${sweep[0].openingSeed}); the solid line is all
+${thousands(pooled.n)} games, ${Math.round(pooled.elo)}. Right: Skill_Seed 0 with four opening orders (cutechess seeds). Dashed: the target, ${target};
+grey: &plusmn;30 of it. Filled: Skill_Seed 0, the level as shipped.`)}
+<p>Between Skill_Seeds the ratings spread by ${Math.round(spread.seeds)} Elo (standard deviation); between opening orders, with the seed
+fixed, by ${Math.round(spread.orders)}. Luck alone, at ${seeds[0].n} games, would give about ${Math.round(noise)}.
+${spread.seeds > 1.5 * noise
+    ? "So the seed makes a real difference: each Skill_Seed is a slightly different player, and a level&rsquo;s rating belongs to its seed."
+    : "So the seed hardly matters to strength: each Skill_Seed overlooks different moves, but about as many of the same kind."}</p>
+<p>Level&nbsp;10 was not measured this way: each of its seeds would take half an hour against Maia. The seed matters less there.
+Level&nbsp;10 notices every quiet move and capture and overlooks only checks (15% of them), so on the ${data.bench.positions}
+bench positions Skill_Seeds 1&ndash;5 change its move in ${range(data.bench.changed[10])}, against ${range(data.bench.changed[3])}
+at level&nbsp;3.</p>`,
+    };
+  }
+
+  // ---- The engine's dev tools in extra/tools: one figure each, what it does and commands from the project's history.
+  function devTools() {
+    const tools = [
+      {
+        id: "toolmatch", name: "match.js",
+        what: `Plays a match between two players through cutechess-cli and writes a PGN plus a JSON record of the run
+(command, seed, hashes of engines and book, result, duration). Players are levels of this engine (<code>L3</code>),
+of an earlier one (<code>prev:L3</code>), Maia, Gaia or Stockfish.`,
+        uses: [
+          ["Rating a level in the retune (1a58032): level 10 against Maia, 1000 games",
+            "bun extra/tools/match.js L10 maia-1900 1000 \\\n  --engine cand-L10-v1024.ts --seed 4 \\\n  --tag L10-v1024-vs-maia1900"],
+          ["The seed sweep above: level 3 with Skill_Seed 9, against the classic engine",
+            "bun extra/tools/match.js L3 prev:L3 400 \\\n  --engine extra/variants/engine-noprose/engine-noprose.ts \\\n  --previous-engine extra/variants/engine-classic/engine-classic.ts \\\n  --option Skill_Seed=9 --seed 43 --tag L3-skill9"],
+          ["A smoke test before a release: two quick games, one at a time",
+            "bun run match L10 L10 2 --time 0.02 --seed 42 \\\n  --concurrency 1 --tag release-smoke"],
+        ],
+      },
+      {
+        id: "tooltune", name: "tune.js",
+        what: `Tunes the classic engine&rsquo;s five-setting <code>LEVEL_SETTINGS</code> table. It rates a path of settings
+from weakest to strongest, places each level where the fitted curve meets its target, then verifies each level
+against its nearest rated players and re-places misses. Resumable: the same command continues a run.`,
+        uses: [
+          ["Its first run (b449c40), writing the tuned rows into the engine",
+            "bun extra/tools/tune.js --tag retune --write"],
+          ["Counting a full run&rsquo;s games for the ladder figure, without playing one",
+            "bun extra/tools/tune.js --simulate --tag cost"],
+          ["Re-tuning only two levels, to new targets",
+            "bun extra/tools/tune.js --levels 5-6 \\\n  --targets 5=1250,6=1350"],
+        ],
+      },
+      {
+        id: "toolelo", name: "elo.js",
+        what: `Fits one Elo rating per player to the games in the PGN files it is given, with one player held at a
+fixed rating, and 95% intervals from a bootstrap. It reads only the files named, never every match on disk.`,
+        uses: [
+          ["Rating a set of calibration games against Maia-1900",
+            "bun extra/tools/elo.js --anchor maia-1900=1755 \\\n  --json out/elo-preview.json \\\n  out/r10/r10-L2-vs-maia-1100.pgn out/r10/r10-L3-vs-L2.pgn"],
+          ["The seed sweep: level 3, with the classic engine held at its rating",
+            "bun extra/tools/elo.js --anchor prev-L3=1026 \\\n  out/noprose-seeds/*.pgn"],
+        ],
+      },
+      {
+        id: "tooldiff", name: "uci-diff.js",
+        what: `Feeds the same UCI scripts (perft, a search at every level, Chess960, bench) to <code>engine.ts</code> and to
+another engine, and compares the replies line by line, ignoring time and nps. Exit status 0 means every script matched.`,
+        uses: [
+          ["Checking a port to another language (040cb29)",
+            "bun run diff dotnet ports/csharp/bin/Engine.dll"],
+          ["Checking that a refactor, such as the regrouped sections, plays the same moves",
+            "bun run diff bun path/to/old/engine.ts"],
+        ],
+      },
+      {
+        id: "toolblunders", name: "blunders.py",
+        what: `Judges each move of the engine&rsquo;s levels with Stockfish at a fixed depth: a move that costs 20 points of
+winning chance is a blunder, 10 a mistake; decided positions are skipped. Gives the rates per level.
+Needs python-chess and Stockfish.`,
+        uses: [
+          ["Checking the retuned levels&rsquo; blunder rates against the documented ones (ea34a6d)",
+            "python extra/tools/blunders.py --depth 12 \\\n  --out out/blunders.json out/tune/*.pgn"],
+          ["Judging one level at a time, then merging the results",
+            "python extra/tools/blunders.py --levels 5 \\\n  --out out/blunders-L5.json out/tune/*.pgn\npython extra/tools/blunders.py --merge out/blunders-L*.json \\\n  --out out/blunders.json"],
+        ],
+      },
+      {
+        id: "toolplot", name: "plot.py",
+        what: `Draws the skill ladder from elo.js&rsquo;s JSON: the rating of each level and the Elo it gains over the
+level below; with a style summary, a second figure of how aggressively each level plays. Needs Matplotlib.`,
+        uses: [
+          ["The calibration figure, from a rating and a style summary",
+            "python extra/tools/plot.py --elo out/elo-preview.json \\\n  --style out/style-preview.json \\\n  --out out/skill-curve-preview.png"],
+        ],
+      },
+      {
+        id: "toolbook", name: "book-engine.js",
+        what: `A UCI proxy that answers from a bot&rsquo;s web-app opening book, as the app does, and passes everything else
+to the engine behind it. Given to match.js as <code>--engine</code>; set up through environment variables,
+since that option takes one path.`,
+        uses: [
+          ["Measuring the Hedgehog bot as the app plays it, book and all (9d6d54c)",
+            "PEDAGOG_APP_BOOK=hedgehog \\\nPEDAGOG_BOOK_ENGINE=extra/variants/engine-hedgehog/engine-hedgehog.ts \\\n  bun run match L10 sf1550 200 --book none \\\n  --engine extra/tools/book-engine.js"],
+          ["The same, with a random Skill_Seed each game, as the app draws one (9110e6c)",
+            "PEDAGOG_RANDOM_SEED=1 PEDAGOG_APP_BOOK=hedgehog ... \\\n  bun run match L10 sf1550 200 --book none \\\n  --engine extra/tools/book-engine.js"],
+        ],
+      },
+    ];
+    const figure = (t) => `<h3><code>${t.name}</code></h3>
+<pre class="out">${t.uses.map(([why, cmd]) => `<span class="why"># ${why}</span>\n${escape(cmd)}`).join("\n\n")}</pre>
+${figcap(t.id, `<code>${t.name}</code>. ${t.what}`)}`;
+    const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
+    const groups = [
+      ["Dev tools: playing and tuning", ["match.js", "book-engine.js", "tune.js"], `<p>Seven tools in <code>extra/tools</code> measure and check
+the engine; run them from the repository root. The JavaScript ones share <code>cli.js</code>: each takes <code>--help</code>,
+exits 2 on a bad option, and plays on half the logical cores unless told otherwise (<code>--concurrency</code>,
+<code>PEDAGOG_CONCURRENCY</code>). Below each, commands from the project&rsquo;s history; <code>out/</code> is short for
+<code>extra/tools/out/</code>.</p>`],
+      ["Dev tools: rating and checking", ["elo.js", "plot.py", "uci-diff.js", "blunders.py"], ""],
+    ];
+    if (groups.flatMap(([, names]) => names).sort().join() !== tools.map((t) => t.name).sort().join()) {
+      throw new Error("dev tools: every tool must be on exactly one sheet");
+    }
+    return groups.map(([title, names, intro]) => ({
+      anchor: "const LEVEL_SETTINGS",
+      html: `<style>pre.out span.why { color: #666; font-style: italic; }</style>
+<h2>${title}</h2>
+${intro}
+${names.map((n) => figure(byName[n])).join("\n")}`,
+    }));
+  }
+
+  return [glossary(), parseFenTrace(), positionKeyTrace(), iterativeDeepening(), repetitionWalk(), cutechessSession(), measurements(),
+    ladderCost(), seedSweep(), ...devTools()];
 }

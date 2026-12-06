@@ -1,0 +1,127 @@
+{
+ "level": 3,
+ "opponent": "engine-classic.ts level 3",
+ "opponentRating": 1026,
+ "target": 1046,
+ "sweep": [
+  {
+   "skillSeed": 0,
+   "openingSeed": 43,
+   "wins": 212,
+   "losses": 180,
+   "draws": 8
+  },
+  {
+   "skillSeed": 1,
+   "openingSeed": 43,
+   "wins": 215,
+   "losses": 176,
+   "draws": 9
+  },
+  {
+   "skillSeed": 2,
+   "openingSeed": 43,
+   "wins": 218,
+   "losses": 176,
+   "draws": 6
+  },
+  {
+   "skillSeed": 3,
+   "openingSeed": 43,
+   "wins": 199,
+   "losses": 191,
+   "draws": 10
+  },
+  {
+   "skillSeed": 4,
+   "openingSeed": 43,
+   "wins": 220,
+   "losses": 173,
+   "draws": 7
+  },
+  {
+   "skillSeed": 5,
+   "openingSeed": 43,
+   "wins": 224,
+   "losses": 170,
+   "draws": 6
+  },
+  {
+   "skillSeed": 6,
+   "openingSeed": 43,
+   "wins": 222,
+   "losses": 169,
+   "draws": 9
+  },
+  {
+   "skillSeed": 7,
+   "openingSeed": 43,
+   "wins": 219,
+   "losses": 175,
+   "draws": 6
+  },
+  {
+   "skillSeed": 8,
+   "openingSeed": 43,
+   "wins": 225,
+   "losses": 171,
+   "draws": 4
+  },
+  {
+   "skillSeed": 9,
+   "openingSeed": 43,
+   "wins": 230,
+   "losses": 168,
+   "draws": 2
+  }
+ ],
+ "openings": [
+  {
+   "skillSeed": 0,
+   "openingSeed": 43,
+   "wins": 212,
+   "losses": 180,
+   "draws": 8
+  },
+  {
+   "skillSeed": 0,
+   "openingSeed": 7,
+   "wins": 207,
+   "losses": 189,
+   "draws": 4
+  },
+  {
+   "skillSeed": 0,
+   "openingSeed": 61,
+   "wins": 230,
+   "losses": 168,
+   "draws": 2
+  },
+  {
+   "skillSeed": 0,
+   "openingSeed": 101,
+   "wins": 211,
+   "losses": 179,
+   "draws": 10
+  }
+ ],
+ "bench": {
+  "positions": 12,
+  "changed": {
+   "3": [
+    8,
+    7,
+    6,
+    8,
+    6
+   ],
+   "10": [
+    3,
+    2,
+    4,
+    3,
+    1
+   ]
+  }
+ }
+}

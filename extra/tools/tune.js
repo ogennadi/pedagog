@@ -14,11 +14,9 @@
 
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { availableParallelism } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { defaultConcurrency, exitOnError, parseCli, repoRoot as root, toolsDir as here, usageError } from "./cli.js";
 
-const here = import.meta.dir;
-const root = resolve(here, "..", "..");
 const book = resolve(here, "8moves_v3.epd");
 const SKILL_MAX = 10;
 const NODE_SLOT = 9; // path nodes play as level 9 of their copy, as round 11's grid did
@@ -70,7 +68,7 @@ Options:
   --games N           Games per pairing while verifying a level (default: 300)
   --opponents N       Rated opponents per candidate and round (default: 2)
   --rounds N          Most verification rounds (default: 4)
-  --concurrency N     Games played at once (default: CPU count - 2)
+  --concurrency N     Games played at once (default: half the logical cores)
   --seed N            Seeds the opening order and the Skill_Seeds (default: 1)
   --write             At the end, write the tuned rows into the engine's LEVEL_SETTINGS
   --simulate          Play no games: draw results from a made-up strength curve
@@ -86,36 +84,24 @@ let child = null; // the cutechess-cli process of the match being played
 
 /* The options of a command line; `given` lists the options it set. */
 export function parseOptions(argv) {
-  const valued = new Set(["--tag", "--out", "--engine", "--levels", "--targets", "--anchor", "--tolerance",
-    "--map-games", "--games", "--opponents", "--rounds", "--concurrency", "--seed"]);
-  const flags = new Set(["--write", "--simulate", "--help"]);
-  const entries = [];
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i] === "-h" ? "--help" : argv[i];
-    if (flags.has(arg)) {
-      entries.push([arg, true]);
-    } else if (valued.has(arg)) {
-      const value = argv[i + 1];
-      if (value === undefined || value.startsWith("--")) throw new Error(`missing value for ${arg}`);
-      entries.push([arg, value]);
-      i++;
-    } else {
-      throw new Error(`unknown argument: ${arg}\n\n${HELP}`);
-    }
-  }
-  const values = Object.fromEntries(entries);
+  const { values, positional } = parseCli(argv, {
+    valued: ["--tag", "--out", "--engine", "--levels", "--targets", "--anchor", "--tolerance",
+      "--map-games", "--games", "--opponents", "--rounds", "--concurrency", "--seed"],
+    flags: ["--write", "--simulate"],
+  });
+  if (positional.length > 0) throw usageError(`unexpected argument: ${positional[0]}`);
   const integer = (name, fallback, min) => {
     const n = Number(values[name] ?? fallback);
-    if (!Number.isSafeInteger(n) || n < min) throw new Error(`${name} must be an integer of at least ${min}`);
+    if (!Number.isSafeInteger(n) || n < min) throw usageError(`${name} must be an integer of at least ${min}`);
     return n;
   };
   const even = (name, fallback) => {
     const n = integer(name, fallback, 2);
-    if (n % 2 !== 0) throw new Error(`${name} must be even: each opening is played with both colours`);
+    if (n % 2 !== 0) throw usageError(`${name} must be even: each opening is played with both colours`);
     return n;
   };
   const tag = values["--tag"] ?? defaultTag(new Date());
-  if (!/^[A-Za-z0-9_.-]+$/.test(tag)) throw new Error("--tag may contain only letters, digits, dots, underscores and hyphens");
+  if (!/^[A-Za-z0-9_.-]+$/.test(tag)) throw usageError("--tag may contain only letters, digits, dots, underscores and hyphens");
   return {
     help: values["--help"] === true,
     tag,
@@ -130,7 +116,7 @@ export function parseOptions(argv) {
     games: even("--games", 300),
     opponents: integer("--opponents", 2, 1),
     rounds: integer("--rounds", 4, 1),
-    concurrency: integer("--concurrency", Math.max(1, availableParallelism() - 2), 1),
+    concurrency: integer("--concurrency", defaultConcurrency(), 1),
     seed: integer("--seed", 1, 1),
     write: values["--write"] === true,
     simulate: values["--simulate"] === true,
@@ -149,12 +135,12 @@ function defaultTag(date) {
 export function parseLevels(text) {
   const levels = text.split(",").filter((item) => item.trim()).flatMap((item) => {
     const m = /^\s*(\d+)\s*(?:-\s*(\d+))?\s*$/.exec(item);
-    if (!m) throw new Error(`bad --levels item: ${item}`);
+    if (!m) throw usageError(`bad --levels item: ${item}`);
     const [from, to] = [Number(m[1]), Number(m[2] ?? m[1])];
     return Array.from({ length: Math.max(0, to - from + 1) }, (_, k) => from + k);
   });
   if (levels.length === 0 || levels.some((level) => level < 2 || level > SKILL_MAX)) {
-    throw new Error(`--levels must name levels from 2 to ${SKILL_MAX}`);
+    throw usageError(`--levels must name levels from 2 to ${SKILL_MAX}`);
   }
   return [...new Set(levels)].sort((a, b) => a - b);
 }
@@ -163,7 +149,7 @@ export function parseLevels(text) {
 export function parseTargets(text) {
   return Object.fromEntries(text.split(",").filter((item) => item.trim()).map((item) => {
     const m = /^\s*(\d+)\s*=\s*(-?\d+)\s*$/.exec(item);
-    if (!m) throw new Error(`bad --targets item: ${item} (want LEVEL=ELO)`);
+    if (!m) throw usageError(`bad --targets item: ${item} (want LEVEL=ELO)`);
     return [Number(m[1]), Number(m[2])];
   }));
 }
@@ -171,9 +157,9 @@ export function parseTargets(text) {
 /* The anchor of "maia-1900=1755" or "P13=1769": { name, elo }. */
 export function parseAnchor(text) {
   const m = /^\s*(maia-(?:1100|1500|1900)|P\d+)\s*=\s*(-?\d+)\s*$/.exec(text);
-  if (!m) throw new Error(`bad --anchor: ${text} (want maia-1900=1755, or a path node such as P13=1769)`);
+  if (!m) throw usageError(`bad --anchor: ${text} (want maia-1900=1755, or a path node such as P13=1769)`);
   if (m[1].startsWith("P") && Number(m[1].slice(1)) >= PATH.length) {
-    throw new Error(`no path node ${m[1]}: the nodes are P0..P${PATH.length - 1}`);
+    throw usageError(`no path node ${m[1]}: the nodes are P0..P${PATH.length - 1}`);
   }
   return { name: m[1], elo: Number(m[2]) };
 }
@@ -1061,10 +1047,6 @@ export async function main(argv) {
 }
 
 if (import.meta.main) {
-  try {
-    await main(process.argv.slice(2));
-  } catch (error) {
-    console.error(`\n${error instanceof Error ? error.message : error}`);
-    process.exit(1);
-  }
+  exitOnError("tune.js");
+  await main(process.argv.slice(2));
 }
