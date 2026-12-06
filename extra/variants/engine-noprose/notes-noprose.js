@@ -80,6 +80,7 @@ eight steps from h1.`)}
 <pre class="ops">${arithmetic}</pre>`;
 }
 
+// A sheet's part, if any, is for the manual (engine-manual), which sorts sheets into parts; this book ignores it.
 export function noproseSheets({ lines, figcap, ref, escape, thousands, enginePath, engineJs, createContext, runInContext }) {
   // The line of `text`, which must occur exactly once: a moved comment must not silently cite the wrong line.
   const at = (text) => {
@@ -582,7 +583,7 @@ ${row([`total, 1&ndash;${tune.rounds} rounds (estimated)`, `<b>${thousands(mapGa
       `<b>${Math.round(tuneLow)}&ndash;${Math.round(tuneHigh)}</b>`])}
 </table>`;
     return {
-      anchor: "const LEVEL_SETTINGS",
+      anchor: "const LEVEL_SETTINGS", part: "developing",
       html: `<h2>What a ladder costs</h2>
 ${svg}
 ${figcap("cost", `Time to measure and retune the ladder, ${retune.concurrency} games at once on 28 logical cores. Top: the retune of
@@ -644,7 +645,7 @@ ${orders.map((r, i) => dot(x2(i), r, true) + `<text x="${x2(i)}" y="${top + H + 
 <text x="${right + 3}" y="${y(target) + 3}" class="small-label">${target}</text></svg>`;
     const range = (xs) => Math.min(...xs) === Math.max(...xs) ? `${xs[0]}` : `${Math.min(...xs)}&ndash;${Math.max(...xs)}`;
     return {
-      anchor: "const LEVEL_SETTINGS",
+      anchor: "const LEVEL_SETTINGS", part: "developing",
       html: `<h2>One level, ten seeds</h2>
 ${svg}
 ${figcap("seeds", `Level ${data.level}&rsquo;s rating against ${data.opponent} (rated ${opp}), ${seeds[0].n} games a point, &plusmn; a 95% margin.
@@ -766,7 +767,7 @@ exits 2 on a bad option, and plays on half the logical cores unless told otherwi
       throw new Error("dev tools: every tool must be on exactly one sheet");
     }
     return groups.map(([title, names, intro]) => ({
-      anchor: "const LEVEL_SETTINGS",
+      anchor: "const LEVEL_SETTINGS", part: "developing",
       html: `<style>pre.out span.why { color: #666; font-style: italic; }</style>
 <h2>${title}</h2>
 ${intro}

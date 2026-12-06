@@ -3,13 +3,14 @@
 // print-engine.js typesets the engine.ts beside its tools, so this copies the tools into a scratch tree,
 // puts engine-noprose.ts there as engine.ts and patches the tools there (the notes re-anchored on code, as
 // their prose anchors are gone). Nothing in the repo is modified but the PDF written here.
-// Its own note pages (glossary, measurements) are in notes-noprose.js.
+// Its own note pages (glossary, measurements) are in notes-noprose.js. Other books build on this one through
+// buildBook() (engine-manual/build-pdf.js), with patches of their own applied after these.
 import { copyFileSync, cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { checkTrees } from "./call-trees.js";
 
-const here = dirname(Bun.main);
+const here = import.meta.dir;
 const root = resolve(here, "..", "..", "..");
 const enginePath = resolve(root, "engine.ts");
 const toolsDir = resolve(root, "extra", "tools");
@@ -17,7 +18,6 @@ const notesPath = resolve(toolsDir, "print-notes.js");
 const printerPath = resolve(toolsDir, "print-engine.js");
 const notePagesPath = resolve(toolsDir, "note-pages.py");
 const bookPath = resolve(root, "print", "engine-6x9.pdf");
-const outPath = resolve(here, "engine-noprose-6x9.pdf");
 
 const ANCHORS = {
   // The comment is set as the subhead "The board layout", so its dashes are not in the page's text.
@@ -131,11 +131,41 @@ const PRINTER_PATCHES = [
     + 'import { callTreeCss, callTreeHtml } from "../variants/engine-noprose/call-tree-html.js";'],
   ['parts.push(`<div class="prose">${proseHtml(s.rest)}</div>`);',
     'parts.push(`<div class="prose">${callTreeHtml(s.rest, { proseHtml, escape, indentOf, declarationLine })}</div>`);'],
+  // Scannable code pages (scan.py, unscan.js): every printed line is TypeScript. A comment set as prose opens with a
+  // pale "/*" hanging in the line-number gutter and closes with "*/" after its last word; the running head is a
+  // // comment (scan.py prints each code page's folio as one, with the page's checksum).
+  // A section's comment closes after its call tree, or after its heading if it has none.
+  ['      parts.push(`<h2 id="${s.id}"><span class="sid">${s.id}</span> ${escape(s.name)}<span class="at">line ${seg.start + 1}</span></h2>`);\n'
+    + '      parts.push(`<div class="prose">${callTreeHtml(s.rest, { proseHtml, escape, indentOf, declarationLine })}</div>`);',
+    '      const tree = callTreeHtml(s.rest, { proseHtml, escape, indentOf, declarationLine });\n'
+    + '      const bare = tree.replace(/<[^>]*>/g, "").trim() === "";\n'
+    + '      parts.push(`<h2 id="${s.id}">${OPEN}<span class="sid">${s.id}</span><span>${escape(s.name)}</span>'
+    + '<span class="at">line ${seg.start + 1}${bare ? CLOSE : ""}</span></h2>`);\n'
+    + '      if (!bare) parts.push(`<div class="prose">${closeComment(tree)}</div>`);'],
+  ["      parts.push(`<h3>${inline(sub.title)}</h3>`);\n      const html = proseHtml(sub.rest);\n"
+    + '      if (html !== "") parts.push(`<div class="prose">${html}</div>`);',
+  "      const html = proseHtml(sub.rest);\n"
+    + '      parts.push(`<h3>${OPEN}${html === "" ? closeComment(inline(sub.title)) : inline(sub.title)}</h3>`);\n'
+    + '      if (html !== "") parts.push(`<div class="prose">${closeComment(html)}</div>`);'],
+  ["function inline(text) {", `const OPEN = '<span class="cmt open">/*</span>', CLOSE = ' <span class="cmt">*/</span>';
+// The comment's HTML with "*/" after its last word, inside whatever elements close there.
+function closeComment(html) {
+  if (html.replace(/<[^>]*>/g, "").includes("*/")) throw new Error("a comment set as prose contains */");
+  return html.replace(/((?:<\\/[a-z0-9]+>\\s*)*)$/i, CLOSE + "$1");
+}
+
+function inline(text) {`],
+  ['@page ${t.id} {\n  @top-left { content: "Pedagog";', '@page ${t.id} {\n  @top-left { content: "// Pedagog";'],
   // Listings: keywords in plain weight; the name being defined (type, interface, class, function, method) in bold.
   [".kw { font-weight: bold; }", `.kw { font-weight: normal; }
 .dn { font-weight: bold; background: #e4e4e4; padding: 0 0.15em;
   margin: 0 -0.15em; border-radius: 1.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-\${callTreeCss}`],
+\${callTreeCss}
+.cmt { font: normal normal \${PAGE.code}pt Consolas, monospace; color: #9a9a9a; letter-spacing: 0; }
+section.chapter h2 { display: flex; align-items: baseline; padding-left: var(--gutter); }
+section.chapter h2 .at { float: none; margin: 0 0 0 auto; }
+.cmt.open { display: inline-block; box-sizing: border-box; width: var(--gutter); margin-left: calc(-1 * var(--gutter));
+  padding-right: calc(var(--gutter) / 3); text-align: right; }`],
   ['const CLASS_NAMES = ["", "kw", "cm", "st", "nu"];', 'const CLASS_NAMES = ["", "kw", "cm", "st", "nu", "dn"];\nconst DN = 5;'],
   ["const classes = charClasses(source);", `const classes = markDefinitions(charClasses(source));
 function markDefinitions(scanned) {
@@ -143,13 +173,69 @@ function markDefinitions(scanned) {
   const file = ts.createSourceFile("engine.ts", source, ts.ScriptTarget.Latest, true);
   const defines = (node) => ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node) || ts.isClassDeclaration(node)
     || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) || ts.isEnumDeclaration(node);
+  // Top-level constants too, including each name destructured from one.
+  const constantNames = (name) => ts.isIdentifier(name) ? [name]
+    : name.elements.flatMap((e) => ts.isOmittedExpression(e) ? [] : constantNames(e.name));
+  const constants = file.statements.filter(ts.isVariableStatement)
+    .flatMap((s) => s.declarationList.declarations.flatMap((d) => constantNames(d.name)));
   const visit = (node) => {
     if (defines(node) && node.name) marked.fill(DN, node.name.getStart(file), node.name.getEnd());
     ts.forEachChild(node, visit);
   };
   visit(file);
+  constants.forEach((n) => marked.fill(DN, n.getStart(file), n.getEnd()));
   return marked;
+}
+const { uses, topLevel } = identifierUses();
+// Each use of a top-level function, class, type or constant, or of a method, as the line it is declared on (per
+// character of the source, 0 elsewhere), resolved by TypeScript so that a local of the same name is not linked;
+// and the top-level names, for <code>NAME</code> in prose.
+function identifierUses() {
+  const name = "engine.ts";
+  const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true);
+  const host = ts.createCompilerHost({ noLib: true });
+  host.getSourceFile = (f) => (f === name ? file : undefined);
+  host.fileExists = (f) => f === name;
+  host.readFile = (f) => (f === name ? source : undefined);
+  const checker = ts.createProgram([name], { noLib: true, noResolve: true, types: [] }, host).getTypeChecker();
+  const lineAt = (node) => file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
+  const topVar = (d) => {
+    let n = d;
+    while (n && !ts.isVariableStatement(n)) n = n.parent;
+    return n !== undefined && n.parent === file;
+  };
+  const linked = (d) => ts.isFunctionDeclaration(d) || ts.isClassDeclaration(d) || ts.isInterfaceDeclaration(d)
+    || ts.isTypeAliasDeclaration(d) || ts.isMethodDeclaration(d)
+    || ((ts.isVariableDeclaration(d) || ts.isBindingElement(d)) && topVar(d));
+  const target = new Int32Array(source.length);
+  const top = new Map();
+  const visit = (node) => {
+    if (ts.isIdentifier(node)) {
+      const d = checker.getSymbolAtLocation(node)?.declarations?.[0];
+      if (d && linked(d) && d.name && d.getSourceFile() === file) {
+        if (!ts.isMethodDeclaration(d)) top.set(node.text, lineAt(d.name));
+        if (d.name !== node) target.fill(lineAt(d.name), node.getStart(file), node.getEnd());
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return { uses: target, topLevel: top };
 }`],
+  // Every such use in the code links to its declaration, set like the code around it.
+  ["    while (j < text.length && classes[start + j] === classes[start + i]) j++;\n"
+    + "    const cls = CLASS_NAMES[classes[start + i]], part = escape(text.slice(i, j));\n"
+    + '    html += cls === "" ? part : `<span class="${cls}">${part}</span>`;',
+  "    while (j < text.length && classes[start + j] === classes[start + i] && uses[start + j] === uses[start + i]) j++;\n"
+    + "    const cls = CLASS_NAMES[classes[start + i]], part = escape(text.slice(i, j));\n"
+    + '    const styled = cls === "" ? part : `<span class="${cls}">${part}</span>`;\n'
+    + '    html += uses[start + i] ? `<a class="use" href="#L${uses[start + i]}">${styled}</a>` : styled;'],
+  // In prose and notes, <code>NAME</code> links too when NAME is a top-level declaration (not only name()).
+  ["  return html.replace(/<code>([A-Za-z_][\\w.]*)(\\([^<]*\\))<\\/code>/g, (whole, name) => {\n"
+    + "    const line = declarationLine(name);",
+  "  return html.replace(/<code>([A-Za-z_][\\w.]*)(\\([^<]*\\))?<\\/code>/g, (whole, name, call) => {\n"
+    + "    const line = call ? declarationLine(name) : topLevel.get(name) ?? null;"],
+  ["a.def { color: inherit; text-decoration: none; }", "a.def, a.use { color: inherit; text-decoration: none; }"],
   // The call tree under each section heading sits in a pale panel, so it does not read as the first code.
   [".prose { break-after: avoid; }", `.prose { break-after: avoid; }
 h2 + .prose { background: #f2f2f2; border: 0.5pt solid #bbb; border-radius: 2pt; padding: 0.1em 0.9em 0.55em;
@@ -183,6 +269,10 @@ const NOTE_PAGES_PATCHES = [
     'to = pymupdf.Point(0, max(0, source[link["page"]].rect.height + TOP_MARGIN - to.y - 2 - 72))'],
   // Appendix pages are framed like the indexes, and the tombstone stays on the last code page.
   ['return "Index" in head.split()', 'return bool({"Index", "Appendix"} & set(head.split()))'],
+  // Code pages are numbered by scan.py, as "// 36 · 3f1a".
+  ['        if order[p][0] != "blank":\n            number(target[p], p + 1, font)',
+    '        if order[p][0] == "note" or order[p][0] == "code" and is_index(source[order[p][1]]):\n'
+    + "            number(target[p], p + 1, font)"],
 ];
 // Multi-line patches are written with \n; they match a CRLF file with its own line endings.
 const patched = (text, patches) => patches.reduce((t, [rawFrom, to]) => {
@@ -191,31 +281,42 @@ const patched = (text, patches) => patches.reduce((t, [rawFrom, to]) => {
   return t.replace(from, () => to);
 }, text);
 
-if (!checkTrees(resolve(here, "engine-noprose.ts")).ok)
-  throw new Error("the call trees differ from the code: bun extra/variants/engine-noprose/call-trees.js --write");
-// The book is built in a scratch copy of the repo's layout, so no file in the repo is changed. It sits
-// under node_modules, so the tools still find typescript there.
-const stage = resolve(root, "node_modules", ".cache", "engine-noprose-build");
-const staged = (path) => resolve(stage, relative(root, path));
-const copyIn = (path, filter) => cpSync(path, staged(path), { recursive: true, filter });
-rmSync(stage, { recursive: true, force: true });
-try {
-  mkdirSync(staged(toolsDir), { recursive: true });
-  readdirSync(toolsDir, { withFileTypes: true }).filter((e) => e.isFile())
-    .forEach((e) => copyFileSync(resolve(toolsDir, e.name), staged(resolve(toolsDir, e.name))));
-  copyIn(resolve(root, "extra", "web", "vendor", "pieces"));
-  copyIn(resolve(root, "extra", "variants", "engine-classic", "engine-classic.ts"));
-  copyIn(here, (path) => !path.endsWith(".pdf"));
-  copyFileSync(resolve(here, "engine-noprose.ts"), staged(enginePath));
-  const notes = readFileSync(notesPath, "utf8");
-  const anchored = Object.entries(ANCHORS).reduce((text, [from, to]) => text.split(from).join(to), notes);
-  writeFileSync(staged(notesPath), patched(anchored, PATCHES));
-  writeFileSync(staged(printerPath), patched(readFileSync(printerPath, "utf8"), PRINTER_PATCHES));
-  writeFileSync(staged(notePagesPath), patched(readFileSync(notePagesPath, "utf8"), NOTE_PAGES_PATCHES));
-  const run = spawnSync(process.execPath, [staged(printerPath), "--6x9"], { cwd: stage, encoding: "utf8" });
-  if (run.status !== 0) throw new Error(`print-engine.js failed:\n${run.stderr.slice(-2000)}`);
-  copyFileSync(staged(bookPath), outPath);
-  console.log((run.stdout.match(/\(\d+ pages\)/) ?? [""])[0], `wrote ${outPath}`);
-} finally {
+// The book, written to outPath. The other books' patches (each [from, to], matching once) apply after these;
+// dirs are copied into the scratch tree beside this one, under the same paths.
+export function buildBook({
+  outPath = resolve(here, "engine-noprose-6x9.pdf"), stageName = "engine-noprose-build", dirs = [],
+  notesPatches = [], printerPatches = [], notePagesPatches = [],
+} = {}) {
+  if (!checkTrees(resolve(here, "engine-noprose.ts")).ok)
+    throw new Error("the call trees differ from the code: bun extra/variants/engine-noprose/call-trees.js --write");
+  // The book is built in a scratch copy of the repo's layout, so no file in the repo is changed. It sits
+  // under node_modules, so the tools still find typescript there.
+  const stage = resolve(root, "node_modules", ".cache", stageName);
+  const staged = (path) => resolve(stage, relative(root, path));
+  const copyIn = (path, filter) => cpSync(path, staged(path), { recursive: true, filter });
   rmSync(stage, { recursive: true, force: true });
+  try {
+    mkdirSync(staged(toolsDir), { recursive: true });
+    readdirSync(toolsDir, { withFileTypes: true }).filter((e) => e.isFile())
+      .forEach((e) => copyFileSync(resolve(toolsDir, e.name), staged(resolve(toolsDir, e.name))));
+    copyIn(resolve(root, "extra", "web", "vendor", "pieces"));
+    copyIn(resolve(root, "extra", "variants", "engine-classic", "engine-classic.ts"));
+    [here, ...dirs].forEach((dir) => copyIn(dir, (path) => !path.endsWith(".pdf")));
+    copyFileSync(resolve(here, "engine-noprose.ts"), staged(enginePath));
+    const notes = readFileSync(notesPath, "utf8");
+    const anchored = Object.entries(ANCHORS).reduce((text, [from, to]) => text.split(from).join(to), notes);
+    writeFileSync(staged(notesPath), patched(anchored, [...PATCHES, ...notesPatches]));
+    writeFileSync(staged(printerPath), patched(readFileSync(printerPath, "utf8"), [...PRINTER_PATCHES, ...printerPatches]));
+    writeFileSync(staged(notePagesPath), patched(readFileSync(notePagesPath, "utf8"), [...NOTE_PAGES_PATCHES, ...notePagesPatches]));
+    const run = spawnSync(process.execPath, [staged(printerPath), "--6x9"], { cwd: stage, encoding: "utf8" });
+    if (run.status !== 0) throw new Error(`print-engine.js failed:\n${run.stderr.slice(-2000)}`);
+    copyFileSync(staged(bookPath), outPath);
+    const stamp = spawnSync("python", [resolve(here, "scan.py"), "stamp", outPath], { encoding: "utf8" });
+    if (stamp.status !== 0) throw new Error(`scan.py stamp failed:\n${stamp.stderr.slice(-2000)}`);
+    console.log((run.stdout.match(/\(\d+ pages\)/) ?? [""])[0], `wrote ${outPath}`);
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
+  }
 }
+
+if (import.meta.main) buildBook();

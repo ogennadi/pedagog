@@ -107,7 +107,9 @@ def outline(target, order):
     """The PDF's bookmarks, shown in a viewer's sidebar: the contents, each section (S0..S6) with its notes and
     subsections under it, then the indexes. Each opens at the top of its page."""
     toc = [[1, "Contents", 1]]
-    add = lambda level, title, p: toc.append([level, title, p]) if title != toc[-1][1] else None
+    # A heading set as a comment ("/* S0 Constants line 1 */") is bookmarked without its comment marks.
+    clean = lambda title: re.sub(r"^/\*\s*|\s*\*/$", "", title)
+    add = lambda level, title, p: toc.append([level, clean(title), p]) if clean(title) != toc[-1][1] else None
     for p, (kind, key, n) in enumerate(order):
         if p == 0 or kind == "blank":
             continue

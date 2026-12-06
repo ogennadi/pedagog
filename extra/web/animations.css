@@ -333,7 +333,7 @@ body:has(.fx.exploding) { overflow: hidden; }
 /* Flip panels: each square a panel on the Standees stage, turned by animations.js. Each face is a
    window onto a board-sized picture: the front onto a copy of the board (with the square's piece),
    the back onto .panel-art, the winning king on a gold sunburst. */
-.panel { position: absolute; width: 12.5%; height: 12.5%; transform-style: preserve-3d; }
+.flip-panel { position: absolute; width: 12.5%; height: 12.5%; transform-style: preserve-3d; }
 .panel-face { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; }
 .panel-face.back { transform: rotateY(180deg); }
 .panel-face cg-board { width: 800%; height: 800%; }

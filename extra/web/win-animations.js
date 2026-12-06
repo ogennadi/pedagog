@@ -5033,7 +5033,7 @@ export const ANIMATIONS = {
         const col = i % 8, row = Math.floor(i / 8);
         const fromKing = Math.hypot(col - kingAt.x, row - kingAt.y);
         const p = { out: PANEL.out + PANEL.outStep * fromKing, back: PANEL.back + PANEL.backStep * (far - fromKing) };
-        const panel = element("panel", stage);
+        const panel = element("flip-panel", stage);
         panel.style.left = `${col * 12.5}%`;
         panel.style.top = `${row * 12.5}%`;
         const front = pane("panel-face", panel, floor, col, row);
