@@ -37,6 +37,7 @@ function engineSection(e, first) {
     ["License", escape(e.license)],
     ["Source", `<span class="url">${escape(e.url.replace(/^https:\/\//, ""))}</span>`],
     ["In Pedagog", escape(e.use)],
+    ...(e.note ? [["Note", escape(e.note)]] : []),
   ];
   const logo = e.logo ? `<img class="logo" src="${pathToFileURL(join(here, "logos", e.logo)).href}" alt="">` : "";
   return `<section class="appendix"${first ? ' id="appendix"' : ""}>

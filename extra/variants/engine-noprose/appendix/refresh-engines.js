@@ -2,7 +2,7 @@
 // Writes engines.json and logos/ beside this file, so the book builds without the engines or their sources.
 // Each engine's source is a git checkout (default ../engine-list/.cache/src/<dir>, or ENGINE_SRC=<dir of checkouts>).
 // Its UCI output is what its binary prints for "uci" (STOCKFISH, GAIA, LC0 with MAIA_WEIGHTS), or, with no
-// binary, the lines its source prints.
+// binary, the lines its source prints. ONLY=<names> refreshes just those (see below).
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -27,9 +27,11 @@ const ENGINES = [
     use: "The model for the skill levels (depth, blunders, vision) and the Skill_Seed option.",
     logo: () => join(logos, "Gaia.jpg"),
     binary: process.env.GAIA, args: [] },
-  { name: "Maia", dir: "Maia", author: "CSSLab, University of Toronto", license: "GPL-3.0",
-    use: "The rating anchor: level 10 is set against Maia-1900.",
-    runtime: "Neural-network weights (maia-1900.pb.gz), played by Lc0 (C++).",
+  { name: "Lc0", dir: "Leela_Chess", author: "the LCZero authors", license: "GPL-3.0-or-later",
+    use: "The rating anchor: level 10 is set against Lc0 playing the Maia-1900 weights.",
+    note: "Maia (CSSLab, University of Toronto, github.com/CSSLab/maia-chess) is not an engine but a set of "
+      + "neural-network weights, trained to play the moves humans play; maia-1900.pb.gz learned from Lichess "
+      + "games of players rated about 1900. Lc0 runs them, here at one node per move (cutechess nodes=1).",
     binary: process.env.LC0, args: process.env.MAIA_WEIGHTS ? [`--weights=${process.env.MAIA_WEIGHTS}`] : [] },
   { name: "Stockfish", dir: "Stockfish", author: "the Stockfish developers", license: "GPL-3.0",
     use: "The judge of blunders, and the convention for the bench command's last line.",
@@ -86,7 +88,15 @@ function uciOf(engine, src) {
 }
 
 mkdirSync(join(here, "logos"), { recursive: true });
+// ONLY=Lc0,Chal refreshes just those engines and keeps the others' snapshots, so their binaries are not needed.
+const only = process.env.ONLY?.split(",");
+const kept = only ? JSON.parse(readFileSync(join(here, "engines.json"), "utf8")) : [];
 const engines = ENGINES.map((engine) => {
+  const old = kept.find((e) => e.name === engine.name);
+  if (only && !only.includes(engine.name)) {
+    if (!old) throw new Error(`${engine.name}: no snapshot to keep; add it to ONLY`);
+    return old;
+  }
   const src = join(sources, engine.dir);
   const git = (...args) => spawnSync("git", ["-C", src, ...args], { encoding: "utf8" }).stdout.trim();
   const logoFrom = engine.logo?.(src);
@@ -94,7 +104,7 @@ const engines = ENGINES.map((engine) => {
   if (logo) copyFileSync(logoFrom, join(here, "logos", logo));
   const uci = uciOf(engine, src);
   return { name: engine.name, author: engine.author, license: engine.license, use: engine.use,
-    runtime: engine.runtime ?? null, url: git("remote", "get-url", "origin").replace(/\.git$/, ""),
+    runtime: engine.runtime ?? null, note: engine.note ?? null, url: git("remote", "get-url", "origin").replace(/\.git$/, ""),
     commit: git("log", "-1", "--format=%h %cs"), logo, languages: languages(src), tree: tree(src),
     uciFrom: uci.from, uci: uci.text };
 });

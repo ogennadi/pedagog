@@ -25,7 +25,7 @@ const ANCHORS = {
   "Colours are 0 and 1": "function opponent(",
   "draft and ply move in opposite": "class Search {",
   "The Universal Chess Interface": "interface Session",
-  // now() moved to S5 in this book; the note on packed values stays at the end of S0.
+  // now() moved to S5 in this book; the note on packed values follows the move helpers in S4.
   "function now(": "function parseSquare(",
 };
 // Layout fixes for this book only, as [from, to] in print-notes.js; each must match once.
@@ -90,8 +90,13 @@ table.bits td.a1 { background: #fff; }`],
       // No Zobrist hashing: positionKey() (S2) folds the board into a key with mix32(), so the xorshift and
   // Zobrist notes go, and the notes that mentioned them are reworded.
   ["bitsMixing(), bitsXorshift(), depthPly(), constants(), determinism(), levelRating(),",
-    // levelRating() replays cached games of engine.ts's level 3; it returns once this book's levels are re-measured.
-    "bitsMixing(), depthPly(), constants(), determinism(),"],
+    "bitsMixing(), depthPly(), constants(), determinism(), levelRating(),"],
+  // levelRating() reads this book's own cache: engine-noprose.ts's level 3, written by rating-cache.js here.
+  ['readFileSync(resolve(root, "extra", "tools", "rating-cache.json"), "utf8")',
+    'readFileSync(resolve(root, "extra", "variants", "engine-noprose", "rating-cache.json"), "utf8")'],
+  ['"bun extra/tools/rating-cache.js (see its header)"', '"bun extra/variants/engine-noprose/rating-cache.js (see its header)"'],
+  ["the results are cached (<code>rating-cache.json</code>, beside\n<code>match.js</code>)",
+    "the results are cached (<code>rating-cache.json</code>, beside\nthis book&rsquo;s <code>build-pdf.js</code>)"],
   ["searchCompare(), perftCompare(), zobristCompare(), mixCompare(),", "searchCompare(), perftCompare(), mixCompare(),"],
   ["offsets(), zobrist(), zobristTable(), zobristSum(), zobristUse(), uciSession(),", "offsets(), uciSession(),"],
   ['    const seed = Number(engineConst(lines, "ZOBRIST_SEED"));\n'
@@ -163,7 +168,7 @@ function linkDefs(html, base = "") {`],
   ["<style>${CSS}</style></head><body>", "<style>${CSS}${appendix.css}</style></head><body>"],
   ["${withNotes ? listingsIndex(pages)", "${appendix.html}\n${withNotes ? listingsIndex(pages)"],
   ['<tr><td></td><td><a href="#listings">Listings</a>', '<tr><td></td><td><a href="#appendix">Appendix</a></td>'
-    + '<td class="about"><a href="#appendix">Chal, Gaia, Maia and Stockfish</a></td><td></td></tr>\n'
+    + '<td class="about"><a href="#appendix">Chal, Gaia, Lc0 and Stockfish</a></td><td></td></tr>\n'
     + '<tr><td></td><td><a href="#listings">Listings</a>'],
   // The edition on the title page: engine.ts's last commit, asked of the repo rather than the scratch tree.
   ['"--", "engine.ts"], { cwd: root,', `"--", "engine.ts"], { cwd: ${JSON.stringify(root)},`],

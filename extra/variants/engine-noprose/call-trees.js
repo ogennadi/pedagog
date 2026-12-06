@@ -125,7 +125,7 @@ function withTrees(text) {
   const trees = callTrees(text);
   return [...trees].reverse().reduce((ls, { banner, tree }) => {
     const close = ls.findIndex((l, i) => i > banner && l.trim() === "*/");
-    const block = ["", HEADING, "", ...tree.map((l) => l && `     ${l}`)];
+    const block = tree.length === 0 ? [] : ["", HEADING, "", ...tree.map((l) => l && `     ${l}`)];
     return [...ls.slice(0, banner + 2), ...block, ...ls.slice(close)];
   }, lines).join(nl);
 }

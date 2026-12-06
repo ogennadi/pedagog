@@ -6,60 +6,18 @@
 
    TABLE OF CONTENTS
    -----------------
-   S0  Constants           Pieces, squares, board layout, moves
+   S0  Constants           Types, pieces, board layout, scores, flags
    S1  Search              Iterative deepening, alpha-beta, ordering
    S2  Skill Levels        Depth and vision: how far, and what, it sees
    S3  Evaluation          A naive piece-square evaluation
-   S4  Chess Rules         Position, copy/make, draws, moves, attacks
-   S5  UCI                 Sessions, options, time, bench, perft, I/O
+   S4  Chess Rules         Squares, moves, position, draws, attacks, perft
+   S5  UCI                 Sessions, options, time, bench, I/O
 ================================================================
 */
 
 /* ================================================================
    S0  CONSTANTS
    ================================================================
-
-   Calls within this section:
-
-     opponent()  <- makeMove(), inCheck(), generateMoves()
-
-     typeOf()  <- evaluate(), Scratch.put(), makeMove(), generateMoves(),
-                  parseFen()
-
-     colourOf()  <- evaluate(), Scratch.put(), generateMoves(), parseFen()
-
-     makePiece()  <- pieceSquareTables(), makeMove(), isDraw(), moveToUci(),
-                     isSquareAttacked(), castlingFromFen()
-
-     onBoard()  <- generateMoves(), isSquareAttacked()
-
-     flipRank()  <- pieceSquareTables()
-     |-- makeSquare()
-     |-- fileOf()
-     `-- rankOf()
-
-     index64()  <- pieceSquareTables(), evaluate()
-     |-- rankOf()  (above)
-     `-- fileOf()  (above)
-
-     fromSq()  <- makeMove(), moveToUci()
-     toSq()  <- isCapture(), makeMove(), moveToUci()
-     promoType()  <- isCapture(), makeMove(), moveToUci()
-
-     moveType()  <- isCapture(), seesMove(), makeMove(), moveToUci(),
-                    parseMove()
-
-     encodeMove()  <- generateMoves()
-
-     squareName()  <- moveToUci(), toFen()
-     |-- fileOf()  (above)
-     `-- rankOf()  (above)
-
-     parseSquare()  <- parseFen()
-     `-- makeSquare()  (above)
-
-     start-up
-     `-- makeSquare()  (above)
 */
 
 "use strict";
@@ -112,87 +70,13 @@ const NO_MOVE: Move = 0;
 const NO_SQUARE: Square = -1;
 const FLAG_EP: MoveType = 1, FLAG_CASTLE: MoveType = 2;
 
-/* The other colour. */
-function opponent(colour: Colour): Colour {
-  return colour === WHITE ? BLACK : WHITE;
-}
-/* The type of `piece`, PAWN to KING (EMPTY for an empty square). */
-function typeOf(piece: Piece): PieceType {
-  return piece & 7;
-}
-/* The colour of `piece`, which must not be EMPTY. */
-function colourOf(piece: Piece): Colour {
-  return (piece >> 3) as Colour;
-}
-/* The piece of `pieceType` and `colour`, packed: type | colour << 3. */
-function makePiece(pieceType: PieceType, colour: Colour): Piece {
-  return pieceType | (colour << 3);
-}
-
 // ---- The board layout.
 const BOARD_SIZE = 128;
-/* The file of `sq`, 0 (a) to 7 (h). */
-function fileOf(sq: Square): File {
-  return sq & 7;
-}
-/* The rank of `sq`, 0 (rank 1) to 7 (rank 8). */
-function rankOf(sq: Square): Rank {
-  return sq >> 4;
-}
-/* The square on `file` and `rank`. */
-function makeSquare(file: File, rank: Rank): Square {
-  return rank * 16 + file;
-}
-/* Is `sq` on the board? Off-board 0x88 squares have bit 3 or 7 set. */
-function onBoard(sq: Square): boolean {
-  return (sq & 0x88) === 0;
-}
-/* The same square seen from black's side: a1 <-> a8. */
-function flipRank(sq: Square): Square {
-  return makeSquare(fileOf(sq), 7 - rankOf(sq));
-}
-/* The index of `sq` from 0 (a1) to 63 (h8). */
-function index64(sq: Square): Index64 {
-  return rankOf(sq) * 8 + fileOf(sq);
-}
 /** The 64 squares, a1, b1, ... h8: the order every board walk uses. */
 const SQUARES: readonly Square[] = Array.from({ length: 64 },
   (_, i) => makeSquare(i % 8, Math.floor(i / 8)));
 /** One square forward for a pawn of each colour. */
 const PAWN_STEP: readonly [number, number] = [16, -16];
-
-/* The square `move` starts from. */
-function fromSq(move: Move): Square {
-  return move & 127;
-}
-/* The square `move` goes to. For castling, the rook's square. */
-function toSq(move: Move): Square {
-  return (move >> 7) & 127;
-}
-/* The piece type `move` promotes to, or 0. */
-function promoType(move: Move): PieceType {
-  return (move >> 14) & 7;
-}
-/* The kind of `move`: 0 (normal), FLAG_EP or FLAG_CASTLE. */
-function moveType(move: Move): MoveType {
-  return (move >> 17) & 3;
-}
-/* The four parts of a move packed into one number: `from` in bits
-   0-6, `to` in 7-13, `promo` in 14-16, `type` in 17-18. */
-function encodeMove(
-  from: Square, to: Square, promo: PieceType, type: MoveType,
-): Move {
-  return from | (to << 7) | (promo << 14) | (type << 17);
-}
-
-/* The algebraic name of `sq`, such as "e4". */
-function squareName(sq: Square): string {
-  return FILE_NAMES[fileOf(sq)] + RANK_NAMES[rankOf(sq)];
-}
-/* The square named by `str`, such as "e4". */
-function parseSquare(str: string): Square {
-  return makeSquare(FILE_NAMES.indexOf(str[0]), RANK_NAMES.indexOf(str[1]));
-}
 
 /* ================================================================
    S1  SEARCH
@@ -207,7 +91,6 @@ function parseSquare(str: string): Square {
              |-- Search.countNodeAndCheckStop()
              |   `-- Search.limitReached()
              |-- orderMoves()
-             |   `-- isCapture()
              |-- Search.overlooks()
              `-- Search.search()  (recursive)
 */
@@ -418,14 +301,6 @@ function orderMoves(pos: Position, moves: Pv): Move[] {
   ];
 }
 
-/* Does `move` take a piece or promote? Castling ("king takes own
-   rook") does not count. */
-function isCapture(pos: Position, move: Move): boolean {
-  return moveType(move) !== FLAG_CASTLE &&
-    (pos.board[toSq(move)] !== EMPTY || moveType(move) === FLAG_EP ||
-      promoType(move) !== 0);
-}
-
 /* ================================================================
    S2  SKILL LEVELS
    ================================================================
@@ -443,7 +318,6 @@ function isCapture(pos: Position, move: Move): boolean {
              `-- mix32()  (above)
 
      mateOrRandomMove()  <- think()
-     |-- givesMate()
      |-- mix32()  (above)
      `-- positionKey()  (above)
 */
@@ -468,15 +342,15 @@ const BUILT_IN_SEED = 0x9E3779B9;   // stands in for Skill_Seed 0
 const LEVEL_SETTINGS: readonly LevelSettings[] = [
   //                               level  target  measured
   { depth: 0, vision:    0 },     //  1
-  { depth: 2, vision: 1024 },     //  2    945     948
-  { depth: 3, vision:  795 },     //  3   1046    1018
-  { depth: 3, vision:  872 },     //  4   1148    1168
-  { depth: 3, vision:  940 },     //  5   1249    1242
-  { depth: 3, vision:  998 },     //  6   1350    1344
-  { depth: 4, vision:  965 },     //  7   1451    1447
-  { depth: 5, vision:  942 },     //  8   1553    1536
-  { depth: 5, vision: 1003 },     //  9   1654    1684
-  { depth: 6, vision: 1024 },     // 10   1755    1744
+  { depth: 2, vision: 1024 },     //  2    945     949
+  { depth: 3, vision:  795 },     //  3   1046    1067
+  { depth: 3, vision:  842 },     //  4   1148    1134
+  { depth: 3, vision:  940 },     //  5   1249    1236
+  { depth: 3, vision:  998 },     //  6   1350    1338
+  { depth: 4, vision:  965 },     //  7   1451    1444
+  { depth: 5, vision:  942 },     //  8   1553    1548
+  { depth: 5, vision: 1003 },     //  9   1654    1663
+  { depth: 6, vision: 1024 },     // 10   1755    1735
 ];
 
 /** A level's two knobs. */
@@ -542,12 +416,6 @@ function overlookedRootMoves(
 function mateOrRandomMove(pos: Position, skill: Skill, moves: Pv): Move {
   return moves.find((move) => givesMate(pos, move)) ??
     moves[mix32(positionKey(pos) ^ skill.seedKey) % moves.length];
-}
-
-/* Does the legal `move` checkmate? */
-function givesMate(pos: Position, move: Move): boolean {
-  const after = makeLegalMove(pos, move);
-  return legalMoves(after).length === 0 && inCheck(after);
 }
 
 /* A 32-bit integer hash finaliser (two multiply-xorshift rounds).
@@ -674,43 +542,195 @@ function evaluate(pos: Position): Score {
 
    Calls within this section:
 
-     makeLegalMove()  <- overlookedRootMoves(), givesMate(), parsePosition(),
-                         perftDivide()
-     `-- makeMove()
-         |-- new Scratch()
-         |-- castlingRight()
-         |-- Scratch.lift()
-         |-- Scratch.put()
-         `-- isSquareAttacked()
+     flipRank()  <- pieceSquareTables()
+     |-- makeSquare()
+     |-- fileOf()
+     `-- rankOf()
 
-     inCheck()  <- Search.search(), seesMove(), givesMate()
-     `-- isSquareAttacked()  (above)
+     index64()  <- pieceSquareTables(), evaluate()
+     |-- rankOf()  (above)
+     `-- fileOf()  (above)
 
-     isDraw()  <- Search.search()
-     `-- samePosition()
+     isCapture()  <- orderMoves()
+     |-- moveType()
+     |-- toSq()
+     `-- promoType()
 
-     parseMove()  <- parsePosition()
+     givesMate()  <- mateOrRandomMove()
+     |-- makeLegalMove()
+     |   `-- makeMove()
+     |       |-- fromSq()
+     |       |-- toSq()  (above)
+     |       |-- promoType()  (above)
+     |       |-- moveType()  (above)
+     |       |-- opponent()
+     |       |-- new Scratch()
+     |       |-- castlingRight()
+     |       |-- Scratch.lift()
+     |       |-- Scratch.put()
+     |       |   |-- typeOf()
+     |       |   `-- colourOf()
+     |       |-- makePiece()
+     |       |-- typeOf()  (above)
+     |       |-- rankOf()  (above)
+     |       `-- isSquareAttacked()
+     |           |-- makePiece()  (above)
+     |           `-- onBoard()
      |-- legalMoves()
      |   |-- generateMoves()
+     |   |   |-- opponent()  (above)
+     |   |   |-- rankOf()  (above)
+     |   |   |-- encodeMove()
+     |   |   |-- colourOf()  (above)
+     |   |   |-- typeOf()  (above)
+     |   |   |-- onBoard()  (above)
      |   |   |-- isSlider()
      |   |   |-- castlingRight()  (above)
      |   |   |-- hasRight()
      |   |   `-- isSquareAttacked()  (above)
      |   `-- makeMove()  (above)
-     `-- moveToUci()
-         `-- castlingRight()  (above)
+     `-- inCheck()
+         |-- isSquareAttacked()  (above)
+         `-- opponent()  (above)
+
+     isDraw()  <- Search.search()
+     |-- samePosition()
+     `-- makePiece()  (above)
+
+     parseMove()  <- parsePosition()
+     |-- legalMoves()  (above)
+     |-- moveToUci()
+     |   |-- fromSq()  (above)
+     |   |-- rankOf()  (above)
+     |   |-- moveType()  (above)
+     |   |-- castlingRight()  (above)
+     |   |-- toSq()  (above)
+     |   |-- promoType()  (above)
+     |   |-- makePiece()  (above)
+     |   `-- squareName()
+     |       |-- fileOf()  (above)
+     |       `-- rankOf()  (above)
+     `-- moveType()  (above)
+
+     perftDivide()  <- uciCommand()
+     |-- legalMoves()  (above)
+     |-- perft()
+     |   |-- generateMoves()  (above)
+     |   |-- makeMove()  (above)
+     |   `-- perft()  (recursive)
+     |-- makeLegalMove()  (above)
+     `-- moveToUci()  (above)
 
      parseFen()  <- newSession(), uciCommand(), parsePosition(), bench()
-     |-- words()
+     |-- makeSquare()  (above)
+     |-- typeOf()  (above)
+     |-- colourOf()  (above)
      |-- castlingFromFen()
+     |   |-- makeSquare()  (above)
+     |   |-- makePiece()  (above)
+     |   |-- fileOf()  (above)
      |   `-- castlingRight()  (above)
-     `-- toInteger()
+     `-- parseSquare()
+         `-- makeSquare()  (above)
 
      toFen()  <- printBoard()
+     |-- makeSquare()  (above)
      |-- hasRight()  (above)
-     `-- isKingside()
+     |-- fileOf()  (above)
+     |-- isKingside()
+     `-- squareName()  (above)
+
+     start-up
+     `-- makeSquare()  (above)
 */
 
+/* ---- Pieces ------------------------------------------------------ */
+/* The other colour. */
+function opponent(colour: Colour): Colour {
+  return colour === WHITE ? BLACK : WHITE;
+}
+/* The type of `piece`, PAWN to KING (EMPTY for an empty square). */
+function typeOf(piece: Piece): PieceType {
+  return piece & 7;
+}
+/* The colour of `piece`, which must not be EMPTY. */
+function colourOf(piece: Piece): Colour {
+  return (piece >> 3) as Colour;
+}
+/* The piece of `pieceType` and `colour`, packed: type | colour << 3. */
+function makePiece(pieceType: PieceType, colour: Colour): Piece {
+  return pieceType | (colour << 3);
+}
+
+/* ---- Squares ----------------------------------------------------- */
+/* The file of `sq`, 0 (a) to 7 (h). */
+function fileOf(sq: Square): File {
+  return sq & 7;
+}
+/* The rank of `sq`, 0 (rank 1) to 7 (rank 8). */
+function rankOf(sq: Square): Rank {
+  return sq >> 4;
+}
+/* The square on `file` and `rank`. */
+function makeSquare(file: File, rank: Rank): Square {
+  return rank * 16 + file;
+}
+/* Is `sq` on the board? Off-board 0x88 squares have bit 3 or 7 set. */
+function onBoard(sq: Square): boolean {
+  return (sq & 0x88) === 0;
+}
+/* The same square seen from black's side: a1 <-> a8. */
+function flipRank(sq: Square): Square {
+  return makeSquare(fileOf(sq), 7 - rankOf(sq));
+}
+/* The index of `sq` from 0 (a1) to 63 (h8). */
+function index64(sq: Square): Index64 {
+  return rankOf(sq) * 8 + fileOf(sq);
+}
+
+/* ---- Moves ------------------------------------------------------- */
+/* The square `move` starts from. */
+function fromSq(move: Move): Square {
+  return move & 127;
+}
+/* The square `move` goes to. For castling, the rook's square. */
+function toSq(move: Move): Square {
+  return (move >> 7) & 127;
+}
+/* The piece type `move` promotes to, or 0. */
+function promoType(move: Move): PieceType {
+  return (move >> 14) & 7;
+}
+/* The kind of `move`: 0 (normal), FLAG_EP or FLAG_CASTLE. */
+function moveType(move: Move): MoveType {
+  return (move >> 17) & 3;
+}
+/* The four parts of a move packed into one number: `from` in bits
+   0-6, `to` in 7-13, `promo` in 14-16, `type` in 17-18. */
+function encodeMove(
+  from: Square, to: Square, promo: PieceType, type: MoveType,
+): Move {
+  return from | (to << 7) | (promo << 14) | (type << 17);
+}
+
+/* The algebraic name of `sq`, such as "e4". */
+function squareName(sq: Square): string {
+  return FILE_NAMES[fileOf(sq)] + RANK_NAMES[rankOf(sq)];
+}
+/* The square named by `str`, such as "e4". */
+function parseSquare(str: string): Square {
+  return makeSquare(FILE_NAMES.indexOf(str[0]), RANK_NAMES.indexOf(str[1]));
+}
+
+/* Does `move` take a piece or promote? Castling ("king takes own
+   rook") does not count. */
+function isCapture(pos: Position, move: Move): boolean {
+  return moveType(move) !== FLAG_CASTLE &&
+    (pos.board[toSq(move)] !== EMPTY || moveType(move) === FLAG_EP ||
+      promoType(move) !== 0);
+}
+
+/* ---- Position ---------------------------------------------------- */
 /** A Piece per Square, BOARD_SIZE entries. */
 type Board = Int8Array;
 /** How many of each Piece, 16 entries. */
@@ -851,6 +871,12 @@ function makeLegalMove(pos: Position, move: Move): Position {
 function inCheck(pos: Position): boolean {
   const us = pos.sideToMove;
   return isSquareAttacked(pos.board, pos.kingSq[us], opponent(us));
+}
+
+/* Does the legal `move` checkmate? */
+function givesMate(pos: Position, move: Move): boolean {
+  const after = makeLegalMove(pos, move);
+  return legalMoves(after).length === 0 && inCheck(after);
 }
 
 /* Whether `a` and `b` are the same position for repetition: the same
@@ -1047,6 +1073,35 @@ function isSquareAttacked(board: Board, sq: Square, by: Colour): boolean {
   return false;
 }
 
+/* ---- Perft ------------------------------------------------------- */
+/* The number of leaf nodes of `pos` to `depth`. */
+function perft(pos: Position, depth: number): number {
+  if (depth === 0) return 1;
+  let count = 0;
+  for (const move of generateMoves(pos)) {
+    const next = makeMove(pos, move);
+    if (next !== null) count += perft(next, depth - 1);
+  }
+  return count;
+}
+
+/* Print the perft count under each legal move of `pos` to `depth`,
+   then the total, the time and the speed. */
+function perftDivide(
+  pos: Position, depth: number, chess960: boolean, io: Io,
+): void {
+  const t0 = io.now();
+  let total = 0;
+  for (const move of legalMoves(pos)) {
+    const count = perft(makeLegalMove(pos, move), depth - 1);
+    total += count;
+    io.out(`${moveToUci(move, chess960)}: ${count}`);
+  }
+  const ms = Math.max(1, Math.round(io.now() - t0));
+  const nps = Math.floor(total * 1000 / ms);
+  io.out(`perft ${depth} nodes ${total} time ${ms} nps ${nps}`);
+}
+
 /* ---- FEN --------------------------------------------------------- */
 
 /* UCI's "position startpos" always means this standard position,
@@ -1054,17 +1109,6 @@ function isSquareAttacked(board: Board, sq: Square, by: Colour): boolean {
    "position fen ...". */
 const STANDARD_START_FEN =
   "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-
-/* The words of a line, split at runs of whitespace. */
-function words(line: string): string[] {
-  return line.trim().split(/\s+/);
-}
-
-/* `text` as a whole decimal integer, or `fallback` if it is not one. */
-function toInteger(text: string | undefined, fallback: number): number {
-  return text !== undefined && /^[+-]?\d+$/.test(text)
-    ? Number(text) : fallback;
-}
 
 /* A new position from a FEN string, with no earlier positions. */
 function parseFen(fen: string): Position {
@@ -1177,22 +1221,25 @@ function toFen(pos: Position, chess960: boolean): string {
      start-up
      |-- now()
      |-- uciCommand()
+     |   |-- words()
      |   |-- identify()
      |   |-- setOption()
+     |   |   `-- toInteger()
      |   |-- parsePosition()
+     |   |   `-- words()  (above)
      |   |-- go()
      |   |   |-- limitsFor()
      |   |   |-- parseGo()
+     |   |   |   |-- toInteger()  (above)
      |   |   |   `-- isGoNumber()
      |   |   `-- infoLine()
      |   |       `-- isMateScore()
      |   |-- bench()
      |   |   `-- limitsFor()  (above)
-     |   |-- perftDivide()
-     |   |   `-- perft()
-     |   |       `-- perft()  (recursive)
+     |   |-- toInteger()  (above)
      |   `-- printBoard()
-     `-- newSession()
+     |-- newSession()
+     `-- words()  (above)
 */
 
 /** Everything the engine remembers between UCI commands. */
@@ -1220,6 +1267,17 @@ type Go =
 /* Is `word` one of the numbered fields of a "go" command? */
 function isGoNumber(word: string): word is GoNumber {
   return (GO_NUMBERS as readonly string[]).includes(word);
+}
+
+/* The words of a line, split at runs of whitespace. */
+function words(line: string): string[] {
+  return line.trim().split(/\s+/);
+}
+
+/* `text` as a whole decimal integer, or `fallback` if it is not one. */
+function toInteger(text: string | undefined, fallback: number): number {
+  return text !== undefined && /^[+-]?\d+$/.test(text)
+    ? Number(text) : fallback;
 }
 
 /* The session a fresh engine starts in: the starting position, at
@@ -1414,35 +1472,6 @@ function limitsFor(go: Go, side: Colour, level: number): Limits {
   const budget = Math.floor(usable / 4) + incShare - MOVE_OVERHEAD;
   const hardMs = Math.max(1, Math.min(2 * softMs, budget));
   return { ...untimed, softMs, hardMs };
-}
-
-/* ---- Perft ------------------------------------------------------- */
-/* The number of leaf nodes of `pos` to `depth`. */
-function perft(pos: Position, depth: number): number {
-  if (depth === 0) return 1;
-  let count = 0;
-  for (const move of generateMoves(pos)) {
-    const next = makeMove(pos, move);
-    if (next !== null) count += perft(next, depth - 1);
-  }
-  return count;
-}
-
-/* Print the perft count under each legal move of `pos` to `depth`,
-   then the total, the time and the speed. */
-function perftDivide(
-  pos: Position, depth: number, chess960: boolean, io: Io,
-): void {
-  const t0 = io.now();
-  let total = 0;
-  for (const move of legalMoves(pos)) {
-    const count = perft(makeLegalMove(pos, move), depth - 1);
-    total += count;
-    io.out(`${moveToUci(move, chess960)}: ${count}`);
-  }
-  const ms = Math.max(1, Math.round(io.now() - t0));
-  const nps = Math.floor(total * 1000 / ms);
-  io.out(`perft ${depth} nodes ${total} time ${ms} nps ${nps}`);
 }
 
 /* ---- Bench ------------------------------------------------------- */

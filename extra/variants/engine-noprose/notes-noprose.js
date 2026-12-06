@@ -36,7 +36,7 @@ export function noproseSheets({ lines, figcap, ref, escape, thousands, enginePat
   // ---- Glossary: each term once, with the line where the code first uses it.
   function glossary() {
     const terms = [
-      ["call tree", lines.findIndex((line) => line.includes("Calls within this section:")) + 1, `Opens each section: its
+      ["call tree", lines.findIndex((line) => line.includes("Calls within this section:")) + 1, `Opens each section with functions: its
         functions, each under the one that calls it; a root is called by nothing in its section.`],
       ["0x88 board", at("type Square = number"), `A 16 &times; 8 array of which only the left half is the board: a square
         is off it when <code>sq &amp; 0x88</code> is nonzero (${code("onBoard()")}).`],
@@ -190,6 +190,36 @@ ${rows.join("\n")}
 <text x="${x(LIMIT) - 4}" y="${top}" text-anchor="end" class="call">go nodes ${LIMIT}</text>
 <text x="${x(LIMIT) - 4}" y="${y(last.depth) + 4}" text-anchor="end" class="call">bestmove ${bestmove}</text>
 </svg>`;
+    // What each iteration covers: a sketch tree, three moves per position, one panel per depth.
+    const B = 3, PLIES = 3, panelW = 136, gap = 12, left = 34, plyY = (p) => 24 + p * 30;
+    const leafX = (j) => 4 + j * (panelW - 8) / (B ** PLIES - 1);
+    const nodeX = (p, i) => {
+      const span = B ** (PLIES - p);
+      return (leafX(i * span) + leafX(i * span + span - 1)) / 2;
+    };
+    const panel = (d) => {
+      const px = left + (d - 1) * (panelW + gap);
+      const state = (p) => p > d ? "off" : p === d ? "new" : "old";
+      const plies = Array.from({ length: PLIES + 1 }, (_, p) => p);
+      const edges = plies.slice(1).flatMap((p) => Array.from({ length: B ** p }, (_, i) =>
+        `<line x1="${px + nodeX(p - 1, Math.floor(i / B))}" y1="${plyY(p - 1)}" x2="${px + nodeX(p, i)}" y2="${plyY(p)}" class="ite-${p > d ? "off" : "on"}"/>`));
+      const nodes = plies.flatMap((p) => Array.from({ length: B ** p }, (_, i) =>
+        `<circle cx="${px + nodeX(p, i)}" cy="${plyY(p)}" r="${p === 0 ? 3.5 : 2.3}" class="itn-${state(p)}"/>`));
+      const it = done[d - 1], n = it.nodes - (d > 1 ? done[d - 2].nodes : 0);
+      return `<text x="${px + panelW / 2}" y="10" text-anchor="middle">depth ${d}</text>${edges.join("")}${nodes.join("")}` +
+        `<text x="${px + panelW / 2}" y="${plyY(PLIES) + 20}" text-anchor="middle" class="small-label">${thousands(n)} nodes in that run</text>`;
+    };
+    const plyLabels = Array.from({ length: PLIES + 1 }, (_, p) => `<text x="0" y="${plyY(p) + 3}" class="small-label">ply ${p}</text>`);
+    const legendY = plyY(PLIES) + 40;
+    const coverage = `<svg class="tree" viewBox="0 0 ${left + PLIES * panelW + (PLIES - 1) * gap} ${legendY + 8}" width="${left + PLIES * panelW + (PLIES - 1) * gap}pt" height="${legendY + 8}pt">
+<style>.tree circle.itn-new { fill: #000; stroke: #000; } .tree circle.itn-old { fill: #999; stroke: #555; stroke-width: 0.5; }
+.tree circle.itn-off { fill: #fff; stroke: #aaa; stroke-width: 0.6; } .tree line.ite-on { stroke: #333; stroke-width: 0.7; }
+.tree line.ite-off { stroke: #bbb; stroke-width: 0.5; stroke-dasharray: 2 2; }</style>
+${plyLabels.join("")}${[1, 2, 3].map(panel).join("\n")}
+<circle cx="${left + 4}" cy="${legendY}" r="2.3" class="itn-old"/><text x="${left + 10}" y="${legendY + 3}" class="small-label">searched again</text>
+<circle cx="${left + 110}" cy="${legendY}" r="2.3" class="itn-new"/><text x="${left + 116}" y="${legendY + 3}" class="small-label">new this depth: evaluated</text>
+<circle cx="${left + 270}" cy="${legendY}" r="2.3" class="itn-off"/><text x="${left + 276}" y="${legendY + 3}" class="small-label">not reached</text>
+</svg>`;
     const shown = out.map((l) => l.replace(" multipv 1", "").replace(/ nps \d+ time \d+/, ""));
     const alternates = done.every((it, i) => i === 0 || (it.score > done[i - 1].score) === (it.depth % 2 === 1));
     return {
@@ -205,7 +235,12 @@ ${c.moveToUci(full.bestMove, false)}.)`)}
 <p>The output of that <code>go</code>, without <code>multipv</code>, <code>nps</code> and <code>time</code>: one
 <code>info</code> line per finished depth, none for the depth cut off. Each depth costs more than all before it
 together, so the shallow ones are nearly free and there is always a move to play.${alternates
-  ? " The score swings between odd and even depths: an odd depth ends on White&rsquo;s move, with no reply searched." : ""}</p>`,
+  ? " The score swings between odd and even depths: an odd depth ends on White&rsquo;s move, with no reply searched." : ""}</p>
+${coverage}
+${figcap("idtree", `What each iteration of ${ref("deepening")} covers, sketched with three moves per position (the start
+position has 20, and alpha-beta skips much of each tree). Every depth starts again at the root: the plies above
+it are searched again, and the positions at its deepest ply are the ones <code>evaluate()</code> scores. Under each panel:
+the nodes that depth took in the run above.`)}`,
     };
   }
 
@@ -318,5 +353,114 @@ changes its rank&rsquo;s number, and <code>mix32()</code> spreads that over all 
     };
   }
 
-  return [glossary(), parseFenTrace(), positionKeyTrace(), iterativeDeepening(), measurements()];
+  // ---- A short UCI session as cutechess-cli runs it, in its -debug log style; replies come from the engine.
+  function cutechessSession() {
+    const context = createContext({ performance: { now: () => 0 }, console: { log() {} } });
+    runInContext(engineJs(enginePath), context);
+    const c = runInContext("({ newSession, uciCommand, parseFen, legalMoves, moveToUci, makeLegalMove, STANDARD_START_FEN })", context);
+    const NAME = "Pedagog(0)", REPLIES = ["e7e5", "d7d5", "g8f6", "c7c5"];
+    const log = [];
+    const send = (session, line) => {
+      const out = [];
+      log.push(`<b>&gt;${NAME}: ${escape(line)}</b>`);
+      const next = c.uciCommand(session, line, { out: (l) => out.push(l), now: () => 0, shouldStop: () => false });
+      out.forEach((l) => log.push(`&lt;${NAME}: ${escape(l.replace(/ nps \d+ time \d+/, ""))}`));
+      return { next, out };
+    };
+    const run = (session, lines) => lines.reduce((acc, line) => {
+      const { next, out } = send(acc.session, line);
+      return { session: next, out: [...acc.out, ...out] };
+    }, { session, out: [] });
+    const setup = run(c.newSession(), ["uci", "setoption name Skill_Level value 3", "isready", "ucinewgame", "position startpos",
+      "go wtime 60000 btime 60000 winc 1000 binc 1000"]);
+    const first = setup.out.at(-1).split(" ")[1];
+    const pos = c.makeLegalMove(c.parseFen(c.STANDARD_START_FEN), c.legalMoves(c.parseFen(c.STANDARD_START_FEN))
+      .find((m) => c.moveToUci(m, false) === first));
+    const reply = REPLIES.find((u) => c.legalMoves(pos).some((m) => c.moveToUci(m, false) === u));
+    const second = run(setup.session, [`position startpos moves ${first} ${reply}`,
+      "go wtime 60812 btime 60347 winc 1000 binc 1000"]);
+    if (!second.out.at(-1).startsWith("bestmove ")) throw new Error("cutechess session: no bestmove");
+    log.push(`<b>&gt;${NAME}: quit</b>`);
+    return {
+      anchor: "function uciCommand(",
+      html: `<style>pre.cutechess b { font-weight: bold; }</style>
+<h2>A game, as cutechess runs it</h2>
+<pre class="out cutechess">${log.join("\n")}</pre>
+${figcap("cutechess", `The first two of Pedagog&rsquo;s moves in a game run by cutechess-cli: <b>&gt;</b> lines are what cutechess sends,
+&lt; lines Pedagog&rsquo;s replies, as in <code>cutechess-cli -debug</code>. It sets the level once, then for each of its
+moves resends the whole game and both clocks (milliseconds left, and the increment). Black&rsquo;s reply,
+${reply}, stands in for the opponent. Replies are this engine&rsquo;s own, without the <code>nps</code> and
+<code>time</code> fields.`)}`,
+    };
+  }
+
+  // ---- Repetition, as isDraw() checks it: a real line, the walk back two plies at a time, stopped by the clock.
+  function repetitionWalk() {
+    const context = createContext({ performance: { now: () => 0 }, console: { log() {} } });
+    runInContext(engineJs(enginePath), context);
+    const c = runInContext("({ parseFen, legalMoves, makeLegalMove, moveToUci, samePosition, isDraw, STANDARD_START_FEN })", context);
+    const LINE = ["e2e4", "e7e5", "g1f3", "b8c6", "f3g1", "c6b8", "g1f3"];
+    const SAN = ["e4", "e5", "Nf3", "Nc6", "Ng1", "Nb8", "Nf3"];
+    const history = LINE.reduce((ps, u) => {
+      const p = ps.at(-1);
+      return [...ps, c.makeLegalMove(p, c.legalMoves(p).find((m) => c.moveToUci(m, false) === u))];
+    }, [c.parseFen(c.STANDARD_START_FEN)]);
+    const now = history.at(-1), last = history.length - 1;
+    const reach = Math.min(now.halfmoveClock, now.gamePly);
+    const looks = [];
+    for (let back = 2; back <= reach; back += 2) {
+      const same = c.samePosition(history[last - back], now);
+      looks.push({ back, same });
+      if (same) break;
+    }
+    const hit = looks.at(-1);
+    if (!hit.same || !c.isDraw(now) || c.isDraw(history[last - 2]))
+      throw new Error("repetition figure: the line no longer repeats as drawn");
+    const floor = last - reach;
+
+    const W = 470, x = (i) => 34 + i * 58, y = 46;
+    const nodes = history.map((p, i) => {
+      const off = i < floor;
+      const label = i === 0 ? "start" : `${Math.ceil(i / 2)}.${i % 2 ? "" : ".."}${SAN[i - 1]}`;
+      return `<circle cx="${x(i)}" cy="${y}" r="${i === last ? 7 : 5.5}" class="rp-${p.sideToMove ? "b" : "w"}${off ? " rp-off" : ""}"/>` +
+        `<text x="${x(i)}" y="${y - 13}" text-anchor="middle" class="move${off ? " faint" : ""}">${label}</text>` +
+        `<text x="${x(i)}" y="${y + 20}" text-anchor="middle" class="small-label${off ? " faint" : ""}">clock ${p.halfmoveClock}</text>`;
+    });
+    const links = history.slice(1).map((_, i) =>
+      `<line x1="${x(i + 1) - 8}" y1="${y}" x2="${x(i) + 8}" y2="${y}" class="rp-prev" marker-end="url(#rp-arrow)"/>`);
+    const arcs = looks.map(({ back, same }, k) => {
+      const x1 = x(last), x2 = x(last - back), depth = 34 + k * 30, low = y + 26 + 0.75 * (depth - 26);
+      return `<path d="M ${x1} ${y + 26} C ${x1} ${y + depth}, ${x2} ${y + depth}, ${x2} ${y + 26}" class="rp-arc${same ? " rp-hit" : ""}"/>` +
+        `<text x="${(x1 + x2) / 2}" y="${low + 11}" text-anchor="middle" class="small-label">${back} back: ${same ? "same, draw" : "differs"}</text>`;
+    });
+    const fx = (x(floor) + x(floor - 1)) / 2;
+    const H = y + 26 + 0.75 * (34 + (looks.length - 1) * 30 - 26) + 20;
+    const svg = `<svg class="tree" viewBox="0 0 ${W} ${H}" width="${W}pt" height="${H}pt">
+<defs><marker id="rp-arrow" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#555"/></marker></defs>
+<style>.tree circle.rp-w { fill: #fff; stroke: #000; stroke-width: 1; } .tree circle.rp-b { fill: #000; stroke: #000; }
+.tree circle.rp-off { opacity: 0.35; } .tree line.rp-prev { stroke: #555; stroke-width: 0.7; }
+.tree path.rp-arc { fill: none; stroke: #888; stroke-width: 0.8; stroke-dasharray: 3 2; }
+.tree path.rp-hit { stroke: #000; stroke-width: 1.4; stroke-dasharray: none; }</style>
+${links.join("")}${nodes.join("")}${arcs.join("")}
+<line x1="${fx}" y1="${y - 26}" x2="${fx}" y2="${y + 26}" class="horizon"/>
+<text x="${fx - 4}" y="${y + 36}" text-anchor="end" class="small-label">never looked at</text>
+</svg>`;
+    return {
+      anchor: "function samePosition(",
+      html: `<h2>Repetition, as <code>isDraw()</code> checks it</h2>
+${svg}
+${figcap("repetition", `<code>isDraw()</code> after ${SAN.map((s, i) => i % 2 ? s : `${i / 2 + 1}.&nbsp;${s}`).join(" ")}.
+Each position points to the one before (arrows); white circles have White to move, black circles Black. It walks
+back two plies at a time, so only positions with the same side to move are compared, at most
+<code>halfmoveClock</code> plies (${reach} here): ${SAN[1]} was a pawn move, and nothing before a pawn move or
+capture can come back. ${hit.back} plies back, <code>samePosition()</code> finds the board, castling rights and en
+passant square all equal.`)}
+<p>One earlier occurrence is enough, not the rule&rsquo;s three. Inside the search a position that has been reached
+before can be reached again: whatever the side that repeats it gains, it can repeat it again, so the line is worth
+a draw. Positions given by the GUI in <code>position &hellip; moves</code> count too; they are in the
+<code>previous</code> chain.</p>`,
+    };
+  }
+
+  return [glossary(), parseFenTrace(), positionKeyTrace(), iterativeDeepening(), repetitionWalk(), cutechessSession(), measurements()];
 }
