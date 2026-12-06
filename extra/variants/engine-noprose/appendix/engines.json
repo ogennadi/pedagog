@@ -1,0 +1,197 @@
+[
+ {
+  "name": "Chal",
+  "author": "Naman Thanki",
+  "license": "MIT",
+  "use": "The model for the layout of the source: options beside uciok, search near the top.",
+  "runtime": null,
+  "url": "https://github.com/namanthanki/chal",
+  "commit": "dcf634b 2026-09-27",
+  "logo": "Chal.png",
+  "languages": [
+   {
+    "language": "C",
+    "lines": 4577
+   }
+  ],
+  "tree": [
+   "├── bin/",
+   "├── src/",
+   "│   ├── chal.c",
+   "│   └── net.h",
+   "├── LICENSE",
+   "├── logo.png",
+   "├── Makefile",
+   "├── net.nnue",
+   "└── README.md"
+  ],
+  "uciFrom": "printed by src/chal.c (no binary)",
+  "uci": "id name Chal 2.0.0\nid author Naman Thanki\noption name Hash type spin default 16 min 1 max 1024\nuciok\n"
+ },
+ {
+  "name": "Gaia",
+  "author": "Jean-François Romang, David Rabel",
+  "license": "GPL-3.0-or-later",
+  "use": "The model for the skill levels (depth, blunders, vision) and the Skill_Seed option.",
+  "runtime": null,
+  "url": "https://github.com/jromang/gaiachess",
+  "commit": "9d4b13f 2026-10-19",
+  "logo": "Gaia.jpg",
+  "languages": [
+   {
+    "language": "Rust",
+    "lines": 53166
+   },
+   {
+    "language": "C",
+    "lines": 2538
+   },
+   {
+    "language": "JavaScript",
+    "lines": 1883
+   },
+   {
+    "language": "Shell",
+    "lines": 1640
+   },
+   {
+    "language": "C++",
+    "lines": 1047
+   },
+   {
+    "language": "Python",
+    "lines": 97
+   }
+  ],
+  "tree": [
+   "├── docs/",
+   "│   └── screenshot.png",
+   "├── src/",
+   "│   ├── book/",
+   "│   ├── gui/",
+   "│   ├── nnue/",
+   "│   ├── pyrrhic/",
+   "│   └── (43 files: 43 .rs)",
+   "├── tools/",
+   "│   ├── itch/",
+   "│   ├── pgo/",
+   "│   └── web/",
+   "├── web/",
+   "│   ├── engine/",
+   "│   ├── gui/",
+   "│   └── (9 files: 2 .png, 2 .js, 2 .html, 1 .README, 1 no extension, 1 .mjs)",
+   "├── build.rs",
+   "├── Cargo.lock",
+   "├── Cargo.toml",
+   "├── defaults.conf",
+   "├── LICENSE",
+   "└── README.md"
+  ],
+  "uciFrom": "printed by gaiachess.exe",
+  "uci": "id name Gaia 4.4.1\nid author Jean-Francois Romang, David Rabel\noption name Hash type spin default 16 min 1 max 1048576\noption name Threads type spin default 1 min 1 max 1024\noption name EvalFile type string default <internal>\noption name Ponder type check default true\noption name OwnBook type check default true\noption name MultiPV type spin default 1 min 1 max 256\noption name UCI_ShowCurrLine type check default false\noption name UCI_ShowRefutations type check default false\noption name NormalizeScore type check default true\noption name Move Overhead type spin default 40 min 0 max 5000\noption name UseSoftNodes type check default false\noption name Debug Log File type string default\noption name Clear Hash type button\noption name SharedNetwork type check default true\noption name NumaPolicy type string default auto\noption name UCI_Chess960 type check default false\noption name UCI_EngineAbout type string default Gaia 4.4.1 by Jean-Francois Romang, David Rabel, GPL-3.0-or-later, https://github.com/jromang/gaiachess\noption name UCI_AnalyseMode type check default false\noption name UCI_ShowWDL type check default false\noption name UCI_LimitStrength type check default false\noption name UCI_Elo type spin default 2640 min 580 max 2640\noption name UCI_Opponent type string default <empty>\noption name Skill Level type spin default 20 min 1 max 20\noption name Skill Seed type spin default 0 min 0 max 2147483647\nuciok\n"
+ },
+ {
+  "name": "Maia",
+  "author": "CSSLab, University of Toronto",
+  "license": "GPL-3.0",
+  "use": "The rating anchor: level 10 is set against Maia-1900.",
+  "runtime": "Neural-network weights (maia-1900.pb.gz), played by Lc0 (C++).",
+  "url": "https://github.com/CSSLab/maia-chess",
+  "commit": "749204c 2026-05-24",
+  "logo": null,
+  "languages": [
+   {
+    "language": "Python",
+    "lines": 22521
+   },
+   {
+    "language": "Shell",
+    "lines": 556
+   }
+  ],
+  "tree": [
+   "├── blunder_prediction/",
+   "│   ├── configs/",
+   "│   ├── maia_chess_backend/",
+   "│   ├── model_weights/",
+   "│   ├── cp_to_winrate.py",
+   "│   ├── make_csvs.sh",
+   "│   ├── make_month_csv.py",
+   "│   ├── mmap_csv.py",
+   "│   ├── mmap_grouped_csv.py",
+   "│   └── train_model.py",
+   "├── data_generators/",
+   "│   └── (16 files: 11 .py, 5 .sh)",
+   "├── images/",
+   "│   └── (10 files: 10 .png)",
+   "├── maia_weights/",
+   "│   └── (9 files: 9 .gz)",
+   "├── move_prediction/",
+   "│   ├── lczero-common/",
+   "│   ├── maia_chess_backend/",
+   "│   ├── model_files/",
+   "│   ├── replication-configs/",
+   "│   └── (9 files: 4 .sh, 4 .py, 1 .yaml)",
+   "├── CITATION.cff",
+   "├── LICENSE",
+   "├── maia_env.yml",
+   "├── README.md",
+   "└── requirements.txt"
+  ],
+  "uciFrom": "printed by lc0.exe --weights=maia-1900.pb.gz",
+  "uci": "id name Lc0 v0.32.1\nid author The LCZero Authors.\noption name LogFile type string default \noption name ConfigFile type string default lc0.config\noption name Ponder type check default false\noption name SyzygyPath type string default \noption name Threads type spin default 0 min 0 max 128\noption name MinibatchSize type spin default 0 min 0 max 1024\noption name CPuct type string default 1.745000\noption name CPuctBase type string default 38739.000000\noption name CPuctFactor type string default 3.894000\noption name TwoFoldDraws type check default true\noption name VerboseMoveStats type check default false\noption name FpuStrategy type combo default reduction var reduction var absolute\noption name FpuValue type string default 0.330000\noption name CacheHistoryLength type spin default 0 min 0 max 7\noption name MaxCollisionEvents type spin default 917 min 1 max 65536\noption name MaxCollisionVisits type spin default 80000 min 1 max 100000000\noption name MaxCollisionVisitsScalingStart type spin default 28 min 1 max 100000\noption name MaxCollisionVisitsScalingEnd type spin default 145000 min 0 max 100000000\noption name MaxCollisionVisitsScalingPower type string default 1.250000\noption name OutOfOrderEval type check default true\noption name MaxOutOfOrderEvalsFactor type string default 2.400000\noption name StickyEndgames type check default true\noption name SyzygyFastPlay type check default false\noption name MultiPV type spin default 1 min 1 max 500\noption name PerPVCounters type check default false\noption name ScoreType type combo default WDL_mu var centipawn var centipawn_with_drawscore var centipawn_2019 var centipawn_2018 var win_percentage var Q var W-L var WDL_mu\noption name MovesLeftMaxEffect type string default 0.034500\noption name MovesLeftThreshold type string default 0.800000\noption name MovesLeftSlope type string default 0.002700\noption name MovesLeftConstantFactor type string default 0.000000\noption name MovesLeftScaledFactor type string default 1.652100\noption name MovesLeftQuadraticFactor type string default -0.652100\noption name MaxConcurrentSearchers type spin default 1 min 0 max 128\noption name DrawScore type string default 0.000000\noption name ContemptMode type combo default play var play var white_side_analysis var black_side_analysis var disable\noption name Contempt type string default \noption name WDLCalibrationElo type string default 0.000000\noption name WDLEvalObjectivity type string default 1.000000\noption name WDLDrawRateReference type string default 0.500000\noption name NodesPerSecondLimit type string default 0.000000\noption name TaskWorkers type spin default -1 min -1 max 128\noption name MinimumProcessingWork type spin default 20 min 2 max 100000\noption name MinimumPickingWork type spin default 1 min 1 max 100000\noption name MinimumRemainingPickingWork type spin default 20 min 0 max 100000\noption name MinimumPerTaskProcessing type spin default 8 min 1 max 100000\noption name IdlingMinimumWork type spin default 0 min 0 max 10000\noption name ThreadIdlingThreshold type spin default 1 min 0 max 128\noption name UCI_Opponent type string default \noption name UCI_RatingAdv type string default 0.000000\noption name SearchSpinBackoff type check default false\noption name MaxPrefetch type spin default 0 min 0 max 1024\noption name SolidTreeThreshold type spin default 100 min 1 max 2000000000\noption name SmartPruningFactor type string default 1.330000\noption name SmartPruningMinimumBatches type spin default 0 min 0 max 10000\noption name RamLimitMb type spin default 0 min 0 max 100000000\noption name MoveOverheadMs type spin default 200 min 0 max 100000000\noption name TimeManager type string default legacy\noption name UCI_Chess960 type check default false\noption name UCI_ShowWDL type check default false\noption name UCI_ShowMovesLeft type check default false\noption name PolicyTemperature type string default 1.359000\noption name HistoryFill type combo default fen_only var no var fen_only var always\noption name WeightsFile type string default C:\\Program Files\\Maia\\maia-1900.pb.gz\noption name Backend type combo default blas var blas var eigen var trivial var random var check var roundrobin var recordreplay var multiplexing var demux\noption name BackendOptions type string default \noption name NNCacheSize type spin default 2000000 min 0 max 999999999\nuciok\n"
+ },
+ {
+  "name": "Stockfish",
+  "author": "the Stockfish developers",
+  "license": "GPL-3.0",
+  "use": "The judge of blunders, and the convention for the bench command's last line.",
+  "runtime": null,
+  "url": "https://github.com/official-stockfish/Stockfish",
+  "commit": "ff7cee42 2026-10-28",
+  "logo": "Stockfish.jpg",
+  "languages": [
+   {
+    "language": "C++",
+    "lines": 25165
+   },
+   {
+    "language": "Python",
+    "lines": 1187
+   },
+   {
+    "language": "Shell",
+    "lines": 1042
+   }
+  ],
+  "tree": [
+   "├── scripts/",
+   "│   ├── check_universal_arm.sh",
+   "│   ├── check_universal_macos.sh",
+   "│   ├── check_universal_riscv.sh",
+   "│   ├── check_universal.sh",
+   "│   ├── get_native_properties.sh",
+   "│   └── net.sh",
+   "├── src/",
+   "│   ├── incbin/",
+   "│   ├── nnue/",
+   "│   ├── syzygy/",
+   "│   ├── universal/",
+   "│   └── (45 files: 25 .h, 19 .cpp, 1 no extension)",
+   "├── tests/",
+   "│   ├── instrumented.py",
+   "│   ├── perft.sh",
+   "│   ├── reprosearch.sh",
+   "│   ├── signature.sh",
+   "│   └── testing.py",
+   "├── AUTHORS",
+   "├── CITATION.cff",
+   "├── CONTRIBUTING.md",
+   "├── Copying.txt",
+   "├── README.md",
+   "└── Top CPU Contributors.txt"
+  ],
+  "uciFrom": "printed by stockfish.exe",
+  "uci": "Stockfish 19 by the Stockfish developers (see AUTHORS file)\nid name Stockfish 19\nid author the Stockfish developers (see AUTHORS file)\noption name Debug Log File type string default <empty>\noption name NumaPolicy type string default auto\noption name Threads type spin default 1 min 1 max 1024\noption name Hash type spin default 16 min 1 max 33554432\noption name Clear Hash type button\noption name Ponder type check default false\noption name MultiPV type spin default 1 min 1 max 256\noption name Skill Level type spin default 20 min 0 max 20\noption name Move Overhead type spin default 10 min 0 max 5000\noption name nodestime type spin default 0 min 0 max 10000\noption name UCI_Chess960 type check default false\noption name UCI_LimitStrength type check default false\noption name UCI_Elo type spin default 1320 min 1320 max 3190\noption name UCI_ShowWDL type check default false\noption name SyzygyPath type string default <empty>\noption name SyzygyProbeDepth type spin default 1 min 1 max 100\noption name Syzygy50MoveRule type check default true\noption name SyzygyProbeLimit type spin default 7 min 0 max 7\noption name EvalFile type string default nn-1a298aa575a0.nnue\nuciok\n"
+ }
+]

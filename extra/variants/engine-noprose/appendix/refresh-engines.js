@@ -1,0 +1,103 @@
+// Snapshot the engines of the appendix:  bun extra/variants/engine-noprose/appendix/refresh-engines.js
+// Writes engines.json and logos/ beside this file, so the book builds without the engines or their sources.
+// Each engine's source is a git checkout (default ../engine-list/.cache/src/<dir>, or ENGINE_SRC=<dir of checkouts>).
+// Its UCI output is what its binary prints for "uci" (STOCKFISH, GAIA, LC0 with MAIA_WEIGHTS), or, with no
+// binary, the lines its source prints.
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, extname, join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+
+const here = import.meta.dir;
+const root = resolve(here, "..", "..", "..", "..");
+const sources = process.env.ENGINE_SRC ?? resolve(root, "..", "engine-list", ".cache", "src");
+const logos = resolve(root, "..", "engine-list", ".cache", "logos");
+
+const ENGINES = [
+  { name: "Chal", dir: "Chal", author: "Naman Thanki", license: "MIT",
+    use: "The model for the layout of the source: options beside uciok, search near the top.",
+    logo: (src) => join(src, "logo.png"),
+    uci: (src) => {
+      const text = readFileSync(join(src, "src", "chal.c"), "utf8");
+      const version = /#define CHAL_VERSION "([^"]+)"/.exec(text)[1];
+      const printed = /printf\("(id name Chal " CHAL_VERSION "[^)]*uciok\\n)"\)/.exec(text)[1];
+      return { from: "printed by src/chal.c (no binary)",
+        text: printed.replace('" CHAL_VERSION "', version).replace(/\\n/g, "\n") };
+    } },
+  { name: "Gaia", dir: "Gaia", author: "Jean-François Romang, David Rabel", license: "GPL-3.0-or-later",
+    use: "The model for the skill levels (depth, blunders, vision) and the Skill_Seed option.",
+    logo: () => join(logos, "Gaia.jpg"),
+    binary: process.env.GAIA, args: [] },
+  { name: "Maia", dir: "Maia", author: "CSSLab, University of Toronto", license: "GPL-3.0",
+    use: "The rating anchor: level 10 is set against Maia-1900.",
+    runtime: "Neural-network weights (maia-1900.pb.gz), played by Lc0 (C++).",
+    binary: process.env.LC0, args: process.env.MAIA_WEIGHTS ? [`--weights=${process.env.MAIA_WEIGHTS}`] : [] },
+  { name: "Stockfish", dir: "Stockfish", author: "the Stockfish developers", license: "GPL-3.0",
+    use: "The judge of blunders, and the convention for the bench command's last line.",
+    logo: () => join(logos, "Stockfish.jpg"),
+    binary: process.env.STOCKFISH, args: [] },
+];
+
+const LANGUAGES = { ".c": "C", ".cpp": "C++", ".cc": "C++", ".hpp": "C++", ".rs": "Rust", ".py": "Python",
+  ".js": "JavaScript", ".ts": "TypeScript", ".sh": "Shell", ".go": "Go", ".java": "Java" };
+const hidden = (name) => name.startsWith(".");
+
+const walk = (dir) => readdirSync(dir, { withFileTypes: true }).filter((e) => !hidden(e.name))
+  .flatMap((e) => e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]);
+
+// Lines of code per language, most first; a .h counts as C++ beside .cpp files, else as C.
+function languages(src) {
+  const files = walk(src);
+  const cpp = files.some((f) => extname(f) === ".cpp");
+  const lang = (f) => extname(f) === ".h" ? (cpp ? "C++" : "C") : LANGUAGES[extname(f)];
+  const counts = files.reduce((acc, f) => {
+    const l = lang(f);
+    return l ? { ...acc, [l]: (acc[l] ?? 0) + readFileSync(f, "utf8").split("\n").length } : acc;
+  }, {});
+  return Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([language, lines]) => ({ language, lines }));
+}
+
+// The top two levels, hidden entries left out: every directory, and the second level's files by name if few,
+// else counted by extension.
+function tree(src, depth = 2, prefix = "") {
+  const entries = readdirSync(src, { withFileTypes: true }).filter((e) => !hidden(e.name))
+    .sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name));
+  const dirs = entries.filter((e) => e.isDirectory());
+  const files = entries.filter((e) => !e.isDirectory());
+  const ext = (e) => extname(e.name) || "no extension";
+  const byExt = Object.entries(files.reduce((acc, e) => ({ ...acc, [ext(e)]: (acc[ext(e)] ?? 0) + 1 }), {}))
+    .sort((a, b) => b[1] - a[1]);
+  const fileItems = depth === 2 || files.length <= 6 ? files.map((e) => ({ name: e.name }))
+    : [{ name: `(${files.length} files: ${byExt.map(([x, n]) => `${n} ${x}`).join(", ")})` }];
+  const items = [...dirs.map((e) => ({ name: `${e.name}/`, dir: e.name })), ...fileItems];
+  return items.flatMap((item, i) => {
+    const last = i === items.length - 1;
+    const line = `${prefix}${last ? "└── " : "├── "}${item.name}`;
+    return item.dir && depth > 1 ? [line, ...tree(join(src, item.dir), depth - 1, prefix + (last ? "    " : "│   "))] : [line];
+  });
+}
+
+function uciOf(engine, src) {
+  if (engine.uci) return engine.uci(src);
+  if (!engine.binary || !existsSync(engine.binary)) throw new Error(`${engine.name}: set the binary's path (see ENGINES)`);
+  const run = spawnSync(engine.binary, engine.args, { input: "uci\nquit\n", encoding: "utf8", timeout: 30000 });
+  const text = run.stdout.replace(/\r\n/g, "\n").split("\n").filter((l) => l.trim() && !l.startsWith("info string"))
+    .join("\n") + "\n";
+  return { from: ["printed by", basename(engine.binary), ...engine.args.map((a) => a.replace(/=.*[\\/]/, "="))].join(" "), text };
+}
+
+mkdirSync(join(here, "logos"), { recursive: true });
+const engines = ENGINES.map((engine) => {
+  const src = join(sources, engine.dir);
+  const git = (...args) => spawnSync("git", ["-C", src, ...args], { encoding: "utf8" }).stdout.trim();
+  const logoFrom = engine.logo?.(src);
+  const logo = logoFrom && existsSync(logoFrom) ? `${engine.name}${extname(logoFrom)}` : null;
+  if (logo) copyFileSync(logoFrom, join(here, "logos", logo));
+  const uci = uciOf(engine, src);
+  return { name: engine.name, author: engine.author, license: engine.license, use: engine.use,
+    runtime: engine.runtime ?? null, url: git("remote", "get-url", "origin").replace(/\.git$/, ""),
+    commit: git("log", "-1", "--format=%h %cs"), logo, languages: languages(src), tree: tree(src),
+    uciFrom: uci.from, uci: uci.text };
+});
+writeFileSync(join(here, "engines.json"), JSON.stringify(engines, null, 1) + "\n");
+console.log(engines.map((e) => `${e.name}: ${e.uci.split("\n")[0]}; logo ${e.logo ?? "none"}; ` +
+  `${e.languages.slice(0, 2).map((l) => l.language).join(", ")}; ${e.tree.length} tree lines`).join("\n"));
