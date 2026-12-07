@@ -1,5 +1,5 @@
-// Turns a scan of this book's code pages back into engine-noprose.ts:
-//   bun extra/variants/engine-noprose/unscan.js scan.txt [--out engine.ts] [--compare engine-noprose.ts]
+// Turns a scan of this book's code pages back into engine-book.ts:
+//   bun extra/variants/engine-book/unscan.js scan.txt [--out engine.ts] [--compare engine-book.ts]
 // scan.txt is OCR text, its pages separated by form feeds (as tesseract writes them). A code page is one whose
 // running head starts "//"; the others (title, notes, indexes, appendix) are skipped. Every line of a code page
 // is TypeScript as printed: section prose stands between /* and */, the running head and folio are // comments,
@@ -12,7 +12,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import ts from "typescript";
 import { parseCli } from "../../tools/cli.js";
 
-const HELP = `Usage: bun extra/variants/engine-noprose/unscan.js <scan.txt> [options]
+const HELP = `Usage: bun extra/variants/engine-book/unscan.js <scan.txt> [options]
 
 Reads OCR text of the book (pages separated by form feeds) back into the engine's source.
 Options:

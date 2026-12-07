@@ -1,0 +1,73 @@
+{
+ "source": "python-chess examples/perft",
+ "maxNodes": 3000000,
+ "seconds": 6,
+ "files": [
+  {
+   "file": "3check.perft",
+   "variant": "3check",
+   "positions": 2,
+   "checks": 6,
+   "skipped": 0,
+   "deepest": 3,
+   "nodes": 113933,
+   "largest": 97848,
+   "passed": 6
+  },
+  {
+   "file": "atomic.perft",
+   "variant": "atomic",
+   "positions": 7,
+   "checks": 30,
+   "skipped": 1,
+   "deepest": 5,
+   "nodes": 8523173,
+   "largest": 2587730,
+   "passed": 30
+  },
+  {
+   "file": "crazyhouse.perft",
+   "variant": "crazyhouse",
+   "positions": 5,
+   "checks": 17,
+   "skipped": 1,
+   "deepest": 4,
+   "nodes": 3700216,
+   "largest": 2083382,
+   "passed": 17
+  },
+  {
+   "file": "giveaway.perft",
+   "variant": "antichess",
+   "positions": 3,
+   "checks": 23,
+   "skipped": 0,
+   "deepest": 13,
+   "nodes": 195620,
+   "largest": 153299,
+   "passed": 23
+  },
+  {
+   "file": "horde.perft",
+   "variant": "horde",
+   "positions": 3,
+   "checks": 12,
+   "skipped": 0,
+   "deepest": 4,
+   "nodes": 124334,
+   "largest": 56539,
+   "passed": 12
+  },
+  {
+   "file": "racingkings.perft",
+   "variant": "racingkings",
+   "positions": 3,
+   "checks": 14,
+   "skipped": 1,
+   "deepest": 6,
+   "nodes": 1279087,
+   "largest": 661533,
+   "passed": 14
+  }
+ ]
+}

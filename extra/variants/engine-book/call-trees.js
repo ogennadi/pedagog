@@ -1,13 +1,14 @@
-// The call tree at the start of each section of engine-noprose.ts, made from the code so it cannot go stale.
-//   bun extra/variants/engine-noprose/call-trees.js           check: exit 1 if a tree differs from the code
-//   bun extra/variants/engine-noprose/call-trees.js --write   rewrite the trees in place
-// A tree holds every function and method of its section. Its roots are those nothing else in the section calls;
+// The call tree at the start of each section of engine-book.ts, made from the code so it cannot go stale.
+//   bun extra/variants/engine-book/call-trees.js           check: exit 1 if a tree differs from the code
+//   bun extra/variants/engine-book/call-trees.js --write   rewrite the trees in place
+// A tree holds every function and method of its section. Its roots, in alphabetical order, are those nothing else
+// in the section calls (a callee stays in the order it is first called);
 // "<-" names their callers in other sections. A function already shown is marked (above), recursion (recursive).
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import ts from "typescript";
 
-const HEADING = "   Calls within this section:";
+const HEADING = "   Calls within this section, in alphabetical order:";
 const WIDTH = 80;
 
 export function callTrees(text) {
@@ -57,6 +58,12 @@ export function callTrees(text) {
     if (!declaration) return undefined;
     if (ts.isClassDeclaration(declaration))
       return ts.isNewExpression(id.parent) && id.parent.expression === id ? `${declaration.name.text}.constructor` : undefined;
+    // rules.evaluate(pos) calls whichever Rules the position has; in chess, the function of that name.
+    if (ts.isMethodSignature(declaration) && ts.isInterfaceDeclaration(declaration.parent)
+      && declaration.parent.name.text === "Rules") {
+      const name = declaration.name.getText(source);
+      return byKey.has(name) ? name : undefined;
+    }
     return byDeclaration.get(declaration);
   };
   // What each entity calls or passes as a value, in order of first use.
@@ -78,7 +85,8 @@ export function callTrees(text) {
     const inside = (key) => byKey.get(key)?.section === id;
     const callers = (key) => entities.filter((e) => e.key !== key && calls.get(e.key).includes(key));
     const roots = own.filter((e) => !callers(e.key).some((c) => c.section === id)
-      && !(isStartUp(e.key) && !calls.get(e.key).some(inside)));
+      && !(isStartUp(e.key) && !calls.get(e.key).some(inside)))
+      .toSorted((a, b) => a.label.localeCompare(b.label, "en", { sensitivity: "base" }));
     const shown = new Set();
     const out = [];
     const draw = (key, prefix, branch, path) => {
@@ -138,7 +146,7 @@ export function checkTrees(path) {
 }
 
 if (import.meta.main) {
-  const path = resolve(dirname(import.meta.path), "engine-noprose.ts");
+  const path = resolve(dirname(import.meta.path), "engine-book.ts");
   const { ok, expected } = checkTrees(path);
   if (process.argv.includes("--write")) {
     if (!ok) writeFileSync(path, expected);

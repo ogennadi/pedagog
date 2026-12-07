@@ -1,7 +1,10 @@
 // Note pages for the noprose book only: a glossary, and measurements in place of argument.
-// build-pdf.js wires noproseSheets() into print-notes.js for its build; `lines` is engine-noprose.ts.
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+// build-pdf.js wires noproseSheets() into print-notes.js for its build; `lines` is engine-book.ts.
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, resolve } from "node:path";
+import { cached } from "../../tools/figure-cache.js";
 
 export const noproseCss = `
 table.gloss { border-collapse: collapse; margin: 0.2em 0 0.4em; font-size: 0.9em; line-height: 1.25; }
@@ -80,7 +83,52 @@ eight steps from h1.`)}
 <pre class="ops">${arithmetic}</pre>`;
 }
 
-// A sheet's part, if any, is for the manual (engine-manual), which sorts sheets into parts; this book ignores it.
+// A sheet's part, if any, is for the manual (engine-book), which sorts sheets into parts; this book ignores it.
+// A small run of each dev tool, in order (elo.js, blunders.py and plot.py read the match's games), made when
+// the book is built and kept in the figure cache until a tool, the engine or a command changes. They run from
+// the repo root in a scratch directory, shown as out/. head/tail trim long output; input is a UCI session.
+const DEVTOOL_SAMPLES = {
+  "match.js": { cmd: "bun extra/tools/match.js L2 L4 20 --time 0.05 \\\n  --seed 7 --tag sample --out out" },
+  "elo.js": { cmd: "bun extra/tools/elo.js --anchor L2=800 \\\n  --json out/elo.json out/sample.pgn" },
+  "blunders.py": { cmd: "python extra/tools/blunders.py --depth 8 \\\n  --out out/blunders.json out/sample.pgn" },
+  "plot.py": { cmd: "python extra/tools/plot.py --elo out/elo.json \\\n  --out out/curve.png --style-out out/style.png", image: "curve.png" },
+  "tune.js": { cmd: "bun extra/tools/tune.js --simulate --tag sample --out out", head: 7, tail: 11 },
+  "uci-diff.js": { cmd: "bun run diff bun engine.ts", head: 3, tail: 1 },
+  "book-engine.js": {
+    cmd: "PEDAGOG_APP_BOOK=hedgehog bun extra/tools/book-engine.js",
+    input: ["setoption name Skill_Level value 10", "position startpos", "go depth 3",
+      "position startpos moves a2a3 h7h6 h2h3", "go depth 3"],
+  },
+};
+
+function devToolSamples() {
+  const repo = process.env.PEDAGOG_REPO_ROOT ?? resolve(import.meta.dir, "../../..");
+  const files = ["engine.ts", "package.json", "extra/web/book.js", "extra/web/books.js", "extra/variants/engine-classic/engine-classic.ts",
+    "extra/tools/cli.js", ...Object.keys(DEVTOOL_SAMPLES).map((name) => `extra/tools/${name}`)];
+  const inputs = [DEVTOOL_SAMPLES, files.map((f) => readFileSync(resolve(repo, f), "utf8"))];
+  return cached("devtool-samples", inputs, () => {
+    const dir = mkdtempSync(join(tmpdir(), "pedagog-devtools-"));
+    const shown = (text) => [dir, relative(repo, dir)].reduce((t, p) => t.split(p).join("out"), text).replace(/\\/g, "/");
+    try {
+      return Object.fromEntries(Object.entries(DEVTOOL_SAMPLES).map(([name, s]) => {
+        const words = s.cmd.replace(/\\\n/g, " ").split(/\s+/);
+        const isEnv = (w) => /^[A-Z_]+=/.test(w);
+        const env = Object.fromEntries(words.filter(isEnv).map((w) => w.split("=")));
+        const [exe, ...args] = words.filter((w) => !isEnv(w)).map((w) => w.replace(/^out(?=\/|$)/, dir));
+        const run = spawnSync(exe === "bun" ? process.execPath : exe, args, {
+          cwd: repo, encoding: "utf8", maxBuffer: 1 << 26, input: s.input && `${s.input.join("\n")}\n`,
+          env: { ...process.env, ...env, PYTHONIOENCODING: "utf-8" },
+        });
+        if (run.status !== 0) throw new Error(`dev tool sample ${name} failed (${run.status}):\n${(run.stderr ?? "").slice(-2000)}`);
+        const image = s.image && readFileSync(join(dir, s.image)).toString("base64");
+        return [name, { out: shown(run.stdout.trimEnd()), image }];
+      }));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
 export function noproseSheets({ lines, figcap, ref, escape, thousands, enginePath, engineJs, createContext, runInContext }) {
   // The line of `text`, which must occur exactly once: a moved comment must not silently cite the wrong line.
   const at = (text) => {
@@ -100,7 +148,7 @@ export function noproseSheets({ lines, figcap, ref, escape, thousands, enginePat
   // ---- Glossary: each term once, with the line where the code first uses it.
   function glossary() {
     const terms = [
-      ["call tree", lines.findIndex((line) => line.includes("Calls within this section:")) + 1, `Opens each section with functions: its
+      ["call tree", lines.findIndex((line) => line.includes("Calls within this section")) + 1, `Opens each section with functions: its
         functions, each under the one that calls it; a root is called by nothing in its section.`],
       ["0x88 board", at("type Square = number"), `A 16 &times; 8 array of which only the left half is the board: a square
         is off it when <code>sq &amp; 0x88</code> is nonzero (${code("onBoard()")}).`],
@@ -163,8 +211,8 @@ f()  (recursive)   calls back up this branch</pre>`;
     const js = engineJs(enginePath);
     const variants = [
       ["engine.ts", null, js],
-      ["no move ordering", ["orderMoves(pos, generateMoves(pos))", "generateMoves(pos)"],
-        js.replace(/orderMoves\(pos, generateMoves\(pos\)\)/, "generateMoves(pos)")],
+      ["no move ordering", ["orderMoves(pos, rules.generateMoves(pos))", "rules.generateMoves(pos)"],
+        js.replace(/orderMoves\(pos, rules\.generateMoves\(pos\)\)/, "rules.generateMoves(pos)")],
       ["no iterative deepening", ["for (let depth = 1;", "for (let depth = maxDepth;"],
         js.replace(/for \(let depth = 1; depth <= maxDepth/, "for (let depth = maxDepth; depth <= maxDepth")],
       ["negamax, no alpha-beta", ["search(next, -beta, -raisedAlpha, ...)", "search(next, -INF, INF, ...)"],
@@ -184,7 +232,8 @@ f()  (recursive)   calls back up this branch</pre>`;
         return { nodes: nodes + r.nodes, scores: [...scores, r.score] };
       }, { nodes: 0, scores: [] });
     };
-    const results = variants.map(([name, edit, src]) => [name, edit, DEPTHS.map((d) => run(src, d))]);
+    const results = cached("measurements", [run.toString(), DEPTHS, variants],
+      () => variants.map(([name, edit, src]) => [name, edit, DEPTHS.map((d) => run(src, d))]));
     DEPTHS.forEach((d, k) => results.forEach(([name, , r]) => {
       if (r[k].scores.join() !== results[0][2][k].scores.join()) throw new Error(`measurements: ${name} changes a score at depth ${d}`);
     }));
@@ -676,7 +725,7 @@ of an earlier one (<code>prev:L3</code>), Maia, Gaia or Stockfish.`,
           ["Rating a level in the retune (1a58032): level 10 against Maia, 1000 games",
             "bun extra/tools/match.js L10 maia-1900 1000 \\\n  --engine cand-L10-v1024.ts --seed 4 \\\n  --tag L10-v1024-vs-maia1900"],
           ["The seed sweep above: level 3 with Skill_Seed 9, against the classic engine",
-            "bun extra/tools/match.js L3 prev:L3 400 \\\n  --engine extra/variants/engine-noprose/engine-noprose.ts \\\n  --previous-engine extra/variants/engine-classic/engine-classic.ts \\\n  --option Skill_Seed=9 --seed 43 --tag L3-skill9"],
+            "bun extra/tools/match.js L3 prev:L3 400 \\\n  --engine extra/variants/engine-book/engine-book.ts \\\n  --previous-engine extra/variants/engine-classic/engine-classic.ts \\\n  --option Skill_Seed=9 --seed 43 --tag L3-skill9"],
           ["A smoke test before a release: two quick games, one at a time",
             "bun run match L10 L10 2 --time 0.02 --seed 42 \\\n  --concurrency 1 --tag release-smoke"],
         ],
@@ -751,24 +800,47 @@ since that option takes one path.`,
         ],
       },
     ];
+    const samples = devToolSamples();
+    const trimmed = (out, { head, tail }) => {
+      const lines = out.split("\n");
+      return head && lines.length > head + tail + 1 ? [...lines.slice(0, head), "...", ...lines.slice(-tail)].join("\n") : out;
+    };
+    // A UCI session: each command in bold, and after each go the replies up to its bestmove.
+    const session = (input, out) => {
+      const replies = out.split(/(?<=^bestmove [^\n]*)\n/m);
+      return input.reduce(({ html, k }, line) => line.startsWith("go")
+        ? { html: [...html, `<b>${escape(line)}</b>`, escape(replies[k] ?? "")], k: k + 1 }
+        : { html: [...html, `<b>${escape(line)}</b>`], k }, { html: [], k: 0 }).html.join("\n");
+    };
+    const sample = (name) => {
+      const spec = DEVTOOL_SAMPLES[name];
+      const { out, image } = samples[name];
+      return `<pre class="out sample"><span class="why"># A small run, made when this book was built</span>
+$ ${escape(spec.cmd)}
+${spec.input ? session(spec.input, out) : escape(trimmed(out, spec))}</pre>
+${image ? `<img class="sample" src="data:image/png;base64,${image}" alt="">` : ""}`;
+    };
     const figure = (t) => `<h3><code>${t.name}</code></h3>
 <pre class="out">${t.uses.map(([why, cmd]) => `<span class="why"># ${why}</span>\n${escape(cmd)}`).join("\n\n")}</pre>
+${sample(t.name)}
 ${figcap(t.id, `<code>${t.name}</code>. ${t.what}`)}`;
     const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
     const groups = [
-      ["Dev tools: playing and tuning", ["match.js", "book-engine.js", "tune.js"], `<p>Seven tools in <code>extra/tools</code> measure and check
+      ["Dev tools: playing", ["match.js", "book-engine.js"], `<p>Seven tools in <code>extra/tools</code> measure and check
 the engine; run them from the repository root. The JavaScript ones share <code>cli.js</code>: each takes <code>--help</code>,
 exits 2 on a bad option, and plays on half the logical cores unless told otherwise (<code>--concurrency</code>,
-<code>PEDAGOG_CONCURRENCY</code>). Below each, commands from the project&rsquo;s history; <code>out/</code> is short for
-<code>extra/tools/out/</code>.</p>`],
-      ["Dev tools: rating and checking", ["elo.js", "plot.py", "uci-diff.js", "blunders.py"], ""],
+<code>PEDAGOG_CONCURRENCY</code>). Below each, commands from the project&rsquo;s history, then a small run made when this book
+was built, with its output; <code>out/</code> is short for <code>extra/tools/out/</code>.</p>`],
+      ["Dev tools: tuning and checking", ["tune.js", "uci-diff.js"], ""],
+      ["Dev tools: rating", ["elo.js", "blunders.py", "plot.py"], ""],
     ];
     if (groups.flatMap(([, names]) => names).sort().join() !== tools.map((t) => t.name).sort().join()) {
       throw new Error("dev tools: every tool must be on exactly one sheet");
     }
     return groups.map(([title, names, intro]) => ({
       anchor: "const LEVEL_SETTINGS", part: "developing",
-      html: `<style>pre.out span.why { color: #666; font-style: italic; }</style>
+      html: `<style>pre.out span.why { color: #666; font-style: italic; }
+pre.out.sample { white-space: pre-wrap; margin-top: 0.6em; } img.sample { width: 50%; display: block; margin: 0.3em auto; }</style>
 <h2>${title}</h2>
 ${intro}
 ${names.map((n) => figure(byName[n])).join("\n")}`,

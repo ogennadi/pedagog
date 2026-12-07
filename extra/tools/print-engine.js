@@ -545,6 +545,24 @@ mkdirSync(outDir, { recursive: true });
 const htmlPath = resolve(outDir, `engine${PAGE.suffix}.html`);
 writeFileSync(htmlPath, html);
 console.log(`wrote ${htmlPath}`);
+const notesHtmlPath = resolve(outDir, `notes${PAGE.suffix}.html`);
+if (withNotes) {
+  const { html: notesBody, css: notesCss } = notesData;
+  writeFileSync(notesHtmlPath, `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Pedagog notes</title>
+<style>${CSS}
+@page note { @top-left { content: "Pedagog"; font: italic 9pt Cambria, Georgia, serif; color: #555; }
+  @top-right { content: "Notes"; font: 9pt Cambria, Georgia, serif; color: #555; } }
+section.note { page: note; zoom: ${PAGE.notesZoom}; }
+.note-mark { font-size: 2pt; line-height: 2pt; height: 2pt; margin-bottom: -2pt; color: #fff; }
+${notesCss}
+${PAGE.sideways ? SIDEWAYS_NOTES_CSS : ""}</style></head><body>
+${curlyProse(linkDefs(notesBody, NOTE_LINK)).replace(/<section class="note">/g,
+  '$&<div class="note-mark">NOTESTARTMARK</div>')}
+</body></html>
+`);
+  console.log(`wrote ${notesHtmlPath}`);
+}
 
 if (!process.argv.includes("--html-only")) {
   const browsers = [
@@ -577,23 +595,9 @@ if (!process.argv.includes("--html-only")) {
     print(htmlPath, printed);
     if (withNotes) {
       // Each note page goes right after the code page it annotates.
-      const { html: notesBody, anchors, css: notesCss, listings, positions, figures } = notesData;
-      const notesHtmlPath = resolve(outDir, `notes${PAGE.suffix}.html`);
+      const { anchors, listings, positions, figures } = notesData;
       const notesPdf = resolve(outDir, `notes${PAGE.suffix}.pdf`), anchorsPath = resolve(outDir, `notes${PAGE.suffix}.json`);
       const pagesPath = resolve(outDir, `note-pages${PAGE.suffix}.json`);
-      writeFileSync(notesHtmlPath, `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Pedagog notes</title>
-<style>${CSS}
-@page note { @top-left { content: "Pedagog"; font: italic 9pt Cambria, Georgia, serif; color: #555; }
-  @top-right { content: "Notes"; font: 9pt Cambria, Georgia, serif; color: #555; } }
-section.note { page: note; zoom: ${PAGE.notesZoom}; }
-.note-mark { font-size: 2pt; line-height: 2pt; height: 2pt; margin-bottom: -2pt; color: #fff; }
-${notesCss}
-${PAGE.sideways ? SIDEWAYS_NOTES_CSS : ""}</style></head><body>
-${curlyProse(linkDefs(notesBody, NOTE_LINK)).replace(/<section class="note">/g,
-  '$&<div class="note-mark">NOTESTARTMARK</div>')}
-</body></html>
-`);
       const links = [...listings.map((l) => ({ label: `Listing ${l.n}`, k: l.k })),
         ...[...positions, ...figures].map((p) => ({ label: `Fig. ${p.n}`, k: p.k }))];
       writeFileSync(anchorsPath, JSON.stringify({ anchors, lines, clean: cleanBreaks(), links,

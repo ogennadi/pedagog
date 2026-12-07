@@ -1,5 +1,5 @@
 // The manual's Part IV: sketches of popular engine features, each as a few [from, to] edits to
-// engine-noprose.ts. They are shown, not run or measured; they become real libraries later.
+// engine-book.ts. They are shown, not run or measured; they become real libraries later.
 
 export const EXTENSIONS = [
   {
@@ -26,8 +26,8 @@ Each ply remembers its last such move, the killer, and tries it right after the 
     edits: [
       ["  stopped = false;\n  rootDepth = 0;\n",
         "  stopped = false;\n  rootDepth = 0;\n  killers: Move[] = [];   // by ply: the last quiet move to cut off\n"],
-      ["for (const move of orderMoves(pos, generateMoves(pos))) {",
-        "for (const move of orderMoves(pos, generateMoves(pos), this.killers[ply])) {"],
+      ["for (const move of orderMoves(pos, rules.generateMoves(pos))) {",
+        "for (const move of orderMoves(pos, rules.generateMoves(pos), this.killers[ply])) {"],
       ["          if (raisedAlpha >= beta) break;",
         "          if (raisedAlpha >= beta) {\n            if (!isCapture(pos, move)) this.killers[ply] = move;\n            break;\n          }"],
       [`function orderMoves(pos: Position, moves: Pv): Move[] {
@@ -48,19 +48,20 @@ Each ply remembers its last such move, the killer, and tries it right after the 
 taken back. Quiescence search goes on from each leaf with captures only, until none is worth making. The side
 to move may also &ldquo;stand pat&rdquo;, keeping the static evaluation, so it never has to capture.`,
     edits: [
-      ["    if (atLeaf) return { score: evaluate(pos), pv: NO_LINE };",
+      ["    if (atLeaf) return { score: rules.evaluate(pos), pv: NO_LINE };",
         "    if (atLeaf) return { score: this.quiesce(pos, alpha, beta, ply), pv: NO_LINE };"],
       ["  /* Does the player fail to notice `move`,",
         `  /* Captures only, from a leaf until the position is quiet; the side
      to move may stand pat on the static evaluation instead. */
   quiesce(pos: Position, alpha: Score, beta: Score, ply: number): Score {
     if (this.countNodeAndCheckStop()) return 0;
-    const standPat = evaluate(pos);
+    const { rules } = pos;
+    const standPat = rules.evaluate(pos);
     if (standPat >= beta || ply >= MAX_PLY - 1) return standPat;
     let best = standPat, raised = Math.max(alpha, standPat);
-    for (const move of orderMoves(pos, generateMoves(pos))) {
+    for (const move of orderMoves(pos, rules.generateMoves(pos))) {
       if (!isCapture(pos, move)) break; // captures come first
-      const next = makeMove(pos, move);
+      const next = rules.makeMove(pos, move);
       if (next === null) continue;
       const score = -this.quiesce(next, -beta, -raised, ply + 1);
       if (this.stopped) return 0;

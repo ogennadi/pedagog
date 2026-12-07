@@ -1,7 +1,6 @@
-// The manual's pages, in reading order, around the noprose book's notes (print-notes.js, as patched by
-// engine-manual/build-pdf.js). manualBook(codeOrder, helpers) takes the notes sorted by their code and returns
-// every page of Parts I–V: an opener per part (s.part0, listed on the title page), then its sheets. The code
-// itself follows them, undivided.
+// The book's own pages around its notes (print-notes.js, as patched by build-pdf.js). manualBook(codeOrder,
+// helpers) takes the notes sorted by their code and returns every note page in order: the quick start, the notes
+// on each section of the code (placed after it by note-pages.py), then Appendices A–C, each with an opener.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { EXTENSIONS } from "./extensions.js";
@@ -32,8 +31,8 @@ const sh = (text) => `<pre class="sh">${text.split("\n").map((l) =>
 
 function opener(number, title, about) {
   return {
-    anchor: ANCHOR, part0: { number, title, about },
-    html: `${CSS}<div class="opener"><div class="num">PART ${number}</div><h1>${title}</h1><p>${about}</p></div>`,
+    anchor: ANCHOR, opener: true,
+    html: `${CSS}<div class="opener"><div class="num">APPENDIX ${number}</div><h1>${title}</h1><p>${about}</p></div>`,
   };
 }
 const page = (html) => ({ anchor: ANCHOR, html: `${CSS}<div class="manual">${html}</div>` });
@@ -115,7 +114,7 @@ plays, the bench node count stays the same; if it should, measure it with <code>
 function extendingIntro() {
   return page(`<h2>Adding a feature</h2>
 <p>Pedagog leaves out most of what makes engines strong, on purpose, so the code stays short. Each of the following
-pages sketches one popular feature as edits to the code in Part V: the lines struck through are replaced by the bold
+pages sketches one popular feature as edits to the code: the lines struck through are replaced by the bold
 ones. The sketches show the shape of each change; they are not yet tested or rated, and will become libraries of
 their own.</p>
 <table class="kv">${EXTENSIONS.map((x) => `<tr><td>${x.key}</td><td>${x.title}</td></tr>`).join("")}</table>
@@ -143,31 +142,75 @@ ${diff.map((d) => `<pre class="diff">${d}</pre>`).join("\n")}
 
 function readingCode() {
   return page(`<h2>Reading the listing</h2>
-<p>The code follows in full, in the order of the file, with nothing between its pages. Each section opens on a right-hand
-page with its call tree. The numbers in the margin are line numbers; the prose between <code>/*</code> and
+<p>The code is set in full, in the order of the file, in three sections; the notes on a section follow its code.
+Each section opens on a right-hand page with its call tree and a list of its figures. The numbers in the margin are line numbers; the prose between <code>/*</code> and
 <code>*/</code> is the file&rsquo;s own comments. The index at the back lists every type, class and function, with its
 page.</p>
 <h3>Typing it back in</h3>
 <p>Every line on a code page, running head and folio included, is TypeScript. Scan the pages with an OCR program that
 keeps the layout, pages separated by form feeds, and read them back:</p>
-${sh(`bun extra/variants/engine-noprose/unscan.js scan.txt --out engine.ts`)}
+${sh(`bun extra/variants/engine-book/unscan.js scan.txt --out engine.ts`)}
 <p>The four hex digits after &ldquo;checksum&rdquo; at the foot of each code page are a checksum of that page&rsquo;s
 code; <code>unscan.js</code> names any page that reads differently, so only that page needs checking.</p>`);
 }
 
-export function manualBook(codeOrder, { engine, escape }) {
+function quickStart() {
+  return page(`<h2>Quick start</h2>
+<p>Pedagog is a chess engine in one TypeScript file, <code>engine.ts</code>, that runs under Bun. Install Bun, fetch
+the repository and run the tests:</p>
+${sh(`powershell -c "irm bun.sh/install.ps1 | iex"   # Windows
+curl -fsSL https://bun.sh/install | bash        # macOS, Linux
+git clone https://github.com/ogennadi/pedagog
+cd pedagog
+bun install
+bun test`)}
+<p>Then play it, in one of three ways:</p>
+${sh(`bun engine.ts                       # UCI in the terminal: uci, go depth 5
+bun build --compile engine.ts --outfile pedagog.exe   # for a chess GUI
+bun run web                         # the web app on localhost:8080`)}
+<p><code>setoption name Skill_Level value N</code> sets its strength, from 1 (random moves) to 10 (about 1755 Elo).</p>
+<h3>This book</h3>
+<p>The code follows, in three sections: S1 Search, S2 Chess Rules and S3 UCI. Each opens on a right-hand page with
+its call tree and a list of its figures; the notes on a section come after its code. A note&rsquo;s
+&ldquo;line N&rdquo; is a link to that line, and a section heading&rsquo;s &ldquo;notes p. N&rdquo; to its first
+note. The appendices cover using the engine (Appendix A), the development tools (B), and features it leaves out (C).</p>`);
+}
+
+// The sections of the code, from the title comment's table of contents and the banners: [{ id, name, at }].
+function codeSections(lines) {
+  const names = new Map(lines.slice(0, 30).map((l) => l.match(/^\s+(S\d)\s{2,}(.+?)\s{2,}/)).filter(Boolean)
+    .map(([, id, name]) => [id, name]));
+  return lines.flatMap((line, i) => {
+    const m = /^ {3}(S\d)\s{2}/.exec(line);
+    return m && lines[i - 1]?.startsWith("/* =====") ? [{ id: m[1], name: names.get(m[1]), at: i }] : [];
+  });
+}
+
+// Every page of the book besides the code, in order, each with
+//   place: "front" (after the title page), "back" (after the code), or none: after its anchor's section;
+//   head: its running head; and, for a contents entry, entry: { number, title, about }.
+export function manualBook(codeOrder, { engine, escape, lines }) {
+  const sections = codeSections(lines);
+  const sectionOf = (anchor) => {
+    const at = lines.findIndex((l) => l.includes(anchor));
+    return sections.filter((s) => s.at <= at).at(-1);
+  };
+  const back = (head, sheets) => sheets.map((s) => ({ ...s, place: "back", head }));
   const developing = codeOrder.filter((s) => s.part === "developing");
-  const works = codeOrder.filter((s) => s.part !== "developing");
+  const works = codeOrder.filter((s) => s.part !== "developing").map((s) => {
+    const sec = sectionOf(s.anchor);
+    return { ...s, head: `${sec.id}  ${sec.name} \u00b7 notes` };
+  });
+  const appendix = (number, title, about) => ({ ...opener(number, title, about), entry: { number, title, about } });
   return [
-    opener("I", "Using", "Installing Pedagog, running it in a terminal or a chess GUI, and the web app."),
-    install(), running({ engine, escape }), webApp(),
-    opener("II", "Developing", "The tools for changing the engine and measuring what a change does."),
-    devEnv(), ...developing,
-    opener("III", "How it works", "Each part of the engine, in the order of the code."),
+    { ...quickStart(), place: "front", head: "Quick start",
+      entry: { number: "", title: "Quick start", about: "Install, test and play" } },
     ...works,
-    opener("IV", "Extending", "Popular features Pedagog leaves out, and how each could be added."),
-    extendingIntro(), ...EXTENSIONS.map((x) => extension(x, escape)),
-    opener("V", "The code", "engine.ts, whole and undivided."),
-    readingCode(),
+    ...back("Appendix A  Using", [appendix("A", "Using", "Installing Pedagog, running it in a terminal or a chess GUI, and the web app."),
+      install(), running({ engine, escape }), webApp(), readingCode()]),
+    ...back("Appendix B  Developing", [appendix("B", "Developing", "The tools for changing the engine and measuring what a change does."),
+      devEnv(), ...developing]),
+    ...back("Appendix C  Extending", [appendix("C", "Extending", "Popular features Pedagog leaves out, and how each could be added."),
+      extendingIntro(), ...EXTENSIONS.map((x) => extension(x, escape))]),
   ];
 }

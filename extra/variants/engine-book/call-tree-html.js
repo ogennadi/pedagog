@@ -22,7 +22,7 @@ ul.ct .at { color: #888; font-size: 0.85em; font-variant-numeric: tabular-nums; 
 .prose p.ct-head { margin: 0.4em 0 0; }
 `;
 
-const HEAD = "Calls within this section:";
+const HEAD = "Calls within this section, in alphabetical order:";
 const CHILD = /^((?:\| {3}| {4})*)[|`]-- (.*)$/;
 const ENTRY = /^(start-up|.+?\(\))(?:\s+\((above|recursive)\))?(?:\s+<- (.*))?$/;
 const names = (text) => text.split(",").map((t) => t.trim()).filter((t) => t !== "");

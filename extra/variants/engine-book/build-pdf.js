@@ -1,10 +1,10 @@
-// The 6x9 book of engine-noprose.ts:  bun extra/variants/engine-noprose/build-pdf.js
-// Writes engine-noprose-6x9.pdf beside this file, on portrait 6x9 pages (print-engine.js --6x9).
+// The 6x9 book of engine-book.ts:  bun extra/variants/engine-book/build-pdf.js
+// Writes engine-book-6x9.pdf beside this file, on portrait 6x9 pages (print-engine.js --6x9).
 // print-engine.js typesets the engine.ts beside its tools, so this copies the tools into a scratch tree,
-// puts engine-noprose.ts there as engine.ts and patches the tools there (the notes re-anchored on code, as
+// puts engine-book.ts there as engine.ts and patches the tools there (the notes re-anchored on code, as
 // their prose anchors are gone). Nothing in the repo is modified but the PDF written here.
-// Its own note pages (glossary, measurements) are in notes-noprose.js. Other books build on this one through
-// buildBook() (engine-manual/build-pdf.js), with patches of their own applied after these.
+// Its own note pages (glossary, measurements) are in notes-book.js. Other books build on this one through
+// buildBook() (engine-book/build-pdf.js), with patches of their own applied after these.
 import { copyFileSync, cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -26,14 +26,14 @@ const ANCHORS = {
   "Colours are 0 and 1": "function opponent(",
   "draft and ply move in opposite": "class Search {",
   "The Universal Chess Interface": "interface Session",
-  // now() moved to S5 in this book; the note on packed values follows the move helpers in S4.
+  // now() is in S3 in this book; the note on packed values follows the move helpers in S2.
   "function now(": "function parseSquare(",
 };
 // Layout fixes for this book only, as [from, to] in print-notes.js; each must match once.
 const PATCHES = [
-  // This book's own notes: glossary and measurements (notes-noprose.js).
+  // This book's own notes: glossary and measurements (notes-book.js).
   [`import { engineJs } from "./engine-js.js";`,
-    `import { engineJs } from "./engine-js.js";\nimport { noproseSheets, edgeSamples } from "../variants/engine-noprose/notes-noprose.js";`],
+    `import { engineJs } from "./engine-js.js";\nimport { noproseSheets, edgeSamples } from "../variants/engine-book/notes-book.js";`],
   ["const sheets = [boardLayout(),", "const sheets = [...noproseSheets({ lines, figcap, ref, escape, thousands, enginePath, "
     + "engineJs, createContext, runInContext }), boardLayout(),"],
   // Steps from the edge of the board, under the 0x88 board figure.
@@ -91,14 +91,14 @@ table.bits td.a1 { background: #fff; }`],
   ["for the capture Black overlooks and the move it plays.", "for the capture White overlooks and the move it plays."],
   ["the same position, Black&rsquo;s search drops ${unseen.map(S).join(\" and \")} at the root, and\nbelow ${S(nxe4.u)} imagines a White who never plays",
     "the same position, White&rsquo;s search drops ${unseen.length} moves at the root, and\nbelow ${S(nxe4.u)} imagines a Black who never plays"],
-      // No Zobrist hashing: positionKey() (S2) folds the board into a key with mix32(), so the xorshift and
+      // No Zobrist hashing: positionKey() (S1) folds the board into a key with mix32(), so the xorshift and
   // Zobrist notes go, and the notes that mentioned them are reworded.
   ["bitsMixing(), bitsXorshift(), depthPly(), constants(), determinism(), levelRating(),",
     "bitsMixing(), depthPly(), constants(), determinism(), levelRating(),"],
-  // levelRating() reads this book's own cache: engine-noprose.ts's level 3, written by rating-cache.js here.
+  // levelRating() reads this book's own cache: engine-book.ts's level 3, written by rating-cache.js here.
   ['readFileSync(resolve(root, "extra", "tools", "rating-cache.json"), "utf8")',
-    'readFileSync(resolve(root, "extra", "variants", "engine-noprose", "rating-cache.json"), "utf8")'],
-  ['"bun extra/tools/rating-cache.js (see its header)"', '"bun extra/variants/engine-noprose/rating-cache.js (see its header)"'],
+    'readFileSync(resolve(root, "extra", "variants", "engine-book", "rating-cache.json"), "utf8")'],
+  ['"bun extra/tools/rating-cache.js (see its header)"', '"bun extra/variants/engine-book/rating-cache.js (see its header)"'],
   ["the results are cached (<code>rating-cache.json</code>, beside\n<code>match.js</code>)",
     "the results are cached (<code>rating-cache.json</code>, beside\nthis book&rsquo;s <code>build-pdf.js</code>)"],
   ["searchCompare(), perftCompare(), zobristCompare(), mixCompare(),", "searchCompare(), perftCompare(), mixCompare(),"],
@@ -122,13 +122,41 @@ table.bits td.a1 { background: #fff; }`],
     + '<p class="ref">${link("https://www.jstatsoft.org/article/view/v008i14", "Marsaglia, &ldquo;Xorshift RNGs&rdquo;, '
     + 'Journal of Statistical Software 8(14), 2003")}<br>\n'
     + '${link("https://en.wikipedia.org/wiki/Xorshift", "Wikipedia: Xorshift")}</p>', ""],
+  // The search's comparison with Wikipedia's negamax, quoting this engine's lines: the rules come with the position.
+  ['["+", [], ["if (this.countNodeAndCheckStop()) return STOPPED;"], "Node count, clock and stop request."],',
+    '["+", [], ["const { rules } = pos;"], "The position&rsquo;s rules: chess, or a variant."],\n'
+    + '        ["+", [], ["if (this.countNodeAndCheckStop()) return STOPPED;"], "Node count, clock and stop request."],'],
+  ['["+", [], ["if (ply > 0 && isDraw(pos)) return { score: DRAW, pv: NO_LINE };"], "Repetition and the fifty-move rule."],',
+    '["+", [], ["if (ply > 0) {", "  const end = rules.endScore(pos, ply);", "  if (end !== null) return { score: end, pv: NO_LINE };",'
+    + ' "  if (rules.isDraw(pos)) return { score: DRAW, pv: NO_LINE };"],\n'
+    + '          "A game already over: a variant&rsquo;s win or loss, or a draw (repetition, the fifty-move rule)."],'],
+  ['"if (atLeaf) return { score: evaluate(pos), pv: NO_LINE };"]', '"if (atLeaf) return { score: rules.evaluate(pos), pv: NO_LINE };"]'],
+  ['["for (const move of orderMoves(pos, generateMoves(pos))) {"]', '["for (const move of orderMoves(pos, rules.generateMoves(pos))) {"]'],
+  ['["const next = makeMove(pos, move);",', '["const next = rules.makeMove(pos, move);",'],
+  ["<code>makeMove()</code> returns null when the king would be left in check.",
+    "<code>makeMove()</code> returns null for an illegal move (in chess, one that leaves the king in check)."],
+  ['"  return { score: inCheck(pos) ? -MATE + ply : DRAW, pv: NO_LINE };"],\n'
+    + '          "Checkmate or stalemate. <code>-MATE + ply</code> makes a nearer mate score higher for the winner."],',
+    '"  return { score: rules.noLegalMoveScore(pos, ply), pv: NO_LINE };"],\n'
+    + '          "The rules score it: in chess, checkmate (<code>-MATE + ply</code>, so a nearer mate scores higher for the winner) or stalemate."],'],
+  ['"  return { score: evaluate(pos), pv: NO_LINE };"],\n          "The skill overlooked',
+    '"  return { score: rules.evaluate(pos), pv: NO_LINE };"],\n          "The skill overlooked'],
+  // ...and the perft comparison: a game a variant has ended has no moves.
+  ['["~", [], ["  let count = 0;"]],',
+    '["+", [], ["  const { rules } = pos;", "  if (rules.endScore(pos, 0) !== null) return 0;"],\n'
+    + '          "A game a variant has already ended has no moves to count."],\n'
+    + '        ["~", [], ["  let count = 0;"]],'],
+  ['["  for (const move of generateMoves(pos)) {"]', '["  for (const move of rules.generateMoves(pos)) {"]'],
+  ['["    const next = makeMove(pos, move);"]', '["    const next = rules.makeMove(pos, move);"]'],
 ];
 // The same for print-engine.js: the call-tree panel, and a name() in a monospace comment block (the call trees)
 // links to its declaration.
 const PRINTER_PATCHES = [
+  // Note pages less shrunk than the 6x9 default (0.7), for larger text in figures and prose.
+  ['code: 7.6, notesZoom: 0.7,', 'code: 7.6, notesZoom: 0.9,'],
   // Each section's call tree typeset like a table of contents (call-tree-html.js).
   ['import { notes } from "./print-notes.js";', 'import { notes } from "./print-notes.js";\n'
-    + 'import { callTreeCss, callTreeHtml } from "../variants/engine-noprose/call-tree-html.js";'],
+    + 'import { callTreeCss, callTreeHtml } from "../variants/engine-book/call-tree-html.js";'],
   ['parts.push(`<div class="prose">${proseHtml(s.rest)}</div>`);',
     'parts.push(`<div class="prose">${callTreeHtml(s.rest, { proseHtml, escape, indentOf, declarationLine })}</div>`);'],
   // Scannable code pages (scan.py, unscan.js): every printed line is TypeScript. A comment set as prose opens with a
@@ -156,7 +184,7 @@ function closeComment(html) {
 }
 
 // You are here: the whole source as one strip under a section's heading, a linked segment per section sized by
-// its lines (the title comment counts with S0), this section's dark. It is inside the heading's comment.
+// its lines (the title comment counts with the first section), this section's dark. It is inside the heading's comment.
 function sourceBar(current, close) {
   const starts = toc.map((t) => lines.findIndex((line, i) => SECTION.test(line) && line.trim().startsWith(t.id) &&
     i > 0 && /^\\/\\* =+/.test(lines[i - 1])));
@@ -217,7 +245,7 @@ function identifierUses() {
     return n !== undefined && n.parent === file;
   };
   const linked = (d) => ts.isFunctionDeclaration(d) || ts.isClassDeclaration(d) || ts.isInterfaceDeclaration(d)
-    || ts.isTypeAliasDeclaration(d) || ts.isMethodDeclaration(d)
+    || ts.isTypeAliasDeclaration(d) || ts.isMethodDeclaration(d) || ts.isMethodSignature(d)
     || ((ts.isVariableDeclaration(d) || ts.isBindingElement(d)) && topVar(d));
   const target = new Int32Array(source.length);
   const top = new Map();
@@ -225,7 +253,7 @@ function identifierUses() {
     if (ts.isIdentifier(node)) {
       const d = checker.getSymbolAtLocation(node)?.declarations?.[0];
       if (d && linked(d) && d.name && d.getSourceFile() === file) {
-        if (!ts.isMethodDeclaration(d)) top.set(node.text, lineAt(d.name));
+        if (!ts.isMethodDeclaration(d) && !ts.isMethodSignature(d)) top.set(node.text, lineAt(d.name));
         if (d.name !== node) target.fill(lineAt(d.name), node.getStart(file), node.getEnd());
       }
     }
@@ -269,9 +297,9 @@ function identifierUses() {
 }
 function linkDefs(html, base = "") {`],
   // The appendix (appendix/engines-appendix.js): a page or more per engine, before the indexes.
-  ['import { callTreeCss, callTreeHtml } from "../variants/engine-noprose/call-tree-html.js";',
-    'import { callTreeCss, callTreeHtml } from "../variants/engine-noprose/call-tree-html.js";\n'
-    + 'import { engineAppendix } from "../variants/engine-noprose/appendix/engines-appendix.js";\n'
+  ['import { callTreeCss, callTreeHtml } from "../variants/engine-book/call-tree-html.js";',
+    'import { callTreeCss, callTreeHtml } from "../variants/engine-book/call-tree-html.js";\n'
+    + 'import { engineAppendix } from "../variants/engine-book/appendix/engines-appendix.js";\n'
     + "const appendix = engineAppendix();"],
   ["<style>${CSS}</style></head><body>", "<style>${CSS}${appendix.css}</style></head><body>"],
   ["${withNotes ? listingsIndex(pages)", "${appendix.html}\n${withNotes ? listingsIndex(pages)"],
@@ -302,14 +330,17 @@ const patched = (text, patches) => patches.reduce((t, [rawFrom, to]) => {
 // The book, written to outPath. The other books' patches (each [from, to], matching once) apply after these;
 // dirs are copied into the scratch tree beside this one, under the same paths.
 export function buildBook({
-  outPath = resolve(here, "engine-noprose-6x9.pdf"), stageName = "engine-noprose-build", dirs = [],
+  outPath = resolve(here, "engine-book-6x9.pdf"), stageName = "engine-book-build", dirs = [],
   notesPatches = [], printerPatches = [], notePagesPatches = [],
 } = {}) {
-  if (!checkTrees(resolve(here, "engine-noprose.ts")).ok)
-    throw new Error("the call trees differ from the code: bun extra/variants/engine-noprose/call-trees.js --write");
+  if (!checkTrees(resolve(here, "engine-book.ts")).ok)
+    throw new Error("the call trees differ from the code: bun extra/variants/engine-book/call-trees.js --write");
   // The book is built in a scratch copy of the repo's layout, so no file in the repo is changed. It sits
   // under node_modules, so the tools still find typescript there.
   const stage = resolve(root, "node_modules", ".cache", stageName);
+  process.env.PEDAGOG_FIGURE_CACHE = resolve(root, "node_modules", ".cache", "pedagog-figures");
+  // The dev tools' sample runs (notes-book.js) run in the repo itself, not the scratch copy.
+  process.env.PEDAGOG_REPO_ROOT = root;
   const staged = (path) => resolve(stage, relative(root, path));
   const copyIn = (path, filter) => cpSync(path, staged(path), { recursive: true, filter });
   rmSync(stage, { recursive: true, force: true });
@@ -321,14 +352,24 @@ export function buildBook({
     copyIn(resolve(root, "extra", "web", "vendor", "chess.mjs"));
     copyIn(resolve(root, "extra", "variants", "engine-classic", "engine-classic.ts"));
     [here, ...dirs].forEach((dir) => copyIn(dir, (path) => !path.endsWith(".pdf")));
-    copyFileSync(resolve(here, "engine-noprose.ts"), staged(enginePath));
+    copyFileSync(resolve(here, "engine-book.ts"), staged(enginePath));
     const notes = readFileSync(notesPath, "utf8");
     const anchored = Object.entries(ANCHORS).reduce((text, [from, to]) => text.split(from).join(to), notes);
     writeFileSync(staged(notesPath), patched(anchored, [...PATCHES, ...notesPatches]));
     writeFileSync(staged(printerPath), patched(readFileSync(printerPath, "utf8"), [...PRINTER_PATCHES, ...printerPatches]));
     writeFileSync(staged(notePagesPath), patched(readFileSync(notePagesPath, "utf8"), [...NOTE_PAGES_PATCHES, ...notePagesPatches]));
-    const run = spawnSync(process.execPath, [staged(printerPath), "--6x9"], { cwd: stage, encoding: "utf8" });
+    const preview = process.argv.includes("--preview");
+    const run = spawnSync(process.execPath, [staged(printerPath), "--6x9", ...(preview ? ["--html-only"] : [])],
+      { cwd: stage, encoding: "utf8" });
     if (run.status !== 0) throw new Error(`print-engine.js failed:\n${run.stderr.slice(-2000)}`);
+    if (preview) {
+      // The code and note pages as HTML, unprinted: seconds instead of a minute, to check a figure or the layout.
+      const dir = resolve(root, "print", `${stageName.replace(/-build$/, "")}-preview`);
+      mkdirSync(dir, { recursive: true });
+      ["engine-6x9.html", "notes-6x9.html"].forEach((f) => copyFileSync(resolve(staged(bookPath), "..", f), resolve(dir, f)));
+      console.log(`wrote ${resolve(dir, "notes-6x9.html")} and engine-6x9.html beside it`);
+      return;
+    }
     copyFileSync(staged(bookPath), outPath);
     const stamp = spawnSync("python", [resolve(here, "scan.py"), "stamp", outPath], { encoding: "utf8" });
     if (stamp.status !== 0) throw new Error(`scan.py stamp failed:\n${stamp.stderr.slice(-2000)}`);
@@ -338,4 +379,201 @@ export function buildBook({
   }
 }
 
-if (import.meta.main) buildBook();
+// print-notes.js: the notes in the manual's order, and where each part opens.
+const notesPatches = [
+  ['import { noproseSheets, edgeSamples } from "../variants/engine-book/notes-book.js";',
+    'import { noproseSheets, edgeSamples } from "../variants/engine-book/notes-book.js";\n'
+    + 'import { manualBook } from "../variants/engine-book/manual-sheets.js";\n'
+    + 'import { dataSheets, centreRings, psqEquations } from "../variants/engine-book/data-sheets.js";'],
+  // The centre rings (data-sheets.js) first, then each piece's heatmaps with its equations.
+  ['${heat(type, 1, scale)}</div></div>`;',
+    '${heat(type, 1, scale)}</div>${psqEquations(lines)[type]}</div>`;'],
+  ['<div class="psq">${groups.join("")}</div>\n<p class="small">',
+    '<style>.psq .eq { font: 8pt Georgia, serif; line-height: 1.35; margin: 0.15em 0 0.2em; }\n'
+    + '.psq .eq .srcln { color: #777; font-size: 0.85em; margin-left: 0.4em; } .rings-cap .figcap { margin-top: 0; }\n'
+    + '.disp { display: block; text-align: center; font: 9pt Georgia, serif; margin: 0.35em 0; }\n'
+    + '.disp .frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; margin: 0 0.1em; }\n'
+    + '.disp .frac > span:first-child { border-bottom: 0.5pt solid #000; padding: 0 0.2em 0.05em; } .disp .frac > span + span { padding-top: 0.05em; }\n'
+    + '.disp .fl { font-size: 2.1em; vertical-align: middle; line-height: 1; font-weight: 200; }</style>\n'
+    + '<div class="rings-cap" style="display: flex; gap: 12pt; align-items: center; margin: 0.4em 0 0.6em">'
+    + '${centreRings()}<div>${figcap("rings", `<code>centre</code> in <code>psqBonus()</code> (<span class="srcln">lines ${lineOf("const fromCentre =")}</span>&ndash;${lineOf("const centre = 3 -")}), '
+    + '3 on the four centre squares, 0 on the rim:'
+    + '<span class="disp"><i>centre</i> = 3 &#8722; <span class="fl">&lfloor;</span><span class="frac"><span>max(|2<i>f</i> &#8722; 7|, |2<i>r</i> &#8722; 7|) &#8722; 1</span><span>2</span></span><span class="fl">&rfloor;</span></span>'
+    + 'Files and ranks count from 0: <i>f</i> = 0&hellip;7 for a&hellip;h, '
+    + '<i>r</i> = 0&hellip;7 for ranks 1&hellip;8, so <i>r</i> is one less than the rank. <i>undeveloped</i> = &#8722;10 if <i>r</i> = 0, else 0. '
+    + 'Knights, bishops, queens and the endgame king are scored by ring alone, so their tables below are these rings scaled.`)}</div></div>\n'
+    + '<div class="psq">${groups.join("")}</div>\n<p class="small">'],
+  ["const sheets = [...noproseSheets(", "const codeOrder = [...dataSheets({ root, lines, figcap, ref, escape, thousands, board }), ...noproseSheets("],
+  [".sort((a, b) => lineOf(a.anchor) - lineOf(b.anchor));",
+    ".sort((a, b) => lineOf(a.anchor) - lineOf(b.anchor));\n  const sheets = manualBook(codeOrder, { engine, escape, lines });"],
+  ["html, anchors: sheets.map((s) => s.anchor), css: CSS,",
+    "html, anchors: sheets.map((s) => s.anchor), css: CSS,\n"
+    + "    heads: sheets.map((s) => s.head ?? \"\"), openers: sheets.flatMap((s, k) => s.opener ? [k] : []),\n"
+    + "    place: sheets.map((s) => s.place ?? null), entries: sheets.flatMap((s, k) => s.entry ? [{ k, place: s.place, ...s.entry }] : []),\n"
+    + "    code: sheets.flatMap((s, k) => s.place === undefined ? [k] : []),"],
+];
+
+// print-engine.js: the contents (the quick start, the code's sections, the appendices, by page); the notes' running
+// heads; where note-pages.py puts each note.
+const printerPatches = [
+  ["function titlePage() {", "const entryRows = (pages, place) => notesData.entries.filter((e) => e.place === place)\n"
+    + "  .map((e) => `<tr><td class=\"sid\">${e.number}</td><td>${e.title}</td><td class=\"about\">${e.about}</td>`\n"
+    + "    + `<td class=\"at\">${pages[e.k] ? `p.&nbsp;${pages[e.k]}` : \"\"}</td></tr>\\n`).join(\"\");\nfunction titlePage(pages = []) {"],
+  ["${titlePage()}", "${titlePage(pages)}"],
+  ["<th>line</th></tr>\n${rows}", "<th></th></tr>\n${entryRows(pages, \"front\")}${rows}${entryRows(pages, \"back\")}"],
+  ['<a href="#${t.id}">${startLine(t.id)}</a>', '<a href="#${t.id}">line&nbsp;${startLine(t.id)}</a>'],
+  // The engines' appendix follows Appendices A-C.
+  ['<tr><td></td><td><a href="#appendix">Appendix</a></td>', '<tr><td class="sid">D</td><td><a href="#appendix">Engines</a></td>'],
+  ['@top-right { content: "Notes";', '@top-right { content: "Manual";'],
+  // Running heads by part (parts.js), and cross-references: a sheet's "line N" links to the code, and each code
+  // section's heading gives the page of its first note.
+  ['import { notes } from "./print-notes.js";',
+    'import { notes } from "./print-notes.js";\nimport { partPages, linkLines, lineTargets, codeIds, sectionNotes, noteLink, sectionFigures, SECTION_FIGURES_CSS }'
+    + ' from "../variants/engine-book/parts.js";'],
+  ["function render() {", "function render(pages = []) {\n"
+    + "  const noted = sectionNotes({ toc, lines, section: SECTION, anchors: notesData.anchors, code: notesData.code, pages });\n"
+    + "  const figuresOf = sectionFigures({ toc, lines, section: SECTION, notesData, pages });"],
+  // Under each section's call tree, the figures in its notes.
+  ['parts.push(`<div class="prose">${closeComment(tree)}</div>`);', 'parts.push(`<div class="prose">${closeComment(tree + figuresOf(s.id))}</div>`);'],
+  ["a.def, a.use { color: inherit; text-decoration: none; }", "a.def, a.use { color: inherit; text-decoration: none; }\n${SECTION_FIGURES_CSS}"],
+  ['<span class="at">line ${seg.start + 1}</span></h2>',
+    '<span class="at">line ${seg.start + 1}${noted[s.id] ? ` &middot; ${noteLink(noted[s.id].k, `notes p.&nbsp;${noted[s.id].page}`)}` : ""}</span></h2>'],
+  ["${linkDefs(render())}", "${linkDefs(render(pages))}"],
+  ['Types, classes and functions</a></td><td></td></tr></table>',
+    'Types, classes and functions</a></td><td></td></tr></table>${lineTargets(notesData.html, codeIds(render()))}'],
+  ["${curlyProse(linkDefs(notesBody, NOTE_LINK)).replace(/<section class=\"note\">/g,\n"
+    + "  '$&<div class=\"note-mark\">NOTESTARTMARK</div>')}",
+  "${curlyProse(linkDefs(linkLines(notesBody, NOTE_LINK, codeIds(render())), NOTE_LINK)).replace(/<section class=\"note\">/g,\n"
+    + "  partPages(notesData).sections('<div class=\"note-mark\">NOTESTARTMARK</div>'))}"],
+  ["section.note { page: note; zoom:", "${partPages(notesData).css}\nsection.note { page: note; zoom:"],
+  ["sideways: Boolean(PAGE.sideways), book: PAGE.size !== \"letter\" }));",
+    "sideways: Boolean(PAGE.sideways), book: PAGE.size !== \"letter\", opens: notesData.openers,\n"
+    + "        place: notesData.place, heads: notesData.heads, entries: notesData.entries }));"],
+  // One index of figures, boards among them (each with its FEN), in figure order.
+  ["listingsIndex(pages) + figuresIndex(pages) + positionsIndex(pages)", "listingsIndex(pages) + figuresIndex(pages)"],
+  ["  const rows = notesData.figures.map((f) =>\n"
+    + '    `<tr><td class="lbl">Fig.&nbsp;${f.n}</td><td>${f.caption}</td><td class="at">${pages[f.k] ?? "00"}</td></tr>`);',
+  "  const all = [...notesData.figures, ...notesData.positions].sort((a, b) => a.n - b.n);\n"
+    + "  const rows = all.map((f) => `<tr><td class=\"lbl\">Fig.&nbsp;${f.n}</td>`\n"
+    + "    + (f.fen === undefined ? `<td colspan=\"2\">${f.caption}</td>` : `<td>${f.caption}</td><td class=\"fen\">${escape(f.fen)}</td>`)\n"
+    + "    + `<td class=\"at\">${pages[f.k] ?? \"00\"}</td></tr>`);"],
+  ["<p class=\"intro\">Every figure other than a board position; numbers are pages.</p>",
+    "<p class=\"intro\">Every figure, with each board&rsquo;s FEN; numbers are pages.</p>"],
+  ['<td class="about"><a href="#figures">Every other figure</a></td><td></td></tr>\n'
+    + '<tr><td></td><td><a href="#positions">Positions</a></td><td class="about"><a href="#positions">Every board diagram, with its FEN</a></td><td></td></tr>',
+  '<td class="about"><a href="#figures">Every figure, with each board&rsquo;s FEN</a></td><td></td></tr>'],
+];
+
+// note-pages.py: the notes placed by section (place, from print-notes.js), an appendix opening on a right-hand page;
+// a note may run over several pages.
+const notePagesPatches = [
+  // The code pages' links to notes (parts.js noteLink): Chrome writes them as URIs, which the code pages lose
+  // when they are copied in; put each back as a link to the page its note landed on.
+  ["    if pages_path:", `    for i in range(source.page_count):
+        for link in source[i].get_links():
+            uri = link.get("uri") or ""
+            if uri.startswith("https://pedagog.invalid/note/") and int(uri.rsplit("/", 1)[1]) in note_at:
+                target[moved(i)].insert_link({"kind": pymupdf.LINK_GOTO, "from": link["from"],
+                                              "page": note_at[int(uri.rsplit("/", 1)[1])], "to": pymupdf.Point(0, 0)})
+    if pages_path:`],
+  ['spans = note_spans(notes, len(anchors), anchors_file.get("sideways", False))',
+    "spans = note_spans(notes, len(anchors), True)"],
+  // The quick start after the title page; each section's notes after its last code page; the appendices after
+  // the last page of code.
+  ['after =  place_notes(source, anchors, anchors_file["lines"], anchors_file["clean"])', `texts = [squash(source[i].get_text()) for i in range(source.page_count)]
+    section_pages = sorted(section_starts(source))
+    last_code = max(i for i in range(1, source.page_count) if not is_index(source[i]))
+    after = {}
+    for k, anchor in enumerate(anchors):
+        place = anchors_file["place"][k]
+        if place == "front":
+            i = 0
+        elif place == "back":
+            i = last_code
+        else:
+            found = next((i for i in range(1, last_code + 1) if squash(anchor) in texts[i]), None)
+            if found is None:
+                sys.exit(f"no page of code contains {anchor!r}")
+            i = next((s - 1 for s in section_pages if s > found), last_code)
+        after[i] = after.get(i, []) + [k]`],
+  ['        order.extend(("note", k, n) for k in after.get(i, []) for n in range(spans[k][0], spans[k][1] + 1))',
+    "        for k in after.get(i, []):\n"
+    + '            if k in anchors_file.get("opens", []) and len(order) % 2 == 1:\n'
+    + '                order.append(("blank", i, i))\n'
+    + '            order.extend(("note", k, n) for n in range(spans[k][0], spans[k][1] + 1))'],
+  // The bookmarks (book_outline below).
+  ["    outline(target, order)", "    book_outline(target, order, anchors_file, at)"],
+  ["def main(", `def book_outline(target, order, info, at):
+    """The bookmarks: the contents and the quick start; each section of the code, its subsections, then its notes
+    with their figures by number (each named as in the Figures index, the boards' FENs left out, and opening at its
+    caption); Appendices A-C; the engines' appendix (D), one engine under it each; and the indexes."""
+    clean = lambda title: re.sub(r"^/\\*\\s*|\\s*\\*/$", "", title)
+    names, n, parts = {}, None, []
+    for page in target:
+        if "Index" not in page.get_text().split("\\n")[:3]:
+            continue
+        for block in page.get_text("dict")["blocks"]:
+            for line in block.get("lines", []):
+                spans = [s for s in line["spans"] if s["text"].strip()]
+                if spans and line["bbox"][0] > 120 and all(s["font"] == "Consolas" for s in spans):
+                    continue
+                text = "".join(s["text"] for s in line["spans"]).replace("\\u00a0", " ").strip()
+                if m := re.fullmatch(r"Fig\\. (\\d+)", text):
+                    n, parts = int(m.group(1)), []
+                elif n is not None and re.fullmatch(r"\\d+", text):
+                    names[n], n = " ".join(parts), None
+                elif n is not None and text:
+                    parts.append(text)
+
+    def short(name):
+        end = next((m.start() for m in re.finditer(r"(?<!Fig)(?<=[A-Za-z)])\\.(?= |$)|(?<=[A-Za-z0-9)]):(?= |$)", name) if m.start() >= 12), len(name))
+        name = name[:end].rstrip(".")
+        return name if len(name) <= 60 else name[:name.rfind(" ", 0, 58)].rstrip(",;") + "\\u2026"
+
+    firsts = {p: key for (kind, key), p in at.items() if kind == "note"}
+    entries = {e["k"]: e for e in info.get("entries", [])}
+    toc, heads, figs, engines = [[1, "Contents", 1]], set(), set(), False
+    add = lambda level, title, p: toc.append([level, clean(title), p + 1]) if clean(title) != toc[-1][1] else None
+    for p, (kind, key, _) in enumerate(order):
+        if p == 0 or kind == "blank":
+            continue
+        if kind == "note":
+            if p in firsts and key in entries:
+                e = entries[key]
+                add(1, f"Appendix {e['number']}  {e['title']}" if e["number"] else e["title"], p)
+            elif p in firsts and info["place"][key] is None and info["heads"][key] not in heads:
+                heads.add(info["heads"][key])
+                add(2, "Notes", p)
+            if info["place"][key] is None:
+                for block in target[p].get_text("dict")["blocks"]:
+                    for line in block.get("lines", []):
+                        text = "".join(s["text"] for s in line["spans"]).replace("\\u00a0", " ")
+                        if (m := re.match(r"Fig\\. (\\d+)(?!\\d)", text)) and int(m.group(1)) in names and int(m.group(1)) not in figs:
+                            figs.add(int(m.group(1)))
+                            toc.append([3, f"Fig. {m.group(1)} {short(names[int(m.group(1))])}", p + 1,
+                                        {"kind": pymupdf.LINK_GOTO, "page": p, "to": pymupdf.Point(0, max(0, line["bbox"][1] - 6)), "zoom": 0}])
+            continue
+        page = target[p]
+        engine = "Appendix" in page.get_text("text", clip=pymupdf.Rect(0, 0, page.rect.width, TOP_MARGIN - 4)).split()
+        for title in headings(page, 15, 30):
+            if engine and not engines:
+                engines = True
+                add(1, "Appendix D  Engines", p)
+            add(2 if engine else 1, title, p)
+        for title in headings(page, 12.5, 14) if engine else headings(page, 10, 11):
+            if not title.startswith("Fig."):
+                add(3 if engine else 2, title, p)
+    target.set_toc(toc)
+    target.xref_set_key(target.pdf_catalog(), "PageMode", "/UseOutlines")
+
+
+def main(`],
+];
+
+// The data pages (data-sheets.js) read the app's books and the tests; the variants' perft summary comes in
+// with the noprose folder.
+const dataFiles = [["..", "..", "web", "books.js"], ["..", "..", "web", "book.js"],
+  ["..", "..", "tests", "rules.test.js"]].map((p) => resolve(here, ...p));
+
+buildBook({ notesPatches, printerPatches, notePagesPatches, dirs: dataFiles });
+

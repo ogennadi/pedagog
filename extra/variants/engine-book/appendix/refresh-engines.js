@@ -1,4 +1,4 @@
-// Snapshot the engines of the appendix:  bun extra/variants/engine-noprose/appendix/refresh-engines.js
+// Snapshot the engines of the appendix:  bun extra/variants/engine-book/appendix/refresh-engines.js
 // Writes engines.json and logos/ beside this file, so the book builds without the engines or their sources.
 // Each engine's source is a git checkout (default ../engine-list/.cache/src/<dir>, or ENGINE_SRC=<dir of checkouts>).
 // Its UCI output is what its binary prints for "uci" (STOCKFISH, GAIA, LC0 with MAIA_WEIGHTS), or, with no

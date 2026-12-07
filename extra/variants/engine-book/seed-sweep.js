@@ -1,11 +1,11 @@
 // Collects the Skill_Seed sweep for this book (seed-sweep.json beside this file), so building the book plays no games.
 // Level 3 against engine-classic.ts level 3, 400 games a run. First play the runs:
 //   for each SEED in 0..9:
-//     bun extra/tools/match.js L3 prev:L3 400 --engine extra/variants/engine-noprose/engine-noprose.ts \
+//     bun extra/tools/match.js L3 prev:L3 400 --engine extra/variants/engine-book/engine-book.ts \
 //       --previous-engine extra/variants/engine-classic/engine-classic.ts --option Skill_Seed=SEED --seed 43 \
 //       --concurrency 14 --out extra/tools/out/noprose-seeds --tag L3-skillSEED
 //   and Skill_Seed 0 with opening orders --seed 7, 61, 101 (--tag L3-skill0-openN);
-// then: bun extra/variants/engine-noprose/seed-sweep.js
+// then: bun extra/variants/engine-book/seed-sweep.js
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -26,7 +26,7 @@ const openings = [sweep[0], ...[7, 61, 101].map((o) => run(`L3-skill0-open${o}`)
 const { createContext, runInContext } = await import("node:vm");
 const { engineJs } = await import(resolve(here, "..", "..", "tools", "engine-js.js"));
 const context = createContext({ performance: { now: () => 0 }, console: { log() {} } });
-runInContext(engineJs(resolve(here, "engine-noprose.ts")), context);
+runInContext(engineJs(resolve(here, "engine-book.ts")), context);
 const c = runInContext("({ parseFen, think, skillFor, limitsFor, BENCH_FENS, moveToUci })", context);
 const moves = (level, seed) => c.BENCH_FENS.map((fen) => {
   const pos = c.parseFen(fen);

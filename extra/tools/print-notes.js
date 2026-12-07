@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createContext, runInContext } from "node:vm";
 import { engineJs } from "./engine-js.js";
+import { cached } from "./figure-cache.js";
 import { Chess } from "../web/vendor/chess.mjs/src/Chess.js";
 
 const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -13,11 +14,12 @@ const thousands = (n) => n.toLocaleString("en-US");
 
 export function notes(root, lines) {
   const enginePath = resolve(root, "engine.ts");
-  const engine = (input, args = []) => {
+  const engineSource = readFileSync(enginePath, "utf8");
+  const engine = (input, args = []) => cached("engine", [engineSource, args, input], () => {
     const run = spawnSync(process.execPath, [enginePath, ...args], { input, encoding: "utf8" });
     if (run.status !== 0) throw new Error(`engine.ts failed: ${run.stderr}`);
     return run.stdout.replace(/\r\n/g, "\n").trimEnd().split("\n");
-  };
+  });
   const lineOf = (text) => lines.findIndex((line) => line.includes(text)) + 1;
   const pieceDir = resolve(root, "extra", "web", "vendor", "pieces", "cburnett");
   const pieceImages = Object.fromEntries([..."PNBRQKpnbrqk"].map((c) => {

@@ -1,8 +1,8 @@
 # A book page as text, the way a layout-keeping OCR reads it, and what the build and its check do with that:
-#   python extra/variants/engine-noprose/scan.py stamp BOOK.pdf     the build: each code page's folio, "// 36 · 3f1a"
-#   python extra/variants/engine-noprose/scan.py text BOOK.pdf OUT.txt   the whole book as text, pages split by \f
-#   python extra/variants/engine-noprose/scan.py check BOOK.pdf     read the book back with unscan.js; the program
-#       must be engine-noprose.ts's (comments and spacing aside), every page's checksum must match, and both must
+#   python extra/variants/engine-book/scan.py stamp BOOK.pdf     the build: each code page's folio, "// 36 · 3f1a"
+#   python extra/variants/engine-book/scan.py text BOOK.pdf OUT.txt   the whole book as text, pages split by \f
+#   python extra/variants/engine-book/scan.py check BOOK.pdf     read the book back with unscan.js; the program
+#       must be engine-book.ts's (comments and spacing aside), every page's checksum must match, and both must
 #       print the same bench
 # Lines are rebuilt from the glyphs' baselines; monospace glyphs keep their columns (from the left margin), so the
 # code's indentation and its six-column line-number gutter survive. The checksum sits at the folio's baseline, by the
@@ -18,7 +18,7 @@ import pymupdf
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 UNSCAN = os.path.join(HERE, "unscan.js")
-ENGINE = os.path.join(HERE, "engine-noprose.ts")
+ENGINE = os.path.join(HERE, "engine-book.ts")
 LEFT = 0.5 * 72  # the 6x9 book's left margin, where the gutter starts
 FONT = "C:/Windows/Fonts/cambria.ttc"
 GREY = (0.33, 0.33, 0.33)
@@ -113,7 +113,7 @@ def check(path):
     run = unscan(text, "--out", out, "--compare", ENGINE)
     print(run.stderr.strip())
     a, b = bench(ENGINE), bench(out)
-    print(f"bench: engine-noprose.ts {a}, read back {b}")
+    print(f"bench: engine-book.ts {a}, read back {b}")
     os.remove(out)
     return 0 if run.returncode == 0 and a == b else 1
 
