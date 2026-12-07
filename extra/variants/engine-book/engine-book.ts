@@ -1,20 +1,13 @@
-/*
-================================================================
-                      P E D A G O G
-================================================================
-================================================================
+/*                    P E D A G O G
 
-   TABLE OF CONTENTS
-   -----------------
+   CONTENTS
    S1  Search              Constants, search, skill levels, evaluation
    S2  Chess Rules         Squares, moves, draws, attacks, perft, Rules
    S3  UCI                 Sessions, options, time, bench, I/O
-================================================================
 */
 
 /* ================================================================
    S1  SEARCH
-   ================================================================
 
    Calls within this section, in alphabetical order:
 
@@ -28,13 +21,13 @@
 
      think()  <- go(), bench()
      |-- mateOrRandomMove()
-     |   |-- mix32()  (above)
+     |   |-- mix32()
      |   `-- positionKey()
-     |       `-- mix32()  (above)
+     |       `-- mix32()
      |-- overlookedRootMoves()
      |   `-- seesMove()
-     |       |-- mix32()  (above)
-     |       `-- positionKey()  (above)
+     |       |-- mix32()
+     |       `-- positionKey()
      |-- new Search()
      `-- Search.root()
          `-- Search.search()
@@ -43,7 +36,7 @@
              |-- evaluate()
              |-- orderMoves()
              |-- Search.overlooks()
-             |   `-- seesMove()  (above)
+             |   `-- seesMove()
              `-- Search.search()  (recursive)
 */
 
@@ -531,7 +524,6 @@ function evaluate(pos: Position): Score {
 
 /* ================================================================
    S2  CHESS RULES AND POSITION
-   ================================================================
 
    Calls within this section, in alphabetical order:
 
@@ -555,90 +547,90 @@ function evaluate(pos: Position): Score {
      |       |   |   |-- typeOf()
      |       |   |   `-- colourOf()
      |       |   |-- Scratch.put()
-     |       |   |   |-- typeOf()  (above)
-     |       |   |   `-- colourOf()  (above)
+     |       |   |   |-- typeOf()
+     |       |   |   `-- colourOf()
      |       |   |-- makePiece()
-     |       |   |-- typeOf()  (above)
-     |       |   `-- rankOf()  (above)
+     |       |   |-- typeOf()
+     |       |   `-- rankOf()
      |       `-- isSquareAttacked()
-     |           |-- makePiece()  (above)
+     |           |-- makePiece()
      |           `-- onBoard()
      `-- legalMoves()
          |-- generateMoves()
-         |   |-- isSquareAttacked()  (above)
-         |   |-- opponent()  (above)
-         |   |-- rankOf()  (above)
+         |   |-- isSquareAttacked()
+         |   |-- opponent()
+         |   |-- rankOf()
          |   |-- encodeMove()
-         |   |-- colourOf()  (above)
-         |   |-- typeOf()  (above)
-         |   |-- onBoard()  (above)
+         |   |-- colourOf()
+         |   |-- typeOf()
+         |   |-- onBoard()
          |   |-- isSlider()
-         |   |-- castlingRight()  (above)
+         |   |-- castlingRight()
          |   `-- hasRight()
-         `-- makeMove()  (above)
+         `-- makeMove()
 
      index64()  <- pieceSquareTables(), evaluate()
-     |-- rankOf()  (above)
-     `-- fileOf()  (above)
+     |-- rankOf()
+     `-- fileOf()
 
      isCapture()  <- orderMoves()
-     |-- moveType()  (above)
-     |-- toSq()  (above)
-     `-- promoType()  (above)
+     |-- moveType()
+     |-- toSq()
+     `-- promoType()
 
      parseMove()  <- parsePosition()
-     |-- legalMoves()  (above)
+     |-- legalMoves()
      |-- moveToUci()
-     |   |-- fromSq()  (above)
-     |   |-- rankOf()  (above)
-     |   |-- moveType()  (above)
-     |   |-- castlingRight()  (above)
-     |   |-- toSq()  (above)
-     |   |-- promoType()  (above)
-     |   |-- makePiece()  (above)
+     |   |-- fromSq()
+     |   |-- rankOf()
+     |   |-- moveType()
+     |   |-- castlingRight()
+     |   |-- toSq()
+     |   |-- promoType()
+     |   |-- makePiece()
      |   `-- squareName()
-     |       |-- fileOf()  (above)
-     |       `-- rankOf()  (above)
-     `-- moveType()  (above)
+     |       |-- fileOf()
+     |       `-- rankOf()
+     `-- moveType()
 
      perftDivide()  <- uciCommand()
-     |-- legalMoves()  (above)
+     |-- legalMoves()
      |-- perft()
-     |   |-- generateMoves()  (above)
-     |   |-- makeMove()  (above)
+     |   |-- generateMoves()
+     |   |-- makeMove()
      |   `-- perft()  (recursive)
-     |-- makeLegalMove()  (above)
-     `-- moveToUci()  (above)
+     |-- makeLegalMove()
+     `-- moveToUci()
 
      start-up
-     |-- makeSquare()  (above)
+     |-- makeSquare()
      |-- parseFen()
-     |   |-- makeSquare()  (above)
-     |   |-- typeOf()  (above)
-     |   |-- colourOf()  (above)
+     |   |-- makeSquare()
+     |   |-- typeOf()
+     |   |-- colourOf()
      |   |-- castlingFromFen()
-     |   |   |-- makeSquare()  (above)
-     |   |   |-- makePiece()  (above)
-     |   |   |-- fileOf()  (above)
-     |   |   `-- castlingRight()  (above)
+     |   |   |-- makeSquare()
+     |   |   |-- makePiece()
+     |   |   |-- fileOf()
+     |   |   `-- castlingRight()
      |   `-- parseSquare()
-     |       `-- makeSquare()  (above)
+     |       `-- makeSquare()
      |-- toFen()
-     |   |-- makeSquare()  (above)
-     |   |-- hasRight()  (above)
-     |   |-- fileOf()  (above)
+     |   |-- makeSquare()
+     |   |-- hasRight()
+     |   |-- fileOf()
      |   |-- isKingside()
-     |   `-- squareName()  (above)
-     |-- moveToUci()  (above)
-     |-- generateMoves()  (above)
-     |-- makeMove()  (above)
+     |   `-- squareName()
+     |-- moveToUci()
+     |-- generateMoves()
+     |-- makeMove()
      |-- inCheck()
-     |   |-- isSquareAttacked()  (above)
-     |   `-- opponent()  (above)
+     |   |-- isSquareAttacked()
+     |   `-- opponent()
      `-- isDraw()
          |-- drawnByRule()
          |   `-- samePosition()
-         `-- makePiece()  (above)
+         `-- makePiece()
 */
 
 /* ---- Pieces ------------------------------------------------------ */
@@ -1274,7 +1266,6 @@ const CHESS: Rules = {
 
 /* ================================================================
    S3  UCI
-   ================================================================
 
    Calls within this section, in alphabetical order:
 
@@ -1288,20 +1279,20 @@ const CHESS: Rules = {
      |   |-- setOption()
      |   |   `-- toInteger()
      |   |-- parsePosition()
-     |   |   `-- words()  (above)
+     |   |   `-- words()
      |   |-- go()
      |   |   |-- limitsFor()
      |   |   |-- parseGo()
-     |   |   |   |-- toInteger()  (above)
+     |   |   |   |-- toInteger()
      |   |   |   `-- isGoNumber()
      |   |   `-- infoLine()
      |   |       `-- isMateScore()
      |   |-- bench()
-     |   |   `-- limitsFor()  (above)
-     |   |-- toInteger()  (above)
+     |   |   `-- limitsFor()
+     |   |-- toInteger()
      |   `-- printBoard()
      |-- newSession()
-     `-- words()  (above)
+     `-- words()
 */
 
 /** Everything the engine remembers between UCI commands. */

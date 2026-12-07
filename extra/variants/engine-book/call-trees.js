@@ -3,7 +3,7 @@
 //   bun extra/variants/engine-book/call-trees.js --write   rewrite the trees in place
 // A tree holds every function and method of its section. Its roots, in alphabetical order, are those nothing else
 // in the section calls (a callee stays in the order it is first called);
-// "<-" names their callers in other sections. A function already shown is marked (above), recursion (recursive).
+// "<-" names their callers in other sections. A function already shown is listed again without its calls; recursion is marked (recursive).
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import ts from "typescript";
@@ -93,7 +93,7 @@ export function callTrees(text) {
       const e = byKey.get(key);
       const recursive = path.includes(key);
       const above = !recursive && shown.has(key);
-      const note = recursive ? "  (recursive)" : above ? "  (above)" : "";
+      const note = recursive ? "  (recursive)" : "";
       out.push(`${prefix}${branch}${e.label}${note}`);
       if (recursive || above) return;
       shown.add(key);
@@ -126,7 +126,7 @@ export function callTrees(text) {
   });
 }
 
-// The banner with its tree: "/* ====", "   Sn  TITLE", "   ====", then the tree, then "*/".
+// The banner with its tree: "/* ====", "   Sn  TITLE", then the tree, then "*/".
 function withTrees(text) {
   const nl = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split(/\r?\n/);
@@ -134,7 +134,7 @@ function withTrees(text) {
   return [...trees].reverse().reduce((ls, { banner, tree }) => {
     const close = ls.findIndex((l, i) => i > banner && l.trim() === "*/");
     const block = tree.length === 0 ? [] : ["", HEADING, "", ...tree.map((l) => l && `     ${l}`)];
-    return [...ls.slice(0, banner + 2), ...block, ...ls.slice(close)];
+    return [...ls.slice(0, banner + 1), ...block, ...ls.slice(close)];
   }, lines).join(nl);
 }
 

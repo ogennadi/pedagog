@@ -152,6 +152,8 @@ table.bits td.a1 { background: #fff; }`],
 // The same for print-engine.js: the call-tree panel, and a name() in a monospace comment block (the call trees)
 // links to its declaration.
 const PRINTER_PATCHES = [
+  // The source's header names its contents "CONTENTS", without rules.
+  ["/TABLE OF CONTENTS/.test(line)", "/^\\s*(TABLE OF )?CONTENTS\\s*$/.test(line)"],
   // Note pages less shrunk than the 6x9 default (0.7), for larger text in figures and prose.
   ['code: 7.6, notesZoom: 0.7,', 'code: 7.6, notesZoom: 0.9,'],
   // Each section's call tree typeset like a table of contents (call-tree-html.js).
@@ -405,7 +407,7 @@ const notesPatches = [
     + '<div class="psq">${groups.join("")}</div>\n<p class="small">'],
   ["const sheets = [...noproseSheets(", "const codeOrder = [...dataSheets({ root, lines, figcap, ref, escape, thousands, board }), ...noproseSheets("],
   [".sort((a, b) => lineOf(a.anchor) - lineOf(b.anchor));",
-    ".sort((a, b) => lineOf(a.anchor) - lineOf(b.anchor));\n  const sheets = manualBook(codeOrder, { engine, escape, lines });"],
+    ".sort((a, b) => lineOf(a.anchor) - lineOf(b.anchor));\n  const sheets = manualBook(codeOrder, { engine, escape, lines, figcap });"],
   ["html, anchors: sheets.map((s) => s.anchor), css: CSS,",
     "html, anchors: sheets.map((s) => s.anchor), css: CSS,\n"
     + "    heads: sheets.map((s) => s.head ?? \"\"), openers: sheets.flatMap((s, k) => s.opener ? [k] : []),\n"
@@ -415,15 +417,25 @@ const notesPatches = [
 
 // print-engine.js: the contents (the quick start, the code's sections, the appendices, by page); the notes' running
 // heads; where note-pages.py puts each note.
+// The contents: one line per entry; the code's sections larger and bold, set apart from the front and back matter.
+const TOC_CSS = `.toc td { white-space: nowrap; }
+.toc td.about { white-space: normal; width: 100%; }
+.toc tr.code td { font-size: 11pt; }
+.toc tr.code td:nth-child(2) { font-weight: bold; }
+.toc tr.front td { padding-bottom: 0.9em; }
+.toc tr.code + tr:not(.code) td { padding-top: 0.9em; }
+.toc tr:not(.code) td.at { color: #888; }`;
 const printerPatches = [
   ["function titlePage() {", "const entryRows = (pages, place) => notesData.entries.filter((e) => e.place === place)\n"
-    + "  .map((e) => `<tr><td class=\"sid\">${e.number}</td><td>${e.title}</td><td class=\"about\">${e.about}</td>`\n"
-    + "    + `<td class=\"at\">${pages[e.k] ? `p.&nbsp;${pages[e.k]}` : \"\"}</td></tr>\\n`).join(\"\");\nfunction titlePage(pages = []) {"],
+    + "  .map((e) => `<tr class=\"${place}\"><td class=\"sid\">${noteLink(e.k, e.number)}</td><td>${noteLink(e.k, e.title)}</td><td class=\"about\">${noteLink(e.k, e.about)}</td>`\n"
+    + "    + `<td class=\"at\">${pages[e.k] ? noteLink(e.k, `p.&nbsp;${pages[e.k]}`) : \"\"}</td></tr>\\n`).join(\"\");\nfunction titlePage(pages = []) {"],
   ["${titlePage()}", "${titlePage(pages)}"],
   ["<th>line</th></tr>\n${rows}", "<th></th></tr>\n${entryRows(pages, \"front\")}${rows}${entryRows(pages, \"back\")}"],
+  // The code's rows stand out: the front entry, the code, then the back matter, apart and smaller.
+  ['const rows = toc.map((t) => `<tr><td class="sid">${t.id}</td>', 'const rows = toc.map((t) => `<tr class="code"><td class="sid"><a href="#${t.id}">${t.id}</a></td>'],
   ['<a href="#${t.id}">${startLine(t.id)}</a>', '<a href="#${t.id}">line&nbsp;${startLine(t.id)}</a>'],
   // The engines' appendix follows Appendices A-C.
-  ['<tr><td></td><td><a href="#appendix">Appendix</a></td>', '<tr><td class="sid">D</td><td><a href="#appendix">Engines</a></td>'],
+  ['<tr><td></td><td><a href="#appendix">Appendix</a></td>', '<tr><td class="sid"><a href="#appendix">D</a></td><td><a href="#appendix">Other Engines</a></td>'],
   ['@top-right { content: "Notes";', '@top-right { content: "Manual";'],
   // Running heads by part (parts.js), and cross-references: a sheet's "line N" links to the code, and each code
   // section's heading gives the page of its first note.
@@ -435,7 +447,7 @@ const printerPatches = [
     + "  const figuresOf = sectionFigures({ toc, lines, section: SECTION, notesData, pages });"],
   // Under each section's call tree, the figures in its notes.
   ['parts.push(`<div class="prose">${closeComment(tree)}</div>`);', 'parts.push(`<div class="prose">${closeComment(tree + figuresOf(s.id))}</div>`);'],
-  ["a.def, a.use { color: inherit; text-decoration: none; }", "a.def, a.use { color: inherit; text-decoration: none; }\n${SECTION_FIGURES_CSS}"],
+  ["a.def, a.use { color: inherit; text-decoration: none; }", "a.def, a.use { color: inherit; text-decoration: none; }\n${SECTION_FIGURES_CSS}\n" + TOC_CSS],
   ['<span class="at">line ${seg.start + 1}</span></h2>',
     '<span class="at">line ${seg.start + 1}${noted[s.id] ? ` &middot; ${noteLink(noted[s.id].k, `notes p.&nbsp;${noted[s.id].page}`)}` : ""}</span></h2>'],
   ["${linkDefs(render())}", "${linkDefs(render(pages))}"],
@@ -558,7 +570,7 @@ const notePagesPatches = [
         for title in headings(page, 15, 30):
             if engine and not engines:
                 engines = True
-                add(1, "Appendix D  Engines", p)
+                add(1, "Appendix D  Other Engines", p)
             add(2 if engine else 1, title, p)
         for title in headings(page, 12.5, 14) if engine else headings(page, 10, 11):
             if not title.startswith("Fig."):

@@ -10,7 +10,7 @@ const thousands = (n) => n.toLocaleString("en-US");
 
 export const appendixCss = `
 @page appendix { @top-left { content: "Pedagog"; font: italic 9pt Cambria, Georgia, serif; color: #555; }
-  @top-right { content: "Appendix D  Engines"; white-space: pre; font: 9pt Cambria, Georgia, serif; color: #555; } }
+  @top-right { content: "Appendix D  Other Engines"; white-space: pre; font: 9pt Cambria, Georgia, serif; color: #555; } }
 section.appendix { break-before: page; page: appendix; }
 section.appendix h3 { margin: 1.1em 0 0.3em; font-size: 10.5pt; }
 section.appendix .head { display: flex; gap: 1.2em; align-items: flex-start; }

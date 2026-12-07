@@ -115,9 +115,9 @@ function extendingIntro() {
   return page(`<h2>Adding a feature</h2>
 <p>Pedagog leaves out most of what makes engines strong, on purpose, so the code stays short. Each of the following
 pages sketches one popular feature as edits to the code: the lines struck through are replaced by the bold
-ones. The sketches show the shape of each change; they are not yet tested or rated, and will become libraries of
-their own.</p>
-<table class="kv">${EXTENSIONS.map((x) => `<tr><td>${x.key}</td><td>${x.title}</td></tr>`).join("")}</table>
+ones. Each says what a user would notice, from the bench (12 positions to depth 5); none is rated in games yet, and
+each will become a library of its own.</p>
+<table class="kv">${EXTENSIONS.map((x) => `<tr><td>${x.key}</td><td>${x.title}</td></tr>`).join("")}<tr><td>variants</td><td>A new game: UCI_Variant</td></tr></table>
 <p>Others to try, in the same way: a transposition table (positionKey() is already there), null-move pruning,
 late-move reductions, aspiration windows, and pawn-structure terms in evaluate().</p>`);
 }
@@ -136,8 +136,31 @@ function extension(x, escape) {
   });
   return page(`<h2>${x.title}</h2>
 <p>${x.what}</p>
+<p><i>What changes for the user.</i> ${x.result}</p>
 ${diff.map((d) => `<pre class="diff">${d}</pre>`).join("\n")}
-<p class="caveat">A sketch: not yet tested or rated.</p>`);
+<p class="caveat">Measured with <code>bun engine.ts bench</code> (12 positions, depth 5) on the edited file; not yet rated in games.</p>`);
+}
+
+function newVariant({ escape, figcap, lines }) {
+  const file = readFileSync(resolve(here, "variants", "king-of-the-hill.ts"), "utf8").replace(/\r\n/g, "\n").trimEnd();
+  const rulesAt = lines.findIndex((line) => line.startsWith("interface Rules {")) + 1;
+  return page(`<h2>A new game: UCI_Variant</h2>
+<p>Every position carries the <code>Rules</code> of its game (<span class="srcln">line ${rulesAt}</span>): its start position,
+its moves, when it ends and how it is scored. A variant is a <code>Rules</code> object that copies <code>CHESS</code> and
+replaces only what differs, so search, perft and UCI play it unchanged. King of the Hill changes two things: a king on one of the
+four centre squares wins (<code>endScore</code>), and the evaluation rewards a king nearer the centre than the other.</p>
+<pre class="sh">${escape(file)}</pre>
+${figcap("koth", "King of the Hill, the whole variant: <code>extra/variants/engine-book/variants/king-of-the-hill.ts</code>.")}
+<p>To add one: write such a file beside it, add it to <code>VARIANT_FILES</code> in <code>variants-js.js</code>, and run
+<code>bun extra/variants/engine-book/variants/engine-variants.js</code> in place of <code>engine.ts</code>. A GUI then offers the game
+in its <code>UCI_Variant</code> menu. <code>variants/perft.js</code> checks its move counts.</p>
+<p><i>What changes for the user.</i> The same position plays differently. With the white king on d3 and the black king on h8,
+chess is a draw and Pedagog shuffles (<code>d3c2</code>); in King of the Hill it steps up and wins:</p>
+${sh(`setoption name UCI_Variant value kingofthehill
+position fen 7k/8/8/8/8/3K4/8/8 w - - 0 1
+go depth 2
+info depth 2 multipv 1 score mate 1 nodes 28 pv d3d4
+bestmove d3d4`)}`);
 }
 
 function readingCode() {
@@ -189,7 +212,7 @@ function codeSections(lines) {
 // Every page of the book besides the code, in order, each with
 //   place: "front" (after the title page), "back" (after the code), or none: after its anchor's section;
 //   head: its running head; and, for a contents entry, entry: { number, title, about }.
-export function manualBook(codeOrder, { engine, escape, lines }) {
+export function manualBook(codeOrder, { engine, escape, lines, figcap }) {
   const sections = codeSections(lines);
   const sectionOf = (anchor) => {
     const at = lines.findIndex((l) => l.includes(anchor));
@@ -201,16 +224,17 @@ export function manualBook(codeOrder, { engine, escape, lines }) {
     const sec = sectionOf(s.anchor);
     return { ...s, head: `${sec.id}  ${sec.name} \u00b7 notes` };
   });
-  const appendix = (number, title, about) => ({ ...opener(number, title, about), entry: { number, title, about } });
+  // The opener's sentence, and a shorter one for the contents (one line).
+  const appendix = (number, title, about, short) => ({ ...opener(number, title, about), entry: { number, title, about: short } });
   return [
     { ...quickStart(), place: "front", head: "Quick start",
       entry: { number: "", title: "Quick start", about: "Install, test and play" } },
     ...works,
-    ...back("Appendix A  Using", [appendix("A", "Using", "Installing Pedagog, running it in a terminal or a chess GUI, and the web app."),
+    ...back("Appendix A  Using", [appendix("A", "Using", "Installing Pedagog, running it in a terminal or a chess GUI, and the web app.", "Install, run, the web app"),
       install(), running({ engine, escape }), webApp(), readingCode()]),
-    ...back("Appendix B  Developing", [appendix("B", "Developing", "The tools for changing the engine and measuring what a change does."),
+    ...back("Appendix B  Developing", [appendix("B", "Developing", "The tools for changing the engine and measuring what a change does.", "Tools, matches and measurements"),
       devEnv(), ...developing]),
-    ...back("Appendix C  Extending", [appendix("C", "Extending", "Popular features Pedagog leaves out, and how each could be added."),
-      extendingIntro(), ...EXTENSIONS.map((x) => extension(x, escape))]),
+    ...back("Appendix C  Extending", [appendix("C", "Extending", "Popular features Pedagog leaves out, and how each could be added.", "Features left out, and how to add them"),
+      extendingIntro(), ...EXTENSIONS.map((x) => extension(x, escape)), newVariant({ escape, figcap, lines })]),
   ];
 }
