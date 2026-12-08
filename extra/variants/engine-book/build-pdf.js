@@ -43,6 +43,9 @@ const PATCHES = [
   // Steps from the edge of the board, under the 0x88 board figure.
   ["<p>Tables that should not depend on the layout", "${edgeSamples({ pieceImg, figcap, enginePath, engineJs, createContext, "
     + "runInContext })}\n<p>Tables that should not depend on the layout"],
+  // How the layout could be arrived at is this book's own note (notes-book.js).
+  ['The bits of a square are drawn in ${ref("square")}.</p>',
+    'The bits of a square are drawn in ${ref("square")}; how one might arrive at the layout, in ${ref("mk8")}&ndash;${ref("mkbits")}.</p>'],
   // A whole 32-bit value (no fields to tint) is printed as its bits in bytes: no cells, tints or rules.
   ["  const bitTable = (width, fields, rows) => {", `  const bitTable = (width, fields, rows) => {
     if (fields.length === 1 && fields[0][2] === "" && fields[0][0] === width - 1 && fields[0][1] === 0) {

@@ -152,7 +152,7 @@ export function noproseSheets({ lines, figcap, ref, escape, thousands, enginePat
       ["call tree", lines.findIndex((line) => /^ {3}S1\s{2}/.test(line)) + 1, `Opens each section with functions: its
         functions, each under the one that calls it; a root is called by nothing in its section.`],
       ["0x88 board", at("type Square = number"), `A 16 &times; 8 array of which only the left half is the board: a square
-        is off it when <code>sq &amp; 0x88</code> is nonzero (${code("onBoard()")}).`],
+        is off it when <code>sq &amp; 0x88</code> is nonzero (${code("onBoard()")}). How it is made: ${ref("mk8")}&ndash;${ref("mkbits")}.`],
       ["centipawn", at("type Score = number"), "A hundredth of a pawn, the unit of every score."],
       ["ply", at("const MAX_PLY"), "One move by one side. <i>ply</i> counts plies from the root."],
       ["depth, draft", step("function think(", 4), `Depth: how many plies an iteration looks ahead.
@@ -166,7 +166,7 @@ export function noproseSheets({ lines, figcap, ref, escape, thousands, enginePat
       ["alpha, beta", at("pos: Position, alpha: Score, beta: Score"), "The window of scores that can still change a choice higher up:"],
       ["beta cutoff", step("  search(", 5), `A move scores beta or more: the opponent, who can hold us to beta
         elsewhere, will not allow this position, so its other moves need not be searched.`],
-      ["alpha-beta", at("const child = this.search(next, -beta, -raisedAlpha"), `Negamax that passes the window down,
+      ["alpha-beta", at("const child = this.search(next, -beta, -Math.max(alpha"), `Negamax that passes the window down,
         negated and swapped, <code>(-beta, -alpha)</code>, and cuts off. Same score as negamax, fewer nodes (${ref("measure")}).`],
       ["principal variation", at("type Pv = readonly Move[]"), "PV: the line of best play for both sides found by the search."],
       ["iterative deepening", step("function think(", 4), `Searching to depth 1, then 2, and so on, keeping the last finished depth (${ref("deepening")}).`],
@@ -214,11 +214,12 @@ f()  (recursive)   calls back up this branch</pre>`;
       ["engine.ts", null, js],
       ["no move ordering", ["orderMoves(pos, rules.generateMoves(pos))", "rules.generateMoves(pos)"],
         js.replace(/orderMoves\(pos, rules\.generateMoves\(pos\)\)/, "rules.generateMoves(pos)")],
-      ["no iterative deepening", ["for (let depth = 1;", "for (let depth = maxDepth;"],
-        js.replace(/for \(let depth = 1; depth <= maxDepth/, "for (let depth = maxDepth; depth <= maxDepth")],
-      ["negamax, no alpha-beta", ["search(next, -beta, -raisedAlpha, ...)", "search(next, -INF, INF, ...)"],
-        js.replace(/this\.search\(next, -beta, -raisedAlpha,/, "this.search(next, -INF, INF,")
-          .replace(/if \(raisedAlpha >= beta\)\s*break;/, "")],
+      ["no iterative deepening", ["search.root(pos, 1)", "search.root(pos, maxDepth)"],
+        js.replace(/report\(1, search\.root\(pos, 1\)\)/, "report(maxDepth, search.root(pos, maxDepth))")
+          .replace(/for \(let depth = 2; depth <= maxDepth/, "for (let depth = maxDepth + 1; depth <= maxDepth")],
+      ["negamax, no alpha-beta", ["search(next, -beta, -Math.max(alpha, bestScore), ...)", "search(next, -INF, INF, ...)"],
+        js.replace(/this\.search\(next, -beta, -Math\.max\(alpha, bestScore\),/, "this.search(next, -INF, INF,")
+          .replace(/if \(score >= beta\)\s*break;/, "")],
     ];
     variants.slice(1).forEach(([name, , src]) => { if (src === js) throw new Error(`measurements: ${name} edit did not apply`); });
     const DEPTHS = [3, 4];
@@ -249,6 +250,73 @@ ${figcap("measure", `Nodes searched for the ${results[0][2][0].scores.length} be
 of the search taken out by the source edit shown. All four give the same root score for every position, at both depths.`)}
 <p>Computed when the book is built. Move ordering and alpha-beta pay for themselves; iterative deepening costs
 nodes and is kept for time control (${ref("deepening")}).</p>`,
+    };
+  }
+
+  // The invariant of think() Step 4 as a strip: `best` holds each finished depth from its end until the next one
+  // ends, or until `end`. Nothing is drawn before depth 1 ends: no limit is checked until then.
+  const BEST_CSS = `.tree rect.best-0 { fill: #e3d3a5; stroke: #8a7a4a; stroke-width: 0.5; }
+.tree rect.best-1 { fill: #f3ead0; stroke: #8a7a4a; stroke-width: 0.5; }`;
+  const bestTrack = (y, x, finished, end) => `<text x="8" y="${y + 3}" class="small-label">best =</text>` +
+    finished.map((d, i) => {
+      const from = x(d.to), w = Math.max(0.8, x(i + 1 < finished.length ? finished[i + 1].to : end) - from);
+      return `<rect x="${from}" y="${y - 5}" width="${w}" height="10" class="best-${(finished.length - 1 - i) % 2}"/>` +
+        (w > 36 ? `<text x="${from + w / 2}" y="${y + 3}" text-anchor="middle" class="small-label">depth ${d.depth}</text>` : "");
+    }).join("");
+
+  // ---- The window of search() Step 4, move by move: a sketch with made-up scores, stepped through Step 5's rules.
+  function searchWindow() {
+    const ALPHA = 20, BETA = 60, LO = -40, HI = 100;
+    const tried = [["a", -15], ["b", 35], ["c", 25], ["d", 75], ["e", null]];
+    // Step 5 as engine.ts has it; each row is the state before the move (lo, prevBest) and after it (best, cut).
+    const rows = tried.reduce((acc, [move, score]) => {
+      const prev = acc.at(-1) ?? { best: -Infinity, cut: false };
+      if (prev.cut || prev.skipped) return [...acc, { move, skipped: true, best: prev.best }];
+      const better = score > prev.best, raises = better && score > ALPHA;
+      return [...acc, { move, score, lo: Math.max(ALPHA, prev.best), prevBest: prev.best,
+        best: Math.max(prev.best, score), better, raises, cut: raises && score >= BETA }];
+    }, []);
+    const kinds = rows.map((r) => r.skipped ? "skip" : r.cut ? "cut" : r.raises ? "raise" : r.better ? "low" : "worse");
+    if (["low", "raise", "worse", "cut", "skip"].some((k) => !kinds.includes(k)))
+      throw new Error("search window: the sketch no longer shows every case of Step 5");
+
+    const W = 470, x0 = 52, x1 = 270, top = 30, rowH = 22;
+    const x = (v) => x0 + (x1 - x0) * (v - LO) / (HI - LO);
+    const say = (r) => r.skipped ? "not searched" : r.cut ? `${r.score} &#8805; beta: cut off`
+      : r.raises ? `${r.score}: best, and above alpha: keep its line`
+      : r.better ? `${r.score}: best so far, but not above alpha` : `${r.score}: not above best (${r.prevBest})`;
+    const body = rows.map((r, i) => {
+      const y = top + i * rowH;
+      const label = `<text x="8" y="${y + 3.5}">move ${r.move}</text>`;
+      if (r.skipped) return `${label}<text x="${x1 + 12}" y="${y + 3.5}" class="small-label">not searched: the loop has ended</text>`;
+      return `${label}<line x1="${x(LO)}" y1="${y}" x2="${x(HI)}" y2="${y}" class="sw-ax"/>` +
+        `<rect x="${x(r.lo)}" y="${y - 5}" width="${x(BETA) - x(r.lo)}" height="10" class="sw-win"/>` +
+        `<circle cx="${x(r.score)}" cy="${y}" r="2.6" class="sw-${r.raises ? "up" : "sc"}"/>` +
+        `<text x="${x1 + 12}" y="${y + 3.5}" class="small-label">${say(r)}</text>`;
+    });
+    const bottom = top + (rows.length - 1) * rowH + 12, markEnd = top + rows.filter((r) => !r.skipped).length * rowH - 12;
+    const mark = (v, name) => `<line x1="${x(v)}" y1="12" x2="${x(v)}" y2="${markEnd}" class="horizon"/>` +
+      `<text x="${x(v)}" y="9" text-anchor="middle" class="call">${name} ${v}</text>`;
+    const ticks = [-40, -20, 0, 20, 40, 60, 80, 100].map((v) =>
+      `<line x1="${x(v)}" y1="${bottom}" x2="${x(v)}" y2="${bottom + 3}"/><text x="${x(v)}" y="${bottom + 12}" text-anchor="middle" class="small-label">${v}</text>`);
+    const svg = `<svg class="tree" viewBox="0 0 ${W} ${bottom + 30}" width="${W}pt" height="${bottom + 30}pt">
+<style>.tree line.sw-ax { stroke: #bbb; stroke-width: 0.6; } .tree rect.sw-win { fill: #b9c9e4; stroke: #555; stroke-width: 0.5; }
+.tree circle.sw-sc { fill: #fff; stroke: #000; stroke-width: 1; } .tree circle.sw-up { fill: #000; stroke: #000; }</style>
+${mark(ALPHA, "alpha")}${mark(BETA, "beta")}${body.join("\n")}
+<line x1="${x(LO)}" y1="${bottom}" x2="${x(HI)}" y2="${bottom}"/>${ticks.join("")}
+<text x="${(x0 + x1) / 2}" y="${bottom + 25}" text-anchor="middle" class="small-label">score, for the side to move here</text>
+</svg>`;
+    const lastSearched = rows.filter((r) => !r.skipped).at(-1);
+    return {
+      anchor: "// Step 5. Keep the best score",
+      html: `<h2>The window, move by move</h2>
+<p>The invariant of ${code("search()")} Step&nbsp;4 at one node, searched with alpha ${ALPHA} and beta ${BETA}. The
+scores are made up; the rules applied to them are Step&nbsp;5&rsquo;s.</p>
+${svg}
+${figcap("abwindow", `Each row is one move. The band is the window it is searched in, max(alpha, bestScore) to beta;
+the dot is the score it returns (negated), filled when it becomes the line. The band narrows only when a score beats
+alpha, and move ${lastSearched.move}&rsquo;s ${lastSearched.score} reaches beta, so the loop ends. A score outside the band is a bound,
+not exact, but enough to rank the move.`)}`,
     };
   }
 
@@ -291,13 +359,16 @@ nodes and is kept for time control (${ref("deepening")}).</p>`,
       return `<text x="8" y="${y(it.depth) + 4}">depth ${it.depth}</text>` +
         `<rect x="${x(from)}" y="${y(it.depth) - 6}" width="${width}" height="12" class="${aborted ? "id-cut" : "id-done"}"/>${label}`;
     });
-    const axisY = y(cut.depth) + 22;
+    const bestY = y(cut.depth) + 20, axisY = bestY + 16;
+    const track = bestTrack(bestY, x, done.map((it) => ({ depth: it.depth, to: it.nodes })), cut.nodes);
     const ticks = [0, 50000, 100000, 150000, 200000, 250000].map((n) =>
       `<line x1="${x(n)}" y1="${axisY}" x2="${x(n)}" y2="${axisY + 4}"/><text x="${x(n)}" y="${axisY + 14}" text-anchor="middle" class="small-label">${thousands(n)}</text>`);
     const svg = `<svg class="tree" viewBox="0 0 ${W} ${axisY + 40}" width="${W}pt" height="${axisY + 40}pt">
 <style>.tree rect.id-done { fill: #b9c9e4; stroke: #555; stroke-width: 0.6; }
-.tree rect.id-cut { fill: #f2f2f2; stroke: #888; stroke-width: 0.8; stroke-dasharray: 3 2; }</style>
+.tree rect.id-cut { fill: #f2f2f2; stroke: #888; stroke-width: 0.8; stroke-dasharray: 3 2; }
+${BEST_CSS}</style>
 ${rows.join("\n")}
+${track}
 <line x1="${x0}" y1="${axisY}" x2="${x1}" y2="${axisY}"/>${ticks.join("")}
 <text x="${(x0 + x1) / 2}" y="${axisY + 30}" text-anchor="middle" class="small-label">nodes searched, in the order searched</text>
 <line x1="${x(LIMIT)}" y1="${top - 10}" x2="${x(LIMIT)}" y2="${axisY}" class="horizon"/>
@@ -341,7 +412,9 @@ ${plyLabels.join("")}${[1, 2, 3].map(panel).join("\n")}
       html: `<h2>Iterative deepening, as it runs</h2>
 ${svg}
 ${figcap("deepening", `<code>think()</code> Step&nbsp;4 from the start position, told <code>go nodes ${LIMIT}</code>. Each bar is one
-iteration, searched from scratch; its length is the nodes it took. Depth ${cut.depth} reaches the limit after
+iteration, searched from scratch; its length is the nodes it took. The strip below is <code>best</code>, the
+invariant of Step&nbsp;4: it is always the deepest finished depth, so it changes only when a depth ends, and never to
+a depth cut off. Depth ${cut.depth} reaches the limit after
 ${thousands(cut.nodes - last.nodes)} of the ${thousands(full.nodes - last.nodes)} nodes it needs, so the engine plays
 depth ${last.depth}&rsquo;s move, ${last.move}. (Finished, depth ${cut.depth} would have chosen
 ${c.moveToUci(full.bestMove, false)}.)`)}
@@ -519,6 +592,13 @@ ${reply}, stands in for the opponent. Replies are this engine&rsquo;s own, witho
     const usable = GO.wtime - c.TIME_RESERVE, incShare = Math.floor(3 * GO.winc / 4);
     if (soft !== Math.floor(usable / 30) + incShare - c.MOVE_OVERHEAD || hard !== 2 * soft)
       throw new Error("time limits: limitsFor() no longer gives the figure's soft and hard limits");
+    // Few moves to go: the plan is more than a quarter of the time, so both limits are the quarter.
+    const FEW = { wtime: 10000, btime: 10000, movestogo: 1 };
+    const fewUsable = FEW.wtime - c.TIME_RESERVE, fewPlanned = fewUsable - c.MOVE_OVERHEAD;
+    const fewQuarter = Math.floor(fewUsable / 4) - c.MOVE_OVERHEAD;
+    const few = c.limitsFor(FEW, c.WHITE, c.SKILL_MAX);
+    if (few.softMs !== fewQuarter || few.hardMs !== fewQuarter || fewPlanned <= fewQuarter)
+      throw new Error("time limits: limitsFor() no longer caps softMs at hardMs as the text says");
 
     // Depths 1..6 ending at `end`, each three times as long as the one before.
     const depths = (end) => {
@@ -532,12 +612,15 @@ ${reply}, stands in for the opponent. Replies are this engine&rsquo;s own, witho
       return `<rect x="${x(from)}" y="${y - 7}" width="${w}" height="14" class="${cls}"/>` +
         (w > 40 ? `<text x="${x(from) + w / 2}" y="${y + 3.5}" text-anchor="middle" class="small-label">depth ${depth}</text>` : "");
     };
-    const rowA = 34, rowB = 92;
+    const rowA = 34, rowB = 104;
     const early = depths(Math.round(0.8 * soft)), late = depths(Math.round(1.25 * soft));
     const lastA = late.at(-1), lastB = early.at(-1);
     const next = { depth: 7, from: lastB.to, to: lastB.to + 3 * (lastB.to - lastB.from) };
     if (next.to <= hard || late.at(-1).to >= hard) throw new Error("time limits: the sketch no longer straddles the limits");
-    const axisY = rowB + 34;
+    // The soft check before each depth after the first: a triangle on the depth just finished, red where it stops.
+    const checks = (y, finished) => finished.map((d) =>
+      `<path d="M${x(d.to) - 3},${y - 13} L${x(d.to) + 3},${y - 13} L${x(d.to)},${y - 8} z" class="${d.to > soft ? "chk-stop" : "chk-go"}"/>`).join("");
+    const axisY = rowB + 40;
     const ticks = Array.from({ length: maxMs / 1000 + 1 }, (_, s) => s * 1000).map((ms) =>
       `<line x1="${x(ms)}" y1="${axisY}" x2="${x(ms)}" y2="${axisY + 4}"/><text x="${x(ms)}" y="${axisY + 14}" text-anchor="middle" class="small-label">${ms / 1000}</text>`);
     const limit = (ms, name) => `<line x1="${x(ms)}" y1="6" x2="${x(ms)}" y2="${axisY}" class="horizon"/>` +
@@ -545,14 +628,18 @@ ${reply}, stands in for the opponent. Replies are this engine&rsquo;s own, witho
     const svg = `<svg class="tree" viewBox="0 0 ${W} ${axisY + 40}" width="${W}pt" height="${axisY + 40}pt">
 <style>.tree rect.id-done { fill: #b9c9e4; stroke: #555; stroke-width: 0.6; }
 .tree rect.id-cut { fill: #f2f2f2; stroke: #888; stroke-width: 0.8; stroke-dasharray: 3 2; }
-.tree rect.id-ghost { fill: none; stroke: #bbb; stroke-width: 0.6; stroke-dasharray: 1.5 2; }</style>
+.tree rect.id-ghost { fill: none; stroke: #bbb; stroke-width: 0.6; stroke-dasharray: 1.5 2; }
+.tree path.chk-go { fill: #555; } .tree path.chk-stop { fill: #c33; }
+${BEST_CSS}</style>
 ${limit(soft, "softMs")}${limit(hard, "hardMs")}
 <text x="8" y="${rowA + 4}">case A</text>${late.map((d) => bar(rowA, d, "id-done")).join("")}
-<text x="${x(lastA.to) + 5}" y="${rowA + 4}" class="small-label">no depth 7</text>
+<text x="${x(lastA.to) + 5}" y="${rowA + 4}" class="small-label">stop: no depth 7</text>
+${checks(rowA, late)}${bestTrack(rowA + 17, x, late, lastA.to)}
+<text x="${x(lastA.to) + 5}" y="${rowA + 20}" class="small-label">&#8594; depth 6: played</text>
 <text x="8" y="${rowB + 4}">case B</text>${early.map((d) => bar(rowB, d, "id-done")).join("")}
-${bar(rowB, { ...next, to: hard }, "id-cut")}
+${bar(rowB, { ...next, to: hard }, "id-cut")}${checks(rowB, early)}${bestTrack(rowB + 17, x, early, hard)}
 <rect x="${x(hard)}" y="${rowB - 7}" width="${x(next.to) - x(hard)}" height="14" class="id-ghost"/>
-<text x="${x(hard) - 4}" y="${rowB + 20}" text-anchor="end" class="small-label">cut at hardMs: thrown away</text>
+<text x="${x(hard) - 4}" y="${rowB - 11}" text-anchor="end" class="small-label">cut at hardMs: thrown away</text>
 <line x1="${x0}" y1="${axisY}" x2="${x1}" y2="${axisY}"/>${ticks.join("")}
 <text x="${(x0 + x1) / 2}" y="${axisY + 30}" text-anchor="middle" class="small-label">seconds since go</text>
 </svg>`;
@@ -567,14 +654,158 @@ ${ref("cutechess")}, <code>go wtime ${GO.wtime} btime ${GO.btime} winc ${GO.winc
 of overhead = <b>${thousands(soft)}</b>. A depth that finishes after it is the last: ${code("think()")} plays its move
 rather than start a depth it probably cannot finish.</li>
 <li><b>hardMs</b> = twice softMs, but at most a quarter of the time left, = <b>${thousands(hard)}</b>.
-${code("limitReached()")} checks it during the search; a depth still running then is stopped and thrown away.</li>
+${code("limitReached()")} checks it during the search; a depth still running then is stopped and thrown away. With
+few moves to go a quarter can be less than softMs; softMs is then lowered to it, so softMs &le; hardMs always.
+<code>go wtime ${FEW.wtime} btime ${FEW.btime} movestogo ${FEW.movestogo}</code> plans ${thousands(fewPlanned)} ms, but a quarter
+is ${thousands(fewQuarter)}, so both limits are ${thousands(few.hardMs)}.</li>
 </ul>
 ${svg}
 ${figcap("timelimits", `The two limits on that clock, as computed by ${code("limitsFor()")}. The bars are a sketch, not a
-measured search: each depth takes three times as long as the one before. In case A depth 6 ends after softMs, so
+measured search: each depth takes three times as long as the one before. A triangle is the softMs check before the
+next depth (red: past it, so stop). Under each case, <code>best</code>: the deepest finished depth, the move
+<code>think()</code> would play if stopped then. In case A depth 6 ends after softMs, so
 depth 7 is never started. In case B depth 6 ends before softMs, so depth 7 starts; it would need until the dotted
 end, is cut off at hardMs, and depth 6&rsquo;s move is played. With <code>go movetime</code> the two limits are
 the same.`)}`,
+    };
+  }
+
+  // ---- Making 0x88: the layout derived in four steps, each drawn, so the AND needs no bit arithmetic in the head.
+  // Every cell drawn is checked against the engine's onBoard().
+  function makingX88() {
+    const context = createContext({ performance: { now: () => 0 }, console: { log() {} } });
+    runInContext(engineJs(enginePath), context);
+    const c = runInContext("({ onBoard, KNIGHT_OFFSETS, KING_OFFSETS })", context);
+    const hex2 = (n) => (n & 0xff).toString(16).toUpperCase().padStart(2, "0");
+    const name = (file, rank) => "abcdefgh"[file] + (rank + 1);
+    const shade = (file, rank) => (file + rank) % 2 ? "mk-l" : "mk-d";
+    const style = `<style>
+.tree rect.mk-l { fill: #f4f4f4; stroke: #999; stroke-width: 0.4; } .tree rect.mk-d { fill: #d9d9d9; stroke: #999; stroke-width: 0.4; }
+.tree rect.mk-off { fill: #fff; stroke: #aaa; stroke-width: 0.4; stroke-dasharray: 2 1.5; }
+.tree rect.mk-from { stroke: #000; stroke-width: 1.4; } .tree rect.mk-hit { fill: #f6c9c4; stroke: #a33; stroke-width: 1; }
+.tree text.mk-n { font: bold 7.5pt Consolas, monospace; fill: #111; } .tree text.mk-s { font: 7pt Consolas, monospace; fill: #555; }
+.tree text.mk-o { font: 7pt Consolas, monospace; fill: #888; } .tree text.mk-hd { font: bold 8pt Consolas, monospace; fill: #333; }
+.tree text.mk-big { fill: #a33; } .tree text.mk-note { font-size: 8pt; fill: #333; }
+.tree text.mk-tag { font: bold 7pt Consolas, monospace; fill: #a33; }
+.tree line.mk-brace { stroke: #a33; stroke-width: 0.8; }
+</style>`;
+    const svg = (w, h, body) => `<svg class="tree" viewBox="0 0 ${w} ${h}" width="${w}pt" height="${h}pt">${style}${body}</svg>`;
+    // A cell at column `col`, row `row` of a grid whose top left is (x0, y0).
+    // Up to three lines, top to bottom: the number, then each of `subs` (a [text, class] pair).
+    const cell = (x0, y0, cw, ch, col, row, cls, main, subs = [], mainCls = "mk-n") => {
+      const x = x0 + col * cw, y = y0 + row * ch, top = y + ch / 2 + 2.5 - 4 * subs.length;
+      return `<rect x="${x}" y="${y}" width="${cw}" height="${ch}" class="${cls}"/>` +
+        `<text x="${x + cw / 2}" y="${top}" text-anchor="middle" class="${mainCls}">${main}</text>` +
+        subs.map(([t, k], i) => `<text x="${x + cw / 2}" y="${top + 8 * (i + 1)}" text-anchor="middle" class="${k}">${t}</text>`).join("");
+    };
+    const ranks3 = [2, 1, 0];
+    const knightRight = c.KNIGHT_OFFSETS.includes(18) && c.KNIGHT_OFFSETS.includes(33);
+    if (!knightRight || !c.KING_OFFSETS.includes(1)) throw new Error("making 0x88: the step offsets have changed");
+
+    // Step 1: 8 across. h1 + 1 and h1 + 10 land on real squares on the far side.
+    const a = (() => {
+      const [x0, y0, cw, ch] = [26, 4, 32, 28];
+      const hits = new Map([[8, "h1+1"], [17, "h1+10"]]);
+      const cells = ranks3.flatMap((rank, row) => Array.from({ length: 8 }, (_, file) => {
+        const n = 8 * rank + file;
+        const cls = n === 7 ? `${shade(file, rank)} mk-from` : hits.has(n) ? "mk-hit" : shade(file, rank);
+        const tag = hits.has(n) ? [[hits.get(n), "mk-tag"]] : [];
+        return cell(x0, y0, cw, ch, file, row, cls, String(n), [[name(file, rank), "mk-s"], ...tag]);
+      }));
+      const labels = ranks3.map((rank, row) => `<text x="${x0 - 8}" y="${y0 + row * ch + ch / 2 + 3}" text-anchor="middle" class="small-label">${rank + 1}</text>`);
+      const nx = x0 + 8 * cw + 14;
+      return svg(470, y0 + 3 * ch + 4, `${cells.join("")}${labels.join("")}
+<text x="${nx}" y="${y0 + 18}" class="mk-note">h1 + 1 = 8: a2, at the far left.</text>
+<text x="${nx}" y="${y0 + 30}" class="mk-note">h1 + 10 (a knight) = 17: b3.</text>
+<text x="${nx}" y="${y0 + 50}" class="mk-note">Both are real squares:</text>
+<text x="${nx}" y="${y0 + 62}" class="mk-note">nothing in the number</text>
+<text x="${nx}" y="${y0 + 74}" class="mk-note">says the step went wrong.</text>`);
+    })();
+
+    // Step 2: 16 across, the right half empty. Steps off either side land in it.
+    const b = (() => {
+      const [x0, y0, cw, ch] = [26, 4, 26, 24];
+      const hits = new Map([[0x08, "h1+1"], [0x19, "h1+18"], [0x0f, "a2&#8722;1"]]);
+      hits.forEach((_, n) => { if (c.onBoard(n)) throw new Error(`making 0x88: ${n} should be off the board`); });
+      const cells = ranks3.flatMap((rank, row) => Array.from({ length: 16 }, (_, col) => {
+        const n = 16 * rank + col, on = col < 8;
+        if (on !== c.onBoard(n)) throw new Error(`making 0x88: onBoard(${n}) disagrees with the drawing`);
+        const cls = n === 0x07 || n === 0x10 ? `${shade(col, rank)} mk-from` : hits.has(n) ? "mk-hit" : on ? shade(col, rank) : "mk-off";
+        return on ? cell(x0, y0, cw, ch, col, row, cls, hex2(n), [[name(col, rank), "mk-s"]])
+          : hits.has(n) ? cell(x0, y0, cw, ch, col, row, cls, hex2(n), [[hits.get(n), "mk-tag"]])
+          : cell(x0, y0, cw, ch, col, row, cls, hex2(n), [], "mk-o");
+      }));
+      const labels = ranks3.map((rank, row) => `<text x="${x0 - 8}" y="${y0 + row * ch + ch / 2 + 3}" text-anchor="middle" class="small-label">${rank + 1}</text>`);
+      const by = y0 + 3 * ch + 5, bx0 = x0 + 8 * cw, bx1 = x0 + 16 * cw;
+      return svg(470, by + 14, `${cells.join("")}${labels.join("")}
+<line x1="${bx0 + 2}" y1="${by}" x2="${bx1 - 2}" y2="${by}" class="mk-brace"/>
+<text x="${(bx0 + bx1) / 2}" y="${by + 10}" text-anchor="middle" class="mk-note">8 empty columns: wider than any sideways step (2)</text>
+<text x="${x0}" y="${by + 10}" class="mk-note">the board: 8 columns</text>`);
+    })();
+
+    // Step 3: two hex digits, rank then file. Rows past rank 8 start at 8; negative rows, as the low byte, at F.
+    const rowDigits = [9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 15, 14];
+    const valueOf = (digit, col) => digit <= 9 ? 16 * digit + col : 16 * (digit - 16) + col;
+    const d = (() => {
+      const [x0, y0, cw, ch] = [70, 14, 20, 13];
+      const cells = rowDigits.flatMap((digit, row) => Array.from({ length: 16 }, (_, col) => {
+        const v = valueOf(digit, col), on = digit < 8 && col < 8;
+        if (on !== c.onBoard(v) || (v & 0xff) >> 4 !== digit) throw new Error(`making 0x88: row ${digit} column ${col} is drawn wrongly`);
+        return cell(x0, y0, cw, ch, col, row, on ? shade(col, digit) : "mk-off", hex2(v), [], on ? "mk-n" : "mk-o");
+      }));
+      const colHead = Array.from({ length: 16 }, (_, col) =>
+        `<text x="${x0 + col * cw + cw / 2}" y="${y0 - 5}" text-anchor="middle" class="mk-hd${col >= 8 ? " mk-big" : ""}">${col.toString(16).toUpperCase()}</text>`);
+      const rowHead = rowDigits.map((digit, row) => {
+        const y = y0 + row * ch + ch / 2 + 2.5;
+        return `<text x="${x0 - 8}" y="${y}" text-anchor="middle" class="mk-hd${digit >= 8 ? " mk-big" : ""}">${digit.toString(16).toUpperCase()}</text>` +
+          (digit < 8 ? `<text x="${x0 - 22}" y="${y}" text-anchor="end" class="small-label">rank ${digit + 1}</text>` : "");
+      });
+      const sx = x0 + 16 * cw + 8;
+      const note = (row, lines) => lines.map((t, i) => `<text x="${sx}" y="${y0 + row * ch + 8 + i * 10}" class="mk-note">${t}</text>`).join("");
+      return svg(470, y0 + rowDigits.length * ch + 6, `${cells.join("")}${colHead.join("")}${rowHead.join("")}
+<text x="${x0 - 16}" y="${y0 - 5}" text-anchor="end" class="small-label">file digit &#8594;</text>
+${note(0, ["above rank 8:", "80 and up"])}${note(4, ["the board:", "both digits", "0 to 7"])}${note(10, ["below rank 1:", "&#8722;16 is F0,", "&#8722;1 is FF"])}`);
+    })();
+
+    // Step 4: a hex digit is 8 or more exactly when its top bit is 1.
+    const e = (() => {
+      const [x0, y0, cw] = [58, 14, 24];
+      const cols = Array.from({ length: 16 }, (_, digit) => {
+        const x = x0 + digit * cw + cw / 2, bits = digit.toString(2).padStart(4, "0");
+        return `<text x="${x}" y="${y0}" text-anchor="middle" class="mk-hd${digit >= 8 ? " mk-big" : ""}">${digit.toString(16).toUpperCase()}</text>` +
+          `<text x="${x}" y="${y0 + 14}" text-anchor="middle" class="mk-n"><tspan class="${digit >= 8 ? "mk-big" : ""}">${bits[0]}</tspan>${bits.slice(1)}</text>`;
+      });
+      return svg(470, y0 + 52, `<text x="${x0 - 8}" y="${y0}" text-anchor="end" class="small-label">digit</text>
+<text x="${x0 - 8}" y="${y0 + 14}" text-anchor="end" class="small-label">bits</text>${cols.join("")}
+<text x="${x0}" y="${y0 + 32}" class="mk-note">0x88 = 1000 1000: only the top bit of each digit. sq &amp; 0x88 keeps just those two bits,</text>
+<text x="${x0}" y="${y0 + 44}" class="mk-note">so it is 0 exactly when both digits are 0 to 7.</text>`);
+    })();
+
+    return {
+      anchor: "function onBoard(",
+      html: `<h2>Making 0x88</h2>
+<p>How one might arrive at the layout of ${ref("x88")}: a step should be a fixed number added to the square, and a step
+off the edge should be caught by one cheap test. <b>1. Number the squares 8 &times; rank + file</b>, 0 to 63. Right is +1 and up is +8, but a step off the right
+edge lands on the left of the next rank.</p>
+${a}
+${figcap("mk8", "On a board 8 wide, steps off the edge land on real squares (red). The bold outline is the piece on h1.")}
+<p><b>2. Make each rank 16 wide</b> and leave the right half empty: 16 &times; rank + file. Up is now +16. A step off
+either side lands in the empty half, as long as no step moves more than 8 files; a knight moves 2.</p>
+${b}
+${figcap("mk16", "On a board 16 wide, steps off the sides land in the empty half (dashed). The bold outlines are the pieces on h1 and a2.")}
+<p><b>3. Read each square as two hex digits</b>: the rank, then the file. On the board both digits are 0 to 7.
+Off the right, the file digit is 8 to F. Off the top, the rank digit is 8 or more; off the bottom the number is
+negative, and its last two hex digits start with F or E.</p>
+${d}
+${figcap("mkhex", "Every number a step from the board can reach, as two hex digits. A square is on the board exactly when neither digit is 8 or more.")}
+<p><b>4. Test both digits at once.</b> A hex digit is 8 or more exactly when its top bit is 1, so
+${code("onBoard()")} is one AND with 0x88, the number that has only those two bits. No table, no comparisons. The
+square&rsquo;s bits are drawn in ${ref("square")}, and real steps from the edge in ${ref("edges")}.</p>
+${e}
+${figcap("mkbits", "The 16 hex digits and their bits: the top bit is 1 for 8 to F.")}
+<p class="small">Robert Hyatt saw the scheme in a program from about 1970 and used it in Cray Blitz until 1982; Jan Kuipers
+printed <code>TEST DI,88H ;OFF BOARD?</code> in 1981. The name came from Bruce Moreland in the 1990s, after the
+constant. (Chess Programming Wiki, <a href="https://www.chessprogramming.org/0x88">0x88</a>.)</p>`,
     };
   }
 
@@ -669,12 +900,12 @@ a draw. Positions given by the GUI in <code>position &hellip; moves</code> count
     });
     const retuneRow = `<g transform="translate(0 ${rowY[0]})"><text x="0" y="9">retune</text>
 ${bar(0, low, "lo")}${levelTicks.join("")}${bar(low, minutes(top), "hi")}
-<text x="${x(low / 2)}" y="${H + 10}" text-anchor="middle" class="small-label">L2–L9: ${Math.round(low)} min</text>
+<text x="${x(low / 2)}" y="${H + 10}" text-anchor="middle" class="small-label">L2â€“L9: ${Math.round(low)} min</text>
 <text x="${x(low + minutes(top) / 2)}" y="9" text-anchor="middle" class="on-dark">L10 vs Maia-1900: ${Math.round(minutes(top))} min</text></g>`;
     const tuneRow = `<g transform="translate(0 ${rowY[1]})"><text x="0" y="9">tune.js</text>
 ${bar(0, tune.map.minutes, "lo")}${bar(tune.map.minutes, tune.round.minutes, "mid")}
 ${bar(tuneLow, tuneHigh - tuneLow, "maybe")}
-<text x="${x0}" y="${H + 10}" class="small-label">map the path, round 1; dashed: rounds 2–${tune.rounds} if needed</text></g>`;
+<text x="${x0}" y="${H + 10}" class="small-label">map the path, round 1; dashed: rounds 2â€“${tune.rounds} if needed</text></g>`;
     const axisY = rowY[1] + H + 22;
     const ticks = Array.from({ length: AXIS / 10 + 1 }, (_, k) => k * 10).map((m) =>
       `<line x1="${x(m)}" y1="${axisY}" x2="${x(m)}" y2="${axisY + 3}"/><text x="${x(m)}" y="${axisY + 12}" text-anchor="middle" class="small-label">${m}</text>`);
@@ -989,6 +1220,6 @@ ${names.map((n) => figure(byName[n])).join("\n")}`,
     }));
   }
 
-  return [glossary(), parseFenTrace(), positionKeyTrace(), iterativeDeepening(), repetitionWalk(), cutechessSession(), timeLimits(), measurements(),
+  return [glossary(), parseFenTrace(), positionKeyTrace(), iterativeDeepening(), repetitionWalk(), cutechessSession(), timeLimits(), makingX88(), searchWindow(), measurements(),
     choosingKnobs(), ladderCost(), seedSweep(), ...devTools()];
 }

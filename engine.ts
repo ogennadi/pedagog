@@ -82,7 +82,7 @@ const PAWN_STEP: readonly [number, number] = [16, -16];
 const NO_LINE: Pv = Object.freeze([]);
 
 /** How far and how long to search. After softMs no new depth
-    starts; at hardMs the search is cut off. */
+    starts; at hardMs the search is cut off. 1 <= softMs <= hardMs. */
 interface Limits {
   readonly depth: number;
   readonly nodes: number;          // 0 = no limit
@@ -120,8 +120,9 @@ const STOPPED: Line = Object.freeze({ score: 0, pv: NO_LINE });
    as `skill` (from skillFor()). `io` supplies the clock, `now()`; a
    stop request, `shouldStop()`; and `onInfo(result)`, called after
    every finished depth. Returns the last finished depth's Result (a
-   depth cut short by a stop is thrown away); bestMove is NO_MOVE when
-   there is no legal move. */
+   depth cut short by a stop is thrown away). Ensures: bestMove is
+   NO_MOVE when there is no legal move, else a legal move from depth
+   1 or more. */
 function think(
   pos: Position, limits: Limits, skill: Skill, io: SearchIo,
 ): Result {
@@ -145,25 +146,30 @@ function think(
     return result;
   }
 
-  // Step 3. The root moves this skill overlooks, and its depth.
+  // Step 3. The root moves this skill overlooks, its depth, and how a
+  // finished depth is reported.
   const unseen = overlookedRootMoves(pos, skill, rootMoves);
   const maxDepth = Math.min(limits.depth, skill.depth);
   const search = new Search(limits, skill, io, unseen, startTime);
-  let best: Result = {
-    bestMove: rootMoves.find((move) => !unseen.includes(move)) ?? rootMoves[0],
-    depth: 0, score: 0, nodes: 0, elapsed: 0, pv: NO_LINE,
-  };
-
-  // Step 4. Iterative deepening: depth 1, 2, ... until a limit.
-  for (let depth = 1; depth <= maxDepth; depth++) {
-    const { score, pv } = search.root(pos, depth);
-    if (search.stopped) break;
-    best = {
+  const report = (depth: number, { score, pv }: Line): Result => {
+    const result = {
       bestMove: pv[0], depth, score, nodes: search.nodes,
       elapsed: Math.round(io.now() - startTime), pv,
     };
-    io.onInfo(best);
+    io.onInfo(result);
+    return result;
+  };
+
+  // Step 4. Iterative deepening: depth 1, 2, ... until a limit.
+  // Invariant: `best` is the deepest finished depth. Depth 1 always
+  // finishes (no limit is checked before depth 2) and, as a root move
+  // is always noticed, its line has a first move.
+  let best = report(1, search.root(pos, 1));
+  for (let depth = 2; depth <= maxDepth; depth++) {
     if (best.elapsed > limits.softMs) break;
+    const line = search.root(pos, depth);
+    if (search.stopped) break;
+    best = report(depth, line);
   }
   return { ...best, nodes: search.nodes };
 }
@@ -203,7 +209,10 @@ class Search {
      bound outside it. The position's Rules decide the game: their
      makeMove() returns null for an illegal move (in chess, one that
      leaves our king in check). The skill may overlook a move
-     (overlooks()). */
+     (overlooks()).
+     Requires -INF <= alpha < beta <= INF and ply < MAX_PLY.
+     Ensures: a line, if any, starts with a legal, noticed move, and
+     its score beats alpha. Once stopped, STOPPED: throw it away. */
   search(
     pos: Position, alpha: Score, beta: Score, draft: number, ply: number,
   ): Line {
@@ -222,26 +231,29 @@ class Search {
     if (atLeaf) return { score: rules.evaluate(pos), pv: NO_LINE };
 
     // Step 4. Search each legal, noticed move, captures first.
+    // Invariant: bestScore is the best score so far (-INF before any)
+    // and is below beta; pv is its line if it beats alpha, else none.
+    // So the window left for the next move is max(alpha, bestScore)
+    // to beta.
     let bestScore = -INF, pv = NO_LINE;
-    let raisedAlpha = alpha; // alpha, raised as better moves are found
     let legalMoveCount = 0;
     for (const move of orderMoves(pos, rules.generateMoves(pos))) {
       const next = rules.makeMove(pos, move);
       if (next === null) continue;
       legalMoveCount++;
       if (this.overlooks(next, move, ply)) continue;
-      const child = this.search(next, -beta, -raisedAlpha,
+      const child = this.search(next, -beta, -Math.max(alpha, bestScore),
         draft - 1, ply + 1);
       if (this.stopped) return STOPPED;
 
-      // Step 5. Keep the best line; raise alpha; cut off at beta.
+      // Step 5. Keep the best score, and its line if it beats alpha;
+      // cut off at beta.
       const score = -child.score;
       if (score > bestScore) {
         bestScore = score;
-        if (score > raisedAlpha) {
-          raisedAlpha = score;
+        if (score > alpha) {
           pv = [move, ...child.pv];
-          if (raisedAlpha >= beta) break;
+          if (score >= beta) break;
         }
       }
     }
@@ -1384,11 +1396,11 @@ function limitsFor(go: Go, side: Colour, level: number): Limits {
   const movesToGo = go.movestogo || 30;
   const usable = Math.max(0, time - TIME_RESERVE);
   const incShare = Math.floor(3 * inc / 4);
-  const softMs = Math.max(1,
+  const planned = Math.max(1,
     Math.floor(usable / movesToGo) + incShare - MOVE_OVERHEAD);
   const budget = Math.floor(usable / 4) + incShare - MOVE_OVERHEAD;
-  const hardMs = Math.max(1, Math.min(2 * softMs, budget));
-  return { ...untimed, softMs, hardMs };
+  const hardMs = Math.max(1, Math.min(2 * planned, budget));
+  return { ...untimed, softMs: Math.min(planned, hardMs), hardMs };
 }
 
 /* ---- Bench ------------------------------------------------------- */

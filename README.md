@@ -85,7 +85,7 @@ be read on its own. Positions are never changed: `makeMove` returns a new one.
 | Move generation | Pseudo-legal moves, with legality checked by making each move (copy/make); standard chess and Chess960. |
 | Search | Single-threaded negamax alpha-beta with iterative deepening; captures and promotions first, then quiet moves, each in generated order; no quiescence search, so leaves are evaluated as they stand. |
 | Evaluation | Material and formula-based piece-square tables, tapered between middlegame and endgame; recomputed at each leaf. |
-| Position hashing | Zobrist hashing for repetition detection and deterministic skill-level variation, not a transposition table. |
+| Position hashing | A 32-bit position key (side to move, castling, en passant, then each rank folded in by an integer mixer) seeds the skill levels' deterministic variation. Repetitions are found by comparing positions directly; no Zobrist keys, no transposition table. |
 | Playing strength | Ten skill levels, each with a depth limit, deliberate misjudgments, and reduced move vision. |
 
 **Deliberately omitted:** transposition tables, principal variation search

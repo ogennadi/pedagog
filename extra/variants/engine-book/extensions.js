@@ -30,8 +30,8 @@ Each ply remembers its last such move, the killer, and tries it right after the 
         "  stopped = false;\n  rootDepth = 0;\n  killers: Move[] = [];   // by ply: the last quiet move to cut off\n"],
       ["for (const move of orderMoves(pos, rules.generateMoves(pos))) {",
         "for (const move of orderMoves(pos, rules.generateMoves(pos), this.killers[ply])) {"],
-      ["          if (raisedAlpha >= beta) break;",
-        "          if (raisedAlpha >= beta) {\n            if (!isCapture(pos, move)) this.killers[ply] = move;\n            break;\n          }"],
+      ["          if (score >= beta) break;",
+        "          if (score >= beta) {\n            if (!isCapture(pos, move)) this.killers[ply] = move;\n            break;\n          }"],
       [`function orderMoves(pos: Position, moves: readonly Move[]): Move[] {
   return [
     ...moves.filter((move) => isCapture(pos, move)),
@@ -84,8 +84,8 @@ to move may also &ldquo;stand pat&rdquo;, keeping the static evaluation, so it n
 followed to its end (a mate, or the king escaping) instead of being cut off at the horizon.`,
     result: `Sees mates and perpetual checks further ahead, at a cost: the bench searches 38% more nodes (1,944,032), so each level moves more slowly.`,
     edits: [
-      ["      const child = this.search(next, -beta, -raisedAlpha,\n        draft - 1, ply + 1);",
-        "      const extend = inCheck(next) ? 1 : 0;\n      const child = this.search(next, -beta, -raisedAlpha,\n        draft - 1 + extend, ply + 1);"],
+      ["      const child = this.search(next, -beta, -Math.max(alpha, bestScore),\n        draft - 1, ply + 1);",
+        "      const extend = inCheck(next) ? 1 : 0;\n      const child = this.search(next, -beta, -Math.max(alpha, bestScore),\n        draft - 1 + extend, ply + 1);"],
     ],
   },
   {
