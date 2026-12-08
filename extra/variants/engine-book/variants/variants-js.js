@@ -1,4 +1,4 @@
-// The variants engine as one script: engine-book.ts, then each variant file, with their types
+// The variants engine as one script: engine.ts, then each variant file, with their types
 // removed, then the call that adds the variants to UCI_Variant. Used by engine-variants.js (UCI)
 // and perft.js.
 import { readFileSync } from "node:fs";
@@ -20,7 +20,7 @@ export const VARIANT_FILES = {
 
 export function variantsJs() {
   const transpiler = new Bun.Transpiler({ loader: "ts", trimUnusedImports: false });
-  const files = [resolve(here, "..", "engine-book.ts"),
+  const files = [resolve(here, "..", "..", "..", "..", "engine.ts"),
     ...Object.keys(VARIANT_FILES).map((file) => resolve(here, file))];
   const sources = files.map((file) => transpiler.transformSync(readFileSync(file, "utf8")));
   return [...sources, `addVariants([${Object.values(VARIANT_FILES).join(", ")}]);`].join("\n");

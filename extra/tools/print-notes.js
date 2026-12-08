@@ -31,8 +31,10 @@ export function notes(root, lines) {
   const pieceImg = (c) => `<img src="${pieceImages[c]}" alt="${c}">`;
   // Figure labels are numbered in page order once the notes are sorted; ref(key) cites fig(key) by number.
   let figCount = 0;
-  const fig = (key = `auto${++figCount}`) => `<span class="fig">Fig.&nbsp;@@FIG:${key}@@</span>`;
-  const ref = (key) => `Fig.&nbsp;@@REF:${key}@@`;
+  // The exhibits of rows and numbers, numbered as tables apart from the figures.
+  const TABLES = new Set(["measure", "perfttests", "perftvariants", "psqterms", "fork", "zobsum"]);
+  const fig = (key = `auto${++figCount}`) => `<span class="fig">@@FIG:${key}@@</span>`;
+  const ref = (key) => `@@REF:${key}@@`;
   const figcap = (key, text) => `<p class="figcap">${fig(key)} ${text}</p>`;
 
   const benchStart = lineOf("const BENCH_FENS");
@@ -252,8 +254,8 @@ figure after Wikipedia&rsquo;s <a href="https://en.wikipedia.org/wiki/Negamax">N
 <p>A square is <code>16 &times; rank + file</code>: the board is the left half of a 16 &times; 8 grid. Every
 square on the board has bits 3 and 7 clear, so <code>onBoard()</code> is one test, <code>(sq &amp; 0x88) === 0</code>.
 Each square shows its number in hex (bold), where the high digit is the rank and the low digit the file, and in decimal below.</p>
-<table class="x88">${grid.join("")}</table>
-${figcap("x88", "Square numbers on the 0x88 board")}
+<div style="break-inside: avoid"><table class="x88">${grid.join("")}</table>
+${figcap("x88", "Square numbers on the 0x88 board")}</div>
 <p>A step off the side lands in the right half (h1 + 1 = 0x08: bit 3 set); a step off the top or bottom sets bit 7
 (a1 &#8722; 16 = &#8722;16, which ends in binary &hellip;1111 0000). On a plain 0&ndash;63 board a knight on h1 adding
 10 would land on b3, so it would need a separate check for wrapping round the edge.</p>
@@ -455,10 +457,10 @@ changed. The same 32 bits either way. <code>xorshift32()</code> ends in <code>| 
         `<rect width="8" height="8" fill="none" stroke="#000" stroke-width="0.05"/>${rings}${labels}</svg>` +
         `<figcaption>${phase ? "endgame" : "middlegame"} &middot; best ${where} (${top > 0 ? "+" : ""}${top})</figcaption></figure>`;
     };
-    const groups = pieces.map(([type, c, name]) => {
+    const groups = pieces.map(([type, c, name], i) => {
       const all = squares.filter(([, r]) => valid(type, r)).flatMap(([f, r]) => psqBonus(type, f, r).map(Math.abs));
       const scale = Math.max(1, ...all);
-      return `<div class="pp"><div class="who">${fig()}<!--CAP:${name} piece-square tables--> ${pieceImg(c)} ${name}</div><div class="pair">${heat(type, 0, scale)}${heat(type, 1, scale)}</div></div>`;
+      return `<div class="pp"><div class="who">${fig(`psq/${"abcdef"[i]}`)}<!--CAP:${name} piece-square tables--> ${pieceImg(c)} ${name}</div><div class="pair">${heat(type, 0, scale)}${heat(type, 1, scale)}</div></div>`;
     });
     return {
       anchor: "function psqBonus(",
@@ -560,7 +562,7 @@ entry of its own, since its rays are the bishop&rsquo;s and the rook&rsquo;s tog
       const [name, text] = about[i] || [`Position ${i + 1}`, ""];
       const side = fen.split(" ")[1] === "w" ? "White" : "Black";
       return `<div class="pos">${board(fen)}
-<p class="name">${fig()} <b>${i + 1}. ${name}</b></p>
+<p class="name">${fig(`bench/${"abcdefghijklmnopqrstuvwxyz"[i]}`)} <b>${i + 1}. ${name}</b></p>
 <p class="facts">${side} to move &middot; ${moveCounts[i]} legal moves &middot; ${thousands(benchNodes[i] ?? 0)} nodes</p>
 <p>${text}</p></div>`;
     });
@@ -679,7 +681,7 @@ April 2006 <span class="url">backscattering.de/chess/uci</span></p>`,
       const output = [];
       const context = createContext({ performance: { now: () => 0 }, console: { log: (line) => output.push(line) } });
       runInContext(engineJs(enginePath), context, { filename: enginePath });
-      return { output, read: (expr) => runInContext(expr, context), uci: (line) => context.Pedagog.uci(line) };
+      return { output, read: (expr) => runInContext(expr, context), uci: (line) => context.Engine.uci(line) };
     };
     const e = host();
     const c = e.read("({ parseFen, legalMoves, makeLegalMove, moveToUci, overlookedRootMoves, skillFor, seesMove, mix32, GOLDEN, toFen, STANDARD_START_FEN, LEVEL_SETTINGS })");
@@ -851,11 +853,11 @@ differently. A fixed <code>go depth</code> or <code>go nodes</code> is always re
         const output = [];
         const context = createContext({ performance: { now: () => 0 }, console: { log: (line) => output.push(line) } });
         runInContext(engineJs(path), context, { filename: path });
-        context.Pedagog.uci(`setoption name Skill_Level value ${LEVEL}`);
+        context.Engine.uci(`setoption name Skill_Level value ${LEVEL}`);
         return [name, (before) => {
           output.length = 0;
-          context.Pedagog.uci(`position fen ${fen}${before.length ? ` moves ${before.join(" ")}` : ""}`);
-          context.Pedagog.uci("go depth 20");
+          context.Engine.uci(`position fen ${fen}${before.length ? ` moves ${before.join(" ")}` : ""}`);
+          context.Engine.uci("go depth 20");
           return output.find((l) => l.startsWith("bestmove ")).split(" ")[1];
         }];
       }));
@@ -1432,14 +1434,27 @@ It is a widely copied 32-bit hash, two rounds of shift-XOR then multiply, and a 
     searchCompare(), perftCompare(), zobristCompare(), mixCompare(),
     offsets(), zobrist(), zobristTable(), zobristSum(), zobristUse(), uciSession(), sampleOutput(), bench()]
     .sort((a, b) => lineOf(a.anchor) - lineOf(b.anchor));
+  // Figures, tables and listings are numbered by chapter (Fig. 2.3, Table A.1) when a sheet names one, else straight
+  // through. A figure's panels, fig("key/a"), share its number; ref("key") cites the whole figure.
+  const counts = new Map();
+  const next = (series, chapter) => {
+    const n = (counts.get(`${series} ${chapter}`) ?? 0) + 1;
+    counts.set(`${series} ${chapter}`, n);
+    return chapter === undefined ? `${n}` : `${chapter}.${n}`;
+  };
   const numbers = new Map();
-  let listings = 0;
+  const label = (key, chapter) => {
+    const word = TABLES.has(key) ? "Table" : "Fig.";
+    numbers.set(key, `${word}&nbsp;${next(word, chapter)}`);
+    return numbers.get(key);
+  };
   const numbered = sheets.map((s) => s.html
-    .replace(/@@LST@@/g, () => ++listings)
-    .replace(/@@FIG:(\w+)@@/g, (_, key) => { numbers.set(key, numbers.size + 1); return numbers.size; }))
-    .map((h) => h.replace(/@@REF:(\w+)@@/g, (_, key) => {
+    .replace(/@@LST@@/g, () => next("Listing", s.chapter))
+    .replace(/@@FIG:(\w+)(?:\/([a-z]))?@@/g, (_, key, panel) =>
+      (panel && numbers.has(key) ? numbers.get(key) : label(key, s.chapter)) + (panel ?? "")))
+    .map((h) => h.replace(/@@REF:(\w+)(?:\/([a-z]))?@@/g, (_, key, panel) => {
       if (!numbers.has(key)) throw new Error(`no figure ${key}`);
-      return numbers.get(key);
+      return numbers.get(key) + (panel ?? "");
     }));
   // Cambria's en dash is barely longer than a hyphen; ranges (0–15, files a–h) get a wider one, like TeX's --.
   const html = numbered.map((h) => `<section class="note">\n${h}\n</section>`).join("\n")
@@ -1447,19 +1462,22 @@ It is a widely copied 32-bit hash, two rounds of shift-XOR then multiply, and a 
   // For the index pages: every listing and every board, with the note (k) it is on.
   // Keeps <code>, so the index sets identifiers such as makePiece() in the code face.
   const plain = (h) => h.replace(/<(?!\/?code>)[^>]*>/g, "").replace(/\s+/g, " ").trim();
-  const listingIndex = numbered.flatMap((h, k) => [...h.matchAll(/<!--LST:(.*?)\|(.*?)-->[\s\S]*?Listing&nbsp;(\d+)/g)]
-    .map(([, ours, theirs, n]) => ({ n: Number(n), ours, theirs, k })));
+  // Each entry: word ("Fig." or "Table"), n (its number, such as 2.3 or 2.3a), and order, its place in the book.
+  const NUM = String.raw`(Fig\.|Table)&nbsp;([0-9A-Z]+(?:\.\d+)?[a-z]?)`;
+  const listingIndex = numbered.flatMap((h, k) => [...h.matchAll(/<!--LST:(.*?)\|(.*?)-->[\s\S]*?Listing&nbsp;([0-9A-Z.]+)/g)]
+    .map(([, ours, theirs, n]) => ({ n, ours, theirs, k })));
   const positionIndex = numbered.flatMap((h, k) =>
-    [...h.matchAll(/<!--POS:(.*?)-->[\s\S]*?Fig\.&nbsp;(\d+)<\/span>([\s\S]*?)<\/p>/g)]
-      .map(([, fen, n, caption]) => ({ n: Number(n), fen, caption: plain(caption), k })));
+    [...h.matchAll(new RegExp(String.raw`<!--POS:(.*?)-->[\s\S]*?${NUM}<\/span>([\s\S]*?)<\/p>`, "g"))]
+      .map((m) => ({ word: m[2], n: m[3], order: k * 1e6 + m.index, fen: m[1], caption: plain(m[4]), k })));
   // Every other figure: its caption runs from the number to the end of the heading, paragraph or figcaption.
   const boards = new Set(positionIndex.map((p) => p.n));
   const figureIndex = numbered.flatMap((h, k) =>
-    [...h.matchAll(/Fig\.&nbsp;(\d+)<\/span>([\s\S]*?)<\/(?:p|h3|div|figcaption|caption)>/g)]
-      .map(([, n, caption]) => {
+    [...h.matchAll(new RegExp(String.raw`${NUM}<\/span>([\s\S]*?)<\/(?:p|h3|div|figcaption|caption)>`, "g"))]
+      .map((m) => {
+        const [, word, n, caption] = m;
         // A figure may name itself for the index (<!--CAP:...-->); otherwise its caption's first sentence.
         const named = caption.match(/<!--CAP:(.*?)-->/);
-        return { n: Number(n), caption: named ? named[1] : plain(caption).replace(/^(.*?\.)\s.*$/, "$1"), k };
+        return { word, n, order: k * 1e6 + m.index, caption: named ? named[1] : plain(caption).replace(/^(.*?\.)\s.*$/, "$1"), k };
       }))
     .filter((f) => !boards.has(f.n));
   return {

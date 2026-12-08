@@ -1,4 +1,4 @@
-// Appendix C: sketches of popular engine features, each as a few [from, to] edits to engine-book.ts, with what a
+// Appendix C: sketches of popular engine features, each as a few [from, to] edits to engine.ts, with what a
 // user would notice (result): measured with `bun engine.ts bench` on the edited file, not rated in games.
 
 export const EXTENSIONS = [
@@ -9,10 +9,10 @@ of those, the ones made by the least piece. A pawn taking a queen comes before a
 order changes, so every score stays the same and the cut-offs come sooner.`,
     result: `Same strength, faster: the search finds the same scores, and the bench searches 10% fewer nodes (1,262,999 against 1,410,605).`,
     edits: [
-      [`function orderMoves(pos: Position, moves: Pv): Move[] {
+      [`function orderMoves(pos: Position, moves: readonly Move[]): Move[] {
   return [
     ...moves.filter((move) => isCapture(pos, move)),`,
-      `function orderMoves(pos: Position, moves: Pv): Move[] {
+      `function orderMoves(pos: Position, moves: readonly Move[]): Move[] {
   const gain = (move: Move): number =>
     8 * typeOf(pos.board[toSq(move)]) - typeOf(pos.board[fromSq(move)]);
   return [
@@ -32,11 +32,11 @@ Each ply remembers its last such move, the killer, and tries it right after the 
         "for (const move of orderMoves(pos, rules.generateMoves(pos), this.killers[ply])) {"],
       ["          if (raisedAlpha >= beta) break;",
         "          if (raisedAlpha >= beta) {\n            if (!isCapture(pos, move)) this.killers[ply] = move;\n            break;\n          }"],
-      [`function orderMoves(pos: Position, moves: Pv): Move[] {
+      [`function orderMoves(pos: Position, moves: readonly Move[]): Move[] {
   return [
     ...moves.filter((move) => isCapture(pos, move)),
     ...moves.filter((move) => !isCapture(pos, move)),`,
-      `function orderMoves(pos: Position, moves: Pv, killer: Move = 0): Move[] {
+      `function orderMoves(pos: Position, moves: readonly Move[], killer: Move = 0): Move[] {
   const quiet = moves.filter((move) => !isCapture(pos, move));
   return [
     ...moves.filter((move) => isCapture(pos, move)),

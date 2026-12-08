@@ -1,5 +1,5 @@
 // Note pages for the noprose book only: a glossary, and measurements in place of argument.
-// build-pdf.js wires noproseSheets() into print-notes.js for its build; `lines` is engine-book.ts.
+// build-pdf.js wires noproseSheets() into print-notes.js for its build; `lines` is engine.ts.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -84,14 +84,15 @@ eight steps from h1.`)}
 }
 
 // A sheet's part, if any, is for the manual (engine-book), which sorts sheets into parts; this book ignores it.
-// A small run of each dev tool, in order (elo.js, blunders.py and plot.py read the match's games), made when
+// A small run of each dev tool, in order (elo.js and blunders.py read the match's games; plot.py draws the
+// project's ladder, as two levels from a 20-game match make no curve), made when
 // the book is built and kept in the figure cache until a tool, the engine or a command changes. They run from
 // the repo root in a scratch directory, shown as out/. head/tail trim long output; input is a UCI session.
 const DEVTOOL_SAMPLES = {
   "match.js": { cmd: "bun extra/tools/match.js L2 L4 20 --time 0.05 \\\n  --seed 7 --tag sample --out out" },
   "elo.js": { cmd: "bun extra/tools/elo.js --anchor L2=800 \\\n  --json out/elo.json out/sample.pgn" },
   "blunders.py": { cmd: "python extra/tools/blunders.py --depth 8 \\\n  --out out/blunders.json out/sample.pgn" },
-  "plot.py": { cmd: "python extra/tools/plot.py --elo out/elo.json \\\n  --out out/curve.png --style-out out/style.png", image: "curve.png" },
+  "plot.py": { cmd: "python extra/tools/plot.py --elo docs/skill-curve.json \\\n  --style docs/style.json --out out/curve.png \\\n  --style-out out/style.png", image: "curve.png" },
   "tune.js": { cmd: "bun extra/tools/tune.js --simulate --tag sample --out out", head: 7, tail: 11 },
   "uci-diff.js": { cmd: "bun run diff bun engine.ts", head: 3, tail: 1 },
   "book-engine.js": {
@@ -104,7 +105,7 @@ const DEVTOOL_SAMPLES = {
 function devToolSamples() {
   const repo = process.env.PEDAGOG_REPO_ROOT ?? resolve(import.meta.dir, "../../..");
   const files = ["engine.ts", "package.json", "extra/web/book.js", "extra/web/books.js", "extra/variants/engine-classic/engine-classic.ts",
-    "extra/tools/cli.js", ...Object.keys(DEVTOOL_SAMPLES).map((name) => `extra/tools/${name}`)];
+    "extra/tools/cli.js", "docs/skill-curve.json", "docs/style.json", ...Object.keys(DEVTOOL_SAMPLES).map((name) => `extra/tools/${name}`)];
   const inputs = [DEVTOOL_SAMPLES, files.map((f) => readFileSync(resolve(repo, f), "utf8"))];
   return cached("devtool-samples", inputs, () => {
     const dir = mkdtempSync(join(tmpdir(), "pedagog-devtools-"));
@@ -148,7 +149,7 @@ export function noproseSheets({ lines, figcap, ref, escape, thousands, enginePat
   // ---- Glossary: each term once, with the line where the code first uses it.
   function glossary() {
     const terms = [
-      ["call tree", lines.findIndex((line) => line.includes("Calls within this section")) + 1, `Opens each section with functions: its
+      ["call tree", lines.findIndex((line) => /^ {3}S1\s{2}/.test(line)) + 1, `Opens each section with functions: its
         functions, each under the one that calls it; a root is called by nothing in its section.`],
       ["0x88 board", at("type Square = number"), `A 16 &times; 8 array of which only the left half is the board: a square
         is off it when <code>sq &amp; 0x88</code> is nonzero (${code("onBoard()")}).`],
@@ -646,6 +647,77 @@ searches deeper than depth&nbsp;5; it is the tool when the settings must move, t
     };
   }
 
+  // ---- Why a level has two knobs: the path from engine-classic's five, the second looks, and three one-knob engines.
+  // The history is extra/variants/engine-simplehuman/README.md (Tried 6-15); the chances are computed from skillFor().
+  function choosingKnobs() {
+    const context = createContext({ performance: { now: () => 0 }, console: { log() {} } });
+    runInContext(engineJs(enginePath), context);
+    const c = runInContext("({ skillFor, SKILL_MAX })", context);
+    const pct = (x) => `${Math.round(100 * x)}%`;
+    const rows = Array.from({ length: c.SKILL_MAX - 1 }, (_, i) => c.skillFor(i + 2, 0)).map((s) => {
+      const v = s.vision / 1024;
+      return `<tr><td>${s.level}</td><td>${s.depth}</td><td>${s.vision}</td><td class="from">${pct(v)}</td>`
+        + `<td>${pct(1 - (1 - v) ** 2)}</td><td>${pct(s.checkVision / 1024)}</td></tr>`;
+    });
+    const link = (href, text) => `<a href="${href}">${text}</a> <span class="url">${href.replace(/^https:\/\//, "")}</span>`;
+    return {
+      anchor: "function checkShare(",
+      html: `<h2>Choosing the knobs <span class="at">lines ${at("function checkShare(")}&ndash;${at("interface LevelSettings") + 3}</span></h2>
+<p>At full strength an engine beats nearly everyone, so Pedagog can weaken itself to one of ten levels, each weak the
+way a person is: at about the right rating, and making people&rsquo;s mistakes rather than random bad moves. Two numbers,
+the knobs, set each level:</p>
+<ul>
+<li><b>depth</b>: how far ahead it looks, in plies, where a ply is one side&rsquo;s move. Depth&nbsp;3 is: my move,
+your reply, my next move.</li>
+<li><b>vision</b>: the chance, out of 1024, that it notices a given move at all. A move it does not notice is never
+considered, for either side, at any depth: a blind spot.</li>
+</ul>
+<p>Strength is an Elo rating, measured in games against a rated opponent (&ldquo;Measuring a level&rdquo;). Level&nbsp;10 aims
+at Maia-1900, a program trained to play like people rated 1900. Two knobs was the third design:</p>
+<ul>
+<li><b>Five knobs</b> (<code>engine-classic.ts</code>): depth and vision, plus a chance of searching one ply deeper,
+and a rate and a window for playing a worse move on purpose. Five numbers that pull on each
+other are hard to tune per level, and level&nbsp;10 still came out 41&nbsp;Elo short.</li>
+<li><b>One knob</b>, vision, with depth fixed at 5. Level&nbsp;10 was as strong as Maia-1900 and chose the same move
+as people as often. But its mistakes were the wrong ones: it almost never missed a <i>mate in one</i> (a move that wins
+on the spot), which players rated 1000&ndash;1300 miss 38&ndash;45% of the time, and it gave away more pieces than people.</li>
+<li><b>Two knobs.</b> Giving each kind of move its own vision showed that checks (moves that attack the king) are what
+matter: overlook more checks, and mates in one are missed about as often as people miss them. That cost level&nbsp;10
+85&nbsp;Elo; one ply more, depth&nbsp;6, won it back. So depth became the second knob: each level uses the shallowest
+depth that can reach its target rating, and vision lowers it to the target.</li>
+</ul>
+<p>The kind of move is not a third knob. <code>seesMove()</code> gives each kind its own number of looks (${ref("twolooks")}):
+a check one, at a share of the vision that rises with the level (<code>checkShare()</code>), since weaker players miss
+more checks; a capture two, since with one every level gave away 3&ndash;4.5 times as much material as people; any other
+move, a quiet move, one.</p>
+<style>table.knobs th.group { color: #111; border-bottom: 0.6pt solid #999; text-align: center; padding-right: 0.9em; }
+table.knobs .from { border-left: 0.6pt solid #999; padding-left: 0.9em; }</style>
+<table class="measure knobs">
+<tr><th></th><th class="group" colspan="2">set per level</th><th class="group from" colspan="3">worked out: chance of noticing a&hellip;</th></tr>
+<tr><th>level</th><th>depth</th><th>vision</th><th class="from">quiet move</th><th>capture</th><th>check</th></tr>
+${rows.join("\n")}</table>
+${figcap("knobs", "Depth and vision are set per level. With v = vision/1024: quiet v; capture "
+  + "1&nbsp;&#8722;&nbsp;(1&nbsp;&#8722;&nbsp;v)<sup>2</sup>; check v &times; <code>checkShare(level)</code>.")}
+<h3>One-knob engines</h3>
+<p>Most engines weaken with one number, and make their mistakes by choosing, not by overlooking:</p>
+<ul>
+<li><b>Stockfish</b>, Skill Level 0&ndash;19 (or UCI_Elo): searches at least four lines, and at depth 1&nbsp;+&nbsp;level
+picks among them, each line pushed by a random amount that grows as the level falls.</li>
+<li><b>Sapeli</b>, Level 0&ndash;100: adds noise of up to &plusmn;10&nbsp;&times;&nbsp;(100&nbsp;&#8722;&nbsp;Level) centipawns
+to every evaluation; Level&nbsp;0 plays a random move.</li>
+<li><b>Patricia</b>, Skill_Level 1&ndash;21 (an Elo from 500 to 3000): searches five lines, and each move adds to a budget
+of centipawns it may lose; it plays the worst of the five that the budget covers, sacrifices first, and spends it.</li>
+</ul>
+<p>All three draw from a clock-seeded random number, so a game cannot be played again. One number is easier to set, and
+Pedagog keeps one for the user, Skill_Level; the two knobs behind it are what let its mistakes be both repeatable and
+people&rsquo;s.</p>
+<p class="ref">${link("https://github.com/official-stockfish/Stockfish", "Stockfish")}: <code>Skill</code>, src/search.h and
+src/search.cpp &middot; ${link("https://github.com/SamuraiDangyo/sapeli-final", "Sapeli")}: Sapeli.c &middot;
+${link("https://github.com/Adam-Kulju/Patricia", "Patricia")}: engine/src/human.h &middot; the tries:
+extra/variants/engine-simplehuman/README.md</p>`,
+    };
+  }
+
   // ---- How much a level's rating moves with its Skill_Seed, against how much it moves with the opening order alone.
   // The data is seed-sweep.json, written by seed-sweep.js from the matches in its header.
   function seedSweep() {
@@ -725,7 +797,7 @@ of an earlier one (<code>prev:L3</code>), Maia, Gaia or Stockfish.`,
           ["Rating a level in the retune (1a58032): level 10 against Maia, 1000 games",
             "bun extra/tools/match.js L10 maia-1900 1000 \\\n  --engine cand-L10-v1024.ts --seed 4 \\\n  --tag L10-v1024-vs-maia1900"],
           ["The seed sweep above: level 3 with Skill_Seed 9, against the classic engine",
-            "bun extra/tools/match.js L3 prev:L3 400 \\\n  --engine extra/variants/engine-book/engine-book.ts \\\n  --previous-engine extra/variants/engine-classic/engine-classic.ts \\\n  --option Skill_Seed=9 --seed 43 --tag L3-skill9"],
+            "bun extra/tools/match.js L3 prev:L3 400 \\\n  --previous-engine extra/variants/engine-classic/engine-classic.ts \\\n  --option Skill_Seed=9 --seed 43 --tag L3-skill9"],
           ["A smoke test before a release: two quick games, one at a time",
             "bun run match L10 L10 2 --time 0.02 --seed 42 \\\n  --concurrency 1 --tag release-smoke"],
         ],
@@ -848,5 +920,5 @@ ${names.map((n) => figure(byName[n])).join("\n")}`,
   }
 
   return [glossary(), parseFenTrace(), positionKeyTrace(), iterativeDeepening(), repetitionWalk(), cutechessSession(), measurements(),
-    ladderCost(), seedSweep(), ...devTools()];
+    choosingKnobs(), ladderCost(), seedSweep(), ...devTools()];
 }

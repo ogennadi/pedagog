@@ -3,7 +3,7 @@
 // Each engine's source is a git checkout (default ../engine-list/.cache/src/<dir>, or ENGINE_SRC=<dir of checkouts>).
 // Its UCI output is what its binary prints for "uci" (STOCKFISH, GAIA, LC0 with MAIA_WEIGHTS), or, with no
 // binary, the lines its source prints. ONLY=<names> refreshes just those (see below). The extras, a source
-// listing (Chal, Gaia) and Maia-1900's Lichess rating history (Lc0), are refreshed for every engine.
+// listing (Chal, Gaia, Sapeli, Patricia) and Maia-1900's Lichess rating history (Lc0), are refreshed for every engine.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -72,6 +72,36 @@ const ENGINES = [
     use: "The judge of blunders, and the convention for the bench command's last line.",
     logo: () => join(logos, "Stockfish.jpg"),
     binary: process.env.STOCKFISH, args: [] },
+  { name: "Sapeli", dir: "Sapeli", author: "Toni Helminen", license: "GPL-3.0-or-later",
+    use: "A one-knob skill level to compare (Choosing the knobs): Level 0-100 adds random noise to the evaluation.",
+    listing: (src) => ({ title: "Sapeli's Eval(): below Level 100, every evaluation gets random noise",
+      ...cut(src, "Sapeli.c", (l) => l.startsWith("static int Eval(const bool wtm)"), (l) => l === "}") }),
+    logo: () => join(logos, "Sapeli.jpg"),
+    uci: (src) => {
+      const text = readFileSync(join(src, "Sapeli.c"), "utf8");
+      const value = (name) => new RegExp(`\\b${name} = (\\w+)`).exec(text)[1];
+      const values = { NAME: /#define NAME\s+"([^"]+)"/.exec(text)[1], LEVEL: value("LEVEL"),
+        MOVEOVERHEAD: value("MOVEOVERHEAD"), CHESS960: value("CHESS960") };
+      const body = /static void UciUci\(void\) \{([\s\S]*?)\n\}/.exec(text)[1];
+      const printed = [...body.matchAll(/Print\("([^"]*)"(?:, ([^;]*))?\);/g)].map(([, format, arg]) => {
+        const v = arg === undefined ? "" : /CHESS960/.test(arg) ? (values.CHESS960 === "true" ? "true" : "false")
+          : values[arg.trim()];
+        return format.replace(/%[is]/, v);
+      });
+      return { from: "printed by Sapeli.c (no binary)", text: printed.join("\n") + "\n" };
+    } },
+  { name: "Patricia", dir: "Patricia", author: "Adam Kulju", license: "MIT", expand: ["engine/src"],
+    use: "A skill level to compare (Choosing the knobs): Skill_Level spends a centipawn-loss budget among its top five moves.",
+    listing: (src) => ({ title: "Patricia's search_human(): the evaluation is untouched; the move is chosen from five "
+        + "searched lines, against a centipawn-loss budget",
+      ...cut(src, "engine/src/human.h", (l) => l.startsWith("// cp loss 5 "), (l) => l === "}") }),
+    logo: () => join(logos, "Patricia.jpg"),
+    uci: (src) => {
+      const text = readFileSync(join(src, "engine", "src", "uci.h"), "utf8");
+      const block = /command == "uci"\) \{\s*printf\(((?:\s*"[^"]*")+)\);/.exec(text)[1];
+      const lines = [...block.matchAll(/"([^"]*)"/g)].map(([, s]) => s).join("").replace(/\\n/g, "\n");
+      return { from: "printed by engine/src/uci.h (no binary)", text: lines + "uciok\n" };
+    } },
 ];
 
 const LANGUAGES = { ".c": "C", ".cpp": "C++", ".cc": "C++", ".hpp": "C++", ".rs": "Rust", ".py": "Python",
@@ -95,7 +125,9 @@ function languages(src) {
 
 // The top two levels, hidden entries left out: every directory, and the second level's files by name if few,
 // else counted by extension.
-function tree(src, depth = 2, prefix = "") {
+// The source tree, two levels down, and the dirs in `expand` (paths from the top) one level further. The top level
+// and those dirs list every file; others summarise more than 6 by extension.
+function tree(src, depth = 2, expand = [], rel = "", prefix = "") {
   const entries = readdirSync(src, { withFileTypes: true }).filter((e) => !hidden(e.name))
     .sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name));
   const dirs = entries.filter((e) => e.isDirectory());
@@ -103,13 +135,16 @@ function tree(src, depth = 2, prefix = "") {
   const ext = (e) => extname(e.name) || "no extension";
   const byExt = Object.entries(files.reduce((acc, e) => ({ ...acc, [ext(e)]: (acc[ext(e)] ?? 0) + 1 }), {}))
     .sort((a, b) => b[1] - a[1]);
-  const fileItems = depth === 2 || files.length <= 6 ? files.map((e) => ({ name: e.name }))
+  const fileItems = rel === "" || expand.includes(rel) || files.length <= 6 ? files.map((e) => ({ name: e.name }))
     : [{ name: `(${files.length} files: ${byExt.map(([x, n]) => `${n} ${x}`).join(", ")})` }];
   const items = [...dirs.map((e) => ({ name: `${e.name}/`, dir: e.name })), ...fileItems];
   return items.flatMap((item, i) => {
     const last = i === items.length - 1;
     const line = `${prefix}${last ? "└── " : "├── "}${item.name}`;
-    return item.dir && depth > 1 ? [line, ...tree(join(src, item.dir), depth - 1, prefix + (last ? "    " : "│   "))] : [line];
+    const path = item.dir && (rel ? `${rel}/${item.dir}` : item.dir);
+    return item.dir && (depth > 1 || expand.includes(path))
+      ? [line, ...tree(join(src, item.dir), depth - 1, expand, path, prefix + (last ? "    " : "│   "))]
+      : [line];
   });
 }
 
@@ -151,9 +186,9 @@ const engines = await Promise.all(ENGINES.map(async (engine) => {
   const commit = git("log", "-1", "--format=%h %cs");
   return { name: engine.name, author: engine.author, license: engine.license, use: engine.use,
     runtime: engine.runtime ?? null, note: engine.note ?? null, url: git("remote", "get-url", "origin").replace(/\.git$/, ""),
-    commit, logo, languages: languages(src), tree: tree(src),
+    commit, logo, languages: languages(src), tree: tree(src, 2, engine.expand),
     uciFrom: uci.from, uci: uci.text, ...(await extras(engine, src, commit)) };
 }));
-writeFileSync(join(here, "engines.json"), JSON.stringify(engines, null, 1) + "\n");
+writeFileSync(join(here, "engines.json"), JSON.stringify(engines.toSorted((a, b) => a.name.localeCompare(b.name)), null, 1) + "\n");
 console.log(engines.map((e) => `${e.name}: ${e.uci.split("\n")[0]}; logo ${e.logo ?? "none"}; ` +
   `${e.languages.slice(0, 2).map((l) => l.language).join(", ")}; ${e.tree.length} tree lines`).join("\n"));

@@ -1,97 +1,52 @@
-/*
-================================================================
-                      P E D A G O G
-================================================================
-   A single-file UCI chess engine in TypeScript, written to be
-   read from top to bottom like a short book on chess programming.
-   The most interesting part, the search, comes first; the
-   plumbing that makes it a program comes last.
+/*                    P E D A G O G
 
-   Runs in Bun, which runs TypeScript directly (`bun engine.ts`), or
-   in a browser Web Worker. Browsers cannot run TypeScript, so the
-   web app gets engine.js, this file with its types removed
-   (extra/tools/engine-js.js does that for `bun run web` and
-   `bun run build`). Type-check it with `bun run check`.
-
-
-
-
-   TABLE OF CONTENTS
-   -----------------
-   S0  Constants           Pieces, squares, board layout, moves
-   S1  Search              Iterative deepening, alpha-beta, ordering
-   S2  Skill Levels        Depth and vision: how far, and what, it sees
-   S3  Evaluation          A naive piece-square evaluation
-   S4  Chess Rules         Position, copy/make, draws, moves, attacks
-   S5  Zobrist Hashing     Position keys for repetition detection
-   S6  UCI                 Sessions, options, bench, perft, I/O
+   CONTENTS
+   S1  Search              Constants, search, skill levels, evaluation
+   S2  Chess Rules         Squares, moves, draws, attacks, perft, Rules
+   S3  UCI                 Sessions, options, time, bench, I/O
 */
 
 /* ================================================================
-   S0  CONSTANTS
-   ================================================================
-
-   Colours are 0 and 1. Piece types are 1..6. A piece on the board
-   is  makePiece(pieceType, colour) = pieceType | colour << 3,  so
-   white pieces are 1..6, black 9..14; typeOf() and colourOf() take
-   them apart again.
-
-   Squares use the 0x88 layout: square = rank * 16 + file. Only
-   the low nibble (file) and bits 4..6 (rank) are meaningful, so a
-   square is off the board exactly when  (sq & 0x88) !== 0.  This
-   makes "is this square on the board?" (onBoard) a single AND, and
-   it stays true for a square reached by stepping off any edge.
-
-     8 | 112 113 114 115 116 117 118 119
-     7 |  96  97  98  99 100 101 102 103
-     6 |  80  81  82  83  84  85  86  87
-     5 |  64  65  66  67  68  69  70  71
-     4 |  48  49  50  51  52  53  54  55
-     3 |  32  33  34  35  36  37  38  39
-     2 |  16  17  18  19  20  21  22  23
-     1 |   0   1   2   3   4   5   6   7
-       +--------------------------------
-           a   b   c   d   e   f   g   h
-
-   Everything that depends on the layout is in the helpers below.
-   Tables that should not depend on it (Zobrist keys, piece-square
-   tables, king distances) are indexed by `index64(sq)`: 0 = a1 ...
-   63 = h8.
-
-   A move is one integer:
-
-     bits  0.. 6   from square
-     bits  7..13   to square (for castling: the rook's square)
-     bits 14..16   promotion piece type (0 = none)
-     bits 17..18   move type: 0 = normal, 1 = en passant, 2 = castling
-
-   Castling is encoded as "king captures own rook", which is the
-   only representation that works for both standard chess and
-   Chess960. It is converted to e1g1 notation on output when
-   UCI_Chess960 is off.
+   S1  SEARCH
 */
+
+/* ---- Constants --------------------------------------------------- */
 
 "use strict";
 
-/** A packed move (see above). No move encodes as 0: NO_MOVE. */
+/** A move packed into one number by encodeMove(): from | to << 7 |
+    promo << 14 | type << 17. No move encodes as 0: NO_MOVE. */
 type Move = number;
-/** How a move is made: normal, FLAG_EP or FLAG_CASTLE. */
+/** How a move is made: 0 normal, FLAG_EP 1 (en passant) or
+    FLAG_CASTLE 2. */
 type MoveType = number;
-/** A 0x88 square (0..127), or NO_SQUARE. */
+/** A 0x88 square, rank * 16 + file: a1 0, b1 1 .. h1 7, a2 16 ..
+    h8 119; or NO_SQUARE, -1. */
 type Square = number;
-/** A square from 0 (a1) to 63 (h8), whatever the board layout. */
+/** A square from 0 (a1) to 63 (h8), rank * 8 + file, whatever the
+    board layout. */
 type Index64 = number;
-/** A square's file (a = 0) or rank (1 = 0), 0..7. */
+/** A square's file or rank, 0..7: file a is 0, rank 1 is 0.
+    file: a column; a letter; a to h; the x coordinate; first, the
+          "e" of e4; the run; soldiers in single file, one behind
+          the other.
+    rank: a row; a number; 1 to 8; the y coordinate; second, the
+          "4" of e4; the rise; soldiers in the ranks, shoulder to
+          shoulder.
+    makeSquare(file, rank) takes them in that order, x then y. */
 type File = number;
 type Rank = number;
-/** Pawn (PAWN 1) to king (KING 6). */
+/** PAWN 1, KNIGHT 2, BISHOP 3, ROOK 4, QUEEN 5, KING 6. */
 type PieceType = number;
-/** A piece type plus colour << 3, or EMPTY. */
+/** A piece type plus colour << 3: white 1..6, black 9..14 (PAWN + 8
+    is a black pawn); or EMPTY, 0. */
 type Piece = number;
+/** WHITE 0, BLACK 1. */
 type Colour = typeof WHITE | typeof BLACK;
-/** Centipawns, for the side to move. */
+/** Centipawns, for the side to move: -INF..INF. A draw is DRAW, 0;
+    mate in N plies is MATE - N, so beyond +-MATE_IN_MAX_PLY. */
 type Score = number;
-/** Milliseconds. */
+/** Milliseconds, 0 or more. */
 type Millis = number;
 /** A line of moves, best play first. */
 type Pv = readonly Move[];
@@ -114,137 +69,15 @@ const NO_MOVE: Move = 0;
 const NO_SQUARE: Square = -1;
 const FLAG_EP: MoveType = 1, FLAG_CASTLE: MoveType = 2;
 
-/* The other colour. */
-function opponent(colour: Colour): Colour {
-  return colour === WHITE ? BLACK : WHITE;
-}
-/* The type of `piece`, PAWN to KING (EMPTY for an empty square). */
-function typeOf(piece: Piece): PieceType {
-  return piece & 7;
-}
-/* The colour of `piece`, which must not be EMPTY. */
-function colourOf(piece: Piece): Colour {
-  return (piece >> 3) as Colour;
-}
-/* The piece of `pieceType` and `colour`, packed: type | colour << 3. */
-function makePiece(pieceType: PieceType, colour: Colour): Piece {
-  return pieceType | (colour << 3);
-}
-
-// ---- The board layout: the only code that knows squares are 0x88.
+// ---- The board layout.
 const BOARD_SIZE = 128;
-/* The file of `sq`, 0 (a) to 7 (h). */
-function fileOf(sq: Square): File {
-  return sq & 7;
-}
-/* The rank of `sq`, 0 (rank 1) to 7 (rank 8). */
-function rankOf(sq: Square): Rank {
-  return sq >> 4;
-}
-/* The square on `file` and `rank`. */
-function makeSquare(file: File, rank: Rank): Square {
-  return rank * 16 + file;
-}
-/* Is `sq` on the board? Off-board 0x88 squares have bit 3 or 7 set. */
-function onBoard(sq: Square): boolean {
-  return (sq & 0x88) === 0;
-}
-/* The same square seen from black's side: a1 <-> a8. */
-function flipRank(sq: Square): Square {
-  return makeSquare(fileOf(sq), 7 - rankOf(sq));
-}
-/* The index of `sq` from 0 (a1) to 63 (h8), used by the Zobrist keys
-   and the piece-square tables so they work with any board layout. */
-function index64(sq: Square): Index64 {
-  return rankOf(sq) * 8 + fileOf(sq);
-}
 /** The 64 squares, a1, b1, ... h8: the order every board walk uses. */
 const SQUARES: readonly Square[] = Array.from({ length: 64 },
   (_, i) => makeSquare(i % 8, Math.floor(i / 8)));
 /** One square forward for a pawn of each colour. */
 const PAWN_STEP: readonly [number, number] = [16, -16];
 
-/* The square `move` starts from. */
-function fromSq(move: Move): Square {
-  return move & 127;
-}
-/* The square `move` goes to. For castling, the rook's square. */
-function toSq(move: Move): Square {
-  return (move >> 7) & 127;
-}
-/* The piece type `move` promotes to, or 0. */
-function promoType(move: Move): PieceType {
-  return (move >> 14) & 7;
-}
-/* The kind of `move`: 0 (normal), FLAG_EP or FLAG_CASTLE. */
-function moveType(move: Move): MoveType {
-  return (move >> 17) & 3;
-}
-/* The four parts of a move packed into one number: `from` in bits
-   0-6, `to` in 7-13, `promo` in 14-16, `type` in 17-18. */
-function encodeMove(
-  from: Square, to: Square, promo: PieceType, type: MoveType,
-): Move {
-  return from | (to << 7) | (promo << 14) | (type << 17);
-}
-
-/* The algebraic name of `sq`, such as "e4". */
-function squareName(sq: Square): string {
-  return FILE_NAMES[fileOf(sq)] + RANK_NAMES[rankOf(sq)];
-}
-/* The square named by `str`, such as "e4". */
-function parseSquare(str: string): Square {
-  return makeSquare(FILE_NAMES.indexOf(str[0]), RANK_NAMES.indexOf(str[1]));
-}
-
-/* Milliseconds from a high-resolution clock. */
-function now(): Millis {
-  return performance.now();
-}
-
-/* ================================================================
-   S1  SEARCH
-   ================================================================
-
-   The search answers one question: which move is best? It looks
-   ahead a fixed number of plies with negamax alpha-beta, trying
-   captures first, and asks the static evaluation about the
-   positions at the leaves. That is the whole search: there is no
-   quiescence search, no hash table and no pruning beyond alpha-beta
-   itself.
-
-   think(pos, limits, skill, io)
-               iterative deepening: depth 1, 2, 3, ... until a limit
-               is reached. Returns the result of the last finished
-               depth, so there is always a complete answer.
-
-   Search.search(pos, alpha, beta, draft, ply)
-               negamax alpha-beta. Alpha is the best score the side
-               to move is already assured of, beta the best the
-               opponent will allow. A move scoring >= beta is "too
-               good": the opponent would never let us get here, so
-               the remaining moves need not be looked at (a cutoff).
-               Returns { score, pv }: the score and the line of best
-               play (principal variation) that produces it.
-
-   draft and ply move in opposite directions: each recursive call
-   passes draft - 1 (plies left to search; 0 is a leaf) and ply + 1
-   (plies from the root, which mate scores and the skill depend on),
-   so draft + ply is the iteration's depth at every node.
-
-   One Search object is made per think() call. It holds what the
-   search reads besides its arguments (the limits, the skill, the
-   overlooked root moves) and the only things it changes: the node
-   count, the stop flag and the depth being searched.
-
-   Without the skill (the calls to overlooks()), search() is the
-   Chess Programming Wiki's fail-soft Alpha-Beta.
-
-   Scores are always from the point of view of the side to move
-   (negamax): +100 means "the side to move is a pawn up". A child's
-   score is negated on the way back up, because what is good for
-   one side is bad for the other.
-*/
+/* ---- Search ------------------------------------------------------ */
 
 const NO_LINE: Pv = Object.freeze([]);
 
@@ -293,6 +126,7 @@ function think(
   pos: Position, limits: Limits, skill: Skill, io: SearchIo,
 ): Result {
   const startTime = io.now();
+  // Step 1. No legal move: nothing to search.
   const rootMoves = legalMoves(pos);
   if (rootMoves.length === 0)
     return {
@@ -300,6 +134,7 @@ function think(
       pv: NO_LINE,
     };
 
+  // Step 2. Level 1 moves at random.
   if (skill.level === 1) {
     const move = mateOrRandomMove(pos, skill, rootMoves);
     const result = {
@@ -310,6 +145,7 @@ function think(
     return result;
   }
 
+  // Step 3. The root moves this skill overlooks, and its depth.
   const unseen = overlookedRootMoves(pos, skill, rootMoves);
   const maxDepth = Math.min(limits.depth, skill.depth);
   const search = new Search(limits, skill, io, unseen, startTime);
@@ -318,6 +154,7 @@ function think(
     depth: 0, score: 0, nodes: 0, elapsed: 0, pv: NO_LINE,
   };
 
+  // Step 4. Iterative deepening: depth 1, 2, ... until a limit.
   for (let depth = 1; depth <= maxDepth; depth++) {
     const { score, pv } = search.root(pos, depth);
     if (search.stopped) break;
@@ -336,7 +173,7 @@ class Search {
   readonly limits: Limits;
   readonly skill: Skill;
   readonly io: SearchIo;
-  readonly unseen: Pv;             // root moves the skill overlooks
+  readonly unseen: readonly Move[]; // root moves the skill overlooks
   readonly startTime: Millis;
   nodes = 0;
   stopped = false;
@@ -345,7 +182,7 @@ class Search {
   /* A search with no nodes counted yet. */
   constructor(
     limits: Limits, skill: Skill, io: SearchIo,
-    unseen: Pv, startTime: Millis,
+    unseen: readonly Move[], startTime: Millis,
   ) {
     this.limits = limits;
     this.skill = skill;
@@ -360,44 +197,37 @@ class Search {
     return this.search(pos, -INF, INF, depth, 0);
   }
 
-  /* Negamax, draft plies deep: terminate, try moves, keep the best line
-     (the best move, then its reply line), and stop at a beta cutoff,
-     as the opponent would never allow that line. A leaf is judged as
-     it stands. makeMove() returns null for a move that leaves our king
-     in check. With no legal move, the position is checkmate or
-     stalemate.
-
-     alpha and beta are scores for the side to move, and bound the
-     only scores that can still change a choice higher up:
-
-       -INF ------------ alpha ======== beta ------------ +INF
-           no better than        worth       the opponent
-            what we have        finding      won't allow
-
-     alpha: the best we are sure of, from a move already tried here
-       or by an ancestor. A line worth alpha or less changes nothing.
-     beta: the most the opponent lets us have; higher up they have a
-       move that holds us to beta. A line worth beta or more, and
-       they avoid this position: stop (a beta cutoff).
-     A child sees the window from its side: (-beta, -raisedAlpha).
-     Only a score inside the window is exact; outside, a bound.
-
-     The skill may overlook a move (overlooks()). If it overlooks
-     every legal move, it judges the position as it stands. */
+  /* Negamax, `draft` plies deep, in the window alpha..beta (see the
+     glossary): the score of `pos` for the side to move and the line
+     of best play behind it. The score is exact inside the window, a
+     bound outside it. The position's Rules decide the game: their
+     makeMove() returns null for an illegal move (in chess, one that
+     leaves our king in check). The skill may overlook a move
+     (overlooks()). */
   search(
     pos: Position, alpha: Score, beta: Score,
     draft: number, ply: number,
   ): Line {
+    const { rules } = pos;
+    // Step 1. Count the node; stop if a limit is reached.
     if (this.countNodeAndCheckStop()) return STOPPED;
-    if (ply > 0 && isDraw(pos)) return { score: DRAW, pv: NO_LINE };
+    // Step 2. Below the root, a game already over scores its result:
+    // a variant's win or loss (endScore()), or a draw.
+    if (ply > 0) {
+      const end = rules.endScore(pos, ply);
+      if (end !== null) return { score: end, pv: NO_LINE };
+      if (rules.isDraw(pos)) return { score: DRAW, pv: NO_LINE };
+    }
+    // Step 3. A leaf scores its static evaluation.
     const atLeaf = draft === 0 || ply >= MAX_PLY - 1;
-    if (atLeaf) return { score: evaluate(pos), pv: NO_LINE };
+    if (atLeaf) return { score: rules.evaluate(pos), pv: NO_LINE };
 
+    // Step 4. Search each legal, noticed move, captures first.
     let bestScore = -INF, pv = NO_LINE;
     let raisedAlpha = alpha; // alpha, raised as better moves are found
     let legalMoveCount = 0;
-    for (const move of orderMoves(pos, generateMoves(pos))) {
-      const next = makeMove(pos, move);
+    for (const move of orderMoves(pos, rules.generateMoves(pos))) {
+      const next = rules.makeMove(pos, move);
       if (next === null) continue;
       legalMoveCount++;
       if (this.overlooks(next, move, ply)) continue;
@@ -405,6 +235,7 @@ class Search {
         draft - 1, ply + 1);
       if (this.stopped) return STOPPED;
 
+      // Step 5. Keep the best line; raise alpha; cut off at beta.
       const score = -child.score;
       if (score > bestScore) {
         bestScore = score;
@@ -416,11 +247,13 @@ class Search {
       }
     }
 
+    // Step 6. No legal move: the rules score it (in chess, mate or
+    // stalemate). None noticed: evaluate.
     if (legalMoveCount === 0)
-      return { score: inCheck(pos) ? -MATE + ply : DRAW, pv: NO_LINE };
+      return { score: rules.noLegalMoveScore(pos, ply), pv: NO_LINE };
     const overlookedAll = bestScore === -INF;
     if (overlookedAll)
-      return { score: evaluate(pos), pv: NO_LINE };
+      return { score: rules.evaluate(pos), pv: NO_LINE };
     return { score: bestScore, pv };
   }
 
@@ -434,8 +267,7 @@ class Search {
   }
 
   /* Count a node and say whether to stop. The limits are checked
-     every 1024 nodes from depth 2 on: the first depth always
-     finishes, so there is always a move to play. */
+     every 1024 nodes from depth 2 on. */
   countNodeAndCheckStop(): boolean {
     this.nodes++;
     const checkNow = this.rootDepth > 1 && this.nodes % 1024 === 0;
@@ -452,137 +284,47 @@ class Search {
   }
 }
 
-/* Is `score` a mate score rather than an evaluation? */
-function isMateScore(score: Score): boolean {
-  return Math.abs(score) >= MATE_IN_MAX_PLY;
-}
-
-/* ---- Move ordering --------------------------------------------
-   Alpha-beta prunes most when a good move is tried first, and the
-   simplest guess at a good move is a capture. So: captures (and
-   promotions) first, then the quiet moves, each group in the order
-   it was generated. Returns a new array. */
-function orderMoves(pos: Position, moves: Pv): Move[] {
+/* ---- Move ordering ----------------------------------------------- */
+/* Captures (and promotions) first, then the quiet moves, each group
+   in the order it was generated. Returns a new array. */
+function orderMoves(pos: Position, moves: readonly Move[]): Move[] {
   return [
     ...moves.filter((move) => isCapture(pos, move)),
     ...moves.filter((move) => !isCapture(pos, move)),
   ];
 }
 
-/* Does `move` take a piece or promote? Castling ("king takes own
-   rook") does not count. */
-function isCapture(pos: Position, move: Move): boolean {
-  return moveType(move) !== FLAG_CASTLE &&
-    (pos.board[toSq(move)] !== EMPTY || moveType(move) === FLAG_EP ||
-      promoType(move) !== 0);
-}
-
-/* ---- Time management -------------------------------------------
-   Turn the numbers of a UCI "go" command into search limits for the
-   side to move. Two time budgets: a soft one (do not start another
-   depth after it) and a hard one (abort the search). The first
-   second of the clock is a reserve that is never planned for: the
-   GUI's clock also counts delays the search cannot see (passing
-   messages, other programs, garbage collection), and a player that
-   lives on its increment loses on time to the first such hiccup.
-   Below the reserve only part of the increment is spent, so the
-   clock climbs back. Every level is a depth, never a time budget, so
-   it plays the same on any machine; below SKILL_MAX the clock is
-   ignored altogether, and at SKILL_MAX it only cuts a search short
-   so that a fast game is never lost on time. */
-const NO_TIME_LIMIT: Millis = 2 ** 31 - 1; // about 25 days
-const MOVE_OVERHEAD: Millis = 20;
-const TIME_RESERVE: Millis = 1000;   // the first second is never spent
-
-/* The search limits for a "go" command `go`, with `side` to move,
-   playing at `level`. */
-function limitsFor(go: Go, side: Colour, level: number): Limits {
-  const untimed: Limits = {
-    depth: go.depth || MAX_PLY, nodes: go.nodes ?? 0,
-    softMs: NO_TIME_LIMIT, hardMs: NO_TIME_LIMIT,
-  };
-  if (level < SKILL_MAX) return untimed;
-  if (go.movetime !== undefined) {
-    const ms = Math.max(1, go.movetime - MOVE_OVERHEAD);
-    return { ...untimed, softMs: ms, hardMs: ms };
-  }
-  const time = side === WHITE ? go.wtime : go.btime;
-  if (time === undefined) return untimed;
-  const inc = (side === WHITE ? go.winc : go.binc) ?? 0;
-  const movesToGo = go.movestogo || 30;
-  const usable = Math.max(0, time - TIME_RESERVE);
-  const incShare = Math.floor(3 * inc / 4);
-  const softMs = Math.max(1,
-    Math.floor(usable / movesToGo) + incShare - MOVE_OVERHEAD);
-  const budget = Math.floor(usable / 4) + incShare - MOVE_OVERHEAD;
-  const hardMs = Math.max(1, Math.min(2 * softMs, budget));
-  return { ...untimed, softMs, hardMs };
-}
-
-/* ================================================================
-   S2  SKILL LEVELS
-   ================================================================
-
-   Deliberately weakened play, for opponents meant to be beatable.
-   A level turns two knobs: how deep it searches, and its vision, the
-   chance that it so much as notices a move. A move it fails to
-   notice is simply not tried, at the root or deeper in its own
-   calculation, and for either side. So the weak levels leave pieces
-   hanging, miss threats against them and miss mates in one, and the
-   evaluation itself is never distorted. Captures are hard to miss,
-   so they get a second chance; checks, even mating ones, are easier
-   to miss than other moves (checkShare() of the vision), as people
-   both miss their own mates and walk into the opponent's.
-
-   Every choice is drawn from the position's key, the move and the
-   Skill_Seed, never from the clock or a random generator, so a level
-   overlooks the same move in the same position every time: stable
-   blind spots, not a tremor. Level 1 is apart: it plays a random
-   legal move, but always mates in one when it can. Levels
-   2..SKILL_MAX come from LEVEL_SETTINGS below.
-
-   A skill is a frozen value made by `skillFor(level, seed)`; the
-   functions below take it as an argument.
-*/
+/* ---- Skill levels ------------------------------------------------ */
 
 const SKILL_MAX = 10;
 
 /* A check's vision, as a share of the level's: 0.53 at level 2
-   rising to 0.85 at level 10. Weaker players miss more mates in one
-   (theirs and the opponent's); a single share left the lower levels
-   finding them far more often than people at their rating do. */
+   rising to 0.85 at level 10. */
 function checkShare(level: number): number {
   return 0.45 + 0.04 * level;
 }
 
-/* Hashing constants, here and in zobristKeys(). The two multipliers
-   were chosen for how well they scramble bits. The seeds are
-   arbitrary (any distinct nonzero values would do), but changing
-   them changes which moves each skill level overlooks. */
+/* Hashing constants: two multipliers and a seed. */
 const GOLDEN = 0x9E3779B9;          // 2^32 / golden ratio (Fibonacci hashing)
 const MIX_MULTIPLIER = 0x45d9f3b;   // from a well-known 32-bit integer hash
 const BUILT_IN_SEED = 0x9E3779B9;   // stands in for Skill_Seed 0
-const ZOBRIST_SEED = 0x92D68CA2;    // seeds zobristKeys() (Marsaglia's)
 
 /* Each level's depth, in plies, and vision, the chance out of 1024 of
-   noticing a move, placed on target ratings (on a scale where
-   Maia-1900 = 1755). Measured: level 10 against Maia-1900 over 1000
-   games; levels 2..9 against rated opponents over 400 to 1000 games
-   (about +-35 at 400 games).
-   Level n is at index n - 1; level 1, the random mover, ignores its
-   settings. */
+   noticing a move, with its target and measured rating (Maia-1900 =
+   1755). Level n is at index n - 1; level 1, the random mover,
+   ignores its settings. */
 const LEVEL_SETTINGS: readonly LevelSettings[] = [
   //                               level  target  measured
   { depth: 0, vision:    0 },     //  1
-  { depth: 2, vision: 1024 },     //  2    945     948
-  { depth: 3, vision:  795 },     //  3   1046    1018
-  { depth: 3, vision:  872 },     //  4   1148    1168
-  { depth: 3, vision:  940 },     //  5   1249    1242
-  { depth: 3, vision:  998 },     //  6   1350    1344
-  { depth: 4, vision:  965 },     //  7   1451    1447
-  { depth: 5, vision:  942 },     //  8   1553    1536
-  { depth: 5, vision: 1003 },     //  9   1654    1684
-  { depth: 6, vision: 1024 },     // 10   1755    1744
+  { depth: 2, vision: 1024 },     //  2    945     949
+  { depth: 3, vision:  795 },     //  3   1046    1067
+  { depth: 3, vision:  842 },     //  4   1148    1134
+  { depth: 3, vision:  940 },     //  5   1249    1236
+  { depth: 3, vision:  998 },     //  6   1350    1338
+  { depth: 4, vision:  965 },     //  7   1451    1444
+  { depth: 5, vision:  942 },     //  8   1553    1548
+  { depth: 5, vision: 1003 },     //  9   1654    1663
+  { depth: 6, vision: 1024 },     // 10   1755    1735
 ];
 
 /** A level's two knobs. */
@@ -600,9 +342,8 @@ interface Skill extends LevelSettings {
 }
 
 /* The skill for a Skill_Level (clamped to 1..SKILL_MAX) and a
-   Skill_Seed: its level's settings. The seed picks which weakened
-   opponent a level is; 0 means the built-in one, so an engine nobody
-   configures still plays the same game twice. */
+   Skill_Seed: its level's settings. Seed 0 is the built-in opponent,
+   BUILT_IN_SEED. */
 function skillFor(level: number, seed: number): Skill {
   const clamped = Math.min(SKILL_MAX, Math.max(1, Math.trunc(level)));
   const { depth, vision } = LEVEL_SETTINGS[clamped - 1];
@@ -624,7 +365,8 @@ function skillFor(level: number, seed: number): Skill {
      capture  two looks at the vision: a second chance
      quiet    one look at the vision */
 function seesMove(after: Position, skill: Skill, move: Move): boolean {
-  const hash = mix32(after.key ^ Math.imul(move, GOLDEN) ^ skill.seedKey);
+  const hash = mix32(
+    positionKey(after) ^ Math.imul(move, GOLDEN) ^ skill.seedKey);
   const firstLook = (hash >>> 20) & 1023;
   const secondLook = (hash >>> 8) & 1023;
   const capture = after.capturedPiece !== EMPTY || moveType(move) === FLAG_EP;
@@ -633,10 +375,10 @@ function seesMove(after: Position, skill: Skill, move: Move): boolean {
   return firstLook < skill.vision;
 }
 
-/* The root moves the player overlooks. If it would overlook them all,
-   it sees them all: a move has to be played. */
+/* The root moves the player overlooks; none if it would overlook
+   them all. */
 function overlookedRootMoves(
-  pos: Position, skill: Skill, rootMoves: Pv,
+  pos: Position, skill: Skill, rootMoves: readonly Move[],
 ): Move[] {
   const unseen = rootMoves.filter((move) =>
     !seesMove(makeLegalMove(pos, move), skill, move));
@@ -645,15 +387,11 @@ function overlookedRootMoves(
 
 /* Level 1: a random legal move from `moves`, unless one mates on the
    spot. */
-function mateOrRandomMove(pos: Position, skill: Skill, moves: Pv): Move {
+function mateOrRandomMove(
+  pos: Position, skill: Skill, moves: readonly Move[],
+): Move {
   return moves.find((move) => givesMate(pos, move)) ??
-    moves[mix32(pos.key ^ skill.seedKey) % moves.length];
-}
-
-/* Does the legal `move` checkmate? */
-function givesMate(pos: Position, move: Move): boolean {
-  const after = makeLegalMove(pos, move);
-  return legalMoves(after).length === 0 && inCheck(after);
+    moves[mix32(positionKey(pos) ^ skill.seedKey) % moves.length];
 }
 
 /* A 32-bit integer hash finaliser (two multiply-xorshift rounds).
@@ -664,23 +402,23 @@ function mix32(x: number): number {
   return (b ^ (b >>> 16)) >>> 0;
 }
 
-/* ================================================================
-   S3  EVALUATION
-   ================================================================
+/* A 32-bit key for `pos`, the same however the position was reached:
+   the side to move, castling rights and en passant square, then each
+   rank as eight 4-bit pieces (file a in the low bits), folded in one
+   at a time by mix32(). */
+function positionKey(pos: Position): number {
+  let key = mix32(
+    pos.sideToMove | pos.castlingRights << 1 | (pos.epSquare + 1) << 5);
+  for (let rank = 0; rank < 8; rank++) {
+    let row = 0;
+    for (let file = 0; file < 8; file++)
+      row |= pos.board[makeSquare(file, rank)] << (4 * file);
+    key = mix32(key ^ row);
+  }
+  return key;
+}
 
-   A deliberately naive evaluation: material plus piece-square
-   tables, tapered between a middlegame and an endgame set by the
-   amount of material left. The tables are not hand-tuned numbers
-   but small formulas that say what every beginner is taught:
-   knights and bishops like the centre, pawns like to advance,
-   rooks like the seventh rank, the king hides in the middlegame
-   and comes out in the endgame.
-
-   `evaluate(pos)` simply walks the board and adds up material and
-   placement. (Real engines keep these sums up to date as each move
-   is made, which is faster but spreads the evaluation over more
-   than one function.) The skill level never touches it.
-*/
+/* ---- Evaluation -------------------------------------------------- */
 
 /** Piece-square bonuses, by piece * 64 + index64(sq). */
 type PsqTable = Int16Array;
@@ -764,59 +502,104 @@ function evaluate(pos: Position): Score {
 }
 
 /* ================================================================
-   S4  CHESS RULES AND POSITION
-   ================================================================
-
-   This section owns movement, king safety, castling, promotion,
-   en passant and draw detection, with FEN and UCI move notation
-   alongside the position they describe. Evaluation and search
-   policy live outside it.
-
-   A position is a value: once made, it never changes. makeMove()
-   does not alter the position it is given; it returns a new one
-   (copy/make rather than make/unmake), or null if the move would
-   leave the mover's king in check. Each position links to the one
-   before it (`previous`), which is all that repetition detection
-   needs.
-
-   Position contract (what search needs to know):
-   - generateMoves(pos) returns a new array of packed pseudo-legal
-     moves; legalMoves(pos) keeps the ones makeMove() accepts.
-   - makeMove(pos, move) accepts one of those moves, not arbitrary
-     packed input. It returns the position after the move, with the
-     opponent to move, or null if our king would be left in check.
-
-   Castling rights are four bits, one per Right: 0 = white kingside,
-   1 = white queenside, 2 = black kingside, 3 = black queenside. For
-   each right we remember the rook's square (Chess960 rooks can start
-   on any file), and castlingRightsMask[sq] holds the rights that
-   survive a piece moving from or to that square. Both are fixed for
-   a whole game, so all of its positions share one `castle` object.
-
-   The fields of a position:
-     board           a Piece per Square (BOARD_SIZE entries)
-     kingSq          [white king's square, black king's square]
-     pieceCount      how many of each Piece (16 entries)
-     sideToMove      the colour to move
-     castlingRights  the castling rights still held, four bits
-     castle          { castlingRookSquare, castlingRightsMask }
-     epSquare        en passant target square, or NO_SQUARE
-     halfmoveClock   plies since the last capture or pawn move
-     key             Zobrist key (see zobristKeys)
-     gamePly         plies played since the FEN was loaded
-     capturedPiece   the piece the last move took from its destination
-                     square (EMPTY if none, and for en passant)
-     previous        the position before the last move, or null
+   S2  CHESS RULES AND POSITION
 */
 
+/* ---- Pieces ------------------------------------------------------ */
+/* The other colour. */
+function opponent(colour: Colour): Colour {
+  return colour === WHITE ? BLACK : WHITE;
+}
+/* The type of `piece`, PAWN to KING (EMPTY for an empty square). */
+function typeOf(piece: Piece): PieceType {
+  return piece & 7;
+}
+/* The colour of `piece`, which must not be EMPTY. */
+function colourOf(piece: Piece): Colour {
+  return (piece >> 3) as Colour;
+}
+/* The piece of `pieceType` and `colour`, packed: type | colour << 3. */
+function makePiece(pieceType: PieceType, colour: Colour): Piece {
+  return pieceType | (colour << 3);
+}
+
+/* ---- Squares ----------------------------------------------------- */
+/* The file of `sq`, 0 (a) to 7 (h). */
+function fileOf(sq: Square): File {
+  return sq & 7;
+}
+/* The rank of `sq`, 0 (rank 1) to 7 (rank 8). */
+function rankOf(sq: Square): Rank {
+  return sq >> 4;
+}
+/* The square on `file` and `rank`. */
+function makeSquare(file: File, rank: Rank): Square {
+  return rank * 16 + file;
+}
+/* Is `sq` on the board? Off-board 0x88 squares have bit 3 or 7 set. */
+function onBoard(sq: Square): boolean {
+  return (sq & 0x88) === 0;
+}
+/* The same square seen from black's side: a1 <-> a8. */
+function flipRank(sq: Square): Square {
+  return makeSquare(fileOf(sq), 7 - rankOf(sq));
+}
+/* The index of `sq` from 0 (a1) to 63 (h8). */
+function index64(sq: Square): Index64 {
+  return rankOf(sq) * 8 + fileOf(sq);
+}
+
+/* ---- Moves ------------------------------------------------------- */
+/* The square `move` starts from. */
+function fromSq(move: Move): Square {
+  return move & 127;
+}
+/* The square `move` goes to. For castling, the rook's square. */
+function toSq(move: Move): Square {
+  return (move >> 7) & 127;
+}
+/* The piece type `move` promotes to, or 0. */
+function promoType(move: Move): PieceType {
+  return (move >> 14) & 7;
+}
+/* The kind of `move`: 0 (normal), FLAG_EP or FLAG_CASTLE. */
+function moveType(move: Move): MoveType {
+  return (move >> 17) & 3;
+}
+/* The four parts of a move packed into one number: `from` in bits
+   0-6, `to` in 7-13, `promo` in 14-16, `type` in 17-18. */
+function encodeMove(
+  from: Square, to: Square, promo: PieceType, type: MoveType,
+): Move {
+  return from | (to << 7) | (promo << 14) | (type << 17);
+}
+
+/* The algebraic name of `sq`, such as "e4". */
+function squareName(sq: Square): string {
+  return FILE_NAMES[fileOf(sq)] + RANK_NAMES[rankOf(sq)];
+}
+/* The square named by `str`, such as "e4". */
+function parseSquare(str: string): Square {
+  return makeSquare(FILE_NAMES.indexOf(str[0]), RANK_NAMES.indexOf(str[1]));
+}
+
+/* Does `move` take a piece or promote? Castling ("king takes own
+   rook") does not count. */
+function isCapture(pos: Position, move: Move): boolean {
+  return moveType(move) !== FLAG_CASTLE &&
+    (pos.board[toSq(move)] !== EMPTY || moveType(move) === FLAG_EP ||
+      promoType(move) !== 0);
+}
+
+/* ---- Position ---------------------------------------------------- */
 /** A Piece per Square, BOARD_SIZE entries. */
 type Board = Int8Array;
 /** How many of each Piece, 16 entries. */
 type PieceCounts = Int8Array;
 type KingSquares = readonly [Square, Square];
-/** A 32-bit Zobrist key. */
-type Key = number;
-/** One castling right, 0..3, and a 4-bit set of them. */
+/** One castling right: 0 white kingside, 1 white queenside, 2 black
+    kingside, 3 black queenside. Rights: a set of them, bit 1 << right,
+    0..15. */
 type Right = number;
 type Rights = number;
 
@@ -833,9 +616,9 @@ interface Position {
   readonly sideToMove: Colour;
   readonly castlingRights: Rights;
   readonly castle: Castle;
+  readonly rules: Rules;           // chess or a variant, for the game
   readonly epSquare: Square;
   readonly halfmoveClock: number;
-  readonly key: Key;
   readonly gamePly: number;
   readonly capturedPiece: Piece;
   readonly previous: Position | null;
@@ -860,21 +643,19 @@ const CASTLE_KING_TO: readonly Square[] =
 const CASTLE_ROOK_TO: readonly Square[] =
   [makeSquare(5, 0), makeSquare(3, 0), makeSquare(5, 7), makeSquare(3, 7)];
 
-/* The scratch copy of a position that makeMove() turns into the next
-   one. Its board, piece counts, king squares and key change together:
+/* The scratch copy of a position that playMove() turns into the next
+   one. Its board, piece counts and king squares change together:
    lift() and put() keep them in step. */
 class Scratch {
   readonly board: Board;
   readonly pieceCount: PieceCounts;
   readonly kingSq: [Square, Square];
-  key: Key;
 
-  /* A copy of `pos`: its board, piece counts, king squares and key. */
+  /* A copy of `pos`: its board, piece counts and king squares. */
   constructor(pos: Position) {
     this.board = pos.board.slice();
     this.pieceCount = pos.pieceCount.slice();
     this.kingSq = [pos.kingSq[0], pos.kingSq[1]];
-    this.key = pos.key;
   }
 
   /* Take the piece off square `sq` and return its value. */
@@ -882,7 +663,7 @@ class Scratch {
     const piece = this.board[sq];
     this.board[sq] = EMPTY;
     this.pieceCount[piece]--;
-    this.key ^= zobPiece[piece * 64 + index64(sq)];
+    if (typeOf(piece) === KING) this.kingSq[colourOf(piece)] = NO_SQUARE;
     return piece;
   }
 
@@ -890,25 +671,26 @@ class Scratch {
   put(sq: Square, piece: Piece): void {
     this.board[sq] = piece;
     this.pieceCount[piece]++;
-    this.key ^= zobPiece[piece * 64 + index64(sq)];
     if (typeOf(piece) === KING) this.kingSq[colourOf(piece)] = sq;
   }
 }
 
-/* The position after `move`, or null if the move leaves our king in
-   check. `pos` itself is not changed. Movement rules are the
-   generator's responsibility, not validated here. */
-function makeMove(pos: Position, move: Move): Position | null {
+/* The position after `move`, legal or not: chess's moves, with no
+   test of king safety (makeMove() adds it). `pos` itself is not
+   changed, and anything a variant adds to it is carried over.
+   Movement rules are the generator's responsibility, not validated
+   here. */
+function playMove(pos: Position, move: Move): Position {
   const from = fromSq(move), to = toSq(move);
   const promotion = promoType(move), type = moveType(move);
   const us = pos.sideToMove, them = opponent(us);
 
+  // Step 1. Copy.
   const scratch = new Scratch(pos);
-  scratch.key ^= zobSide;
-  if (pos.epSquare !== NO_SQUARE) scratch.key ^= zobEp[fileOf(pos.epSquare)];
   let epSquare = NO_SQUARE, capturedPiece = EMPTY;
   let halfmoveClock = pos.halfmoveClock + 1;
 
+  // Step 2. Move the pieces: castle, or capture, move and promote.
   if (type === FLAG_CASTLE) {
     const right = castlingRight(us, to > from);
     const king = scratch.lift(from), rook = scratch.lift(to);
@@ -926,51 +708,86 @@ function makeMove(pos: Position, move: Move): Position | null {
       if (type === FLAG_EP) scratch.lift(to - PAWN_STEP[us]);
       else if (Math.abs(rankOf(to) - rankOf(from)) === 2) {
         epSquare = from + PAWN_STEP[us];
-        scratch.key ^= zobEp[fileOf(epSquare)];
       }
     }
   }
 
-  if (isSquareAttacked(scratch.board, scratch.kingSq[us], them)) return null;
-
+  // Step 3. Castling rights, then the new position.
   const mask = pos.castle.castlingRightsMask;
   const castlingRights = pos.castlingRights & mask[from] & mask[to];
-  scratch.key ^= zobCastle[pos.castlingRights] ^ zobCastle[castlingRights];
   return {
+    ...pos,
     board: scratch.board, kingSq: scratch.kingSq,
     pieceCount: scratch.pieceCount, sideToMove: them, castlingRights,
-    castle: pos.castle, epSquare,
-    halfmoveClock, key: scratch.key, gamePly: pos.gamePly + 1, capturedPiece,
+    epSquare, halfmoveClock, gamePly: pos.gamePly + 1, capturedPiece,
     previous: pos,
   };
 }
 
-/* makeMove() for a move the caller already knows is legal. */
+/* The position after `move`, or null if the move leaves our king in
+   check. A side with no king (as in horde) is never in check. */
+function makeMove(pos: Position, move: Move): Position | null {
+  const next = playMove(pos, move);
+  const king = next.kingSq[pos.sideToMove];
+  const attacked = king !== NO_SQUARE &&
+    isSquareAttacked(next.board, king, next.sideToMove);
+  return attacked ? null : next;
+}
+
+/* makeMove() for a move the caller already knows is legal, by the
+   position's rules. */
 function makeLegalMove(pos: Position, move: Move): Position {
-  const next = makeMove(pos, move);
+  const next = pos.rules.makeMove(pos, move);
   if (next === null) throw new Error("illegal move " + move);
   return next;
 }
 
-/* Is the side to move in check? */
+/* Is the side to move in check? Not if it has no king. */
 function inCheck(pos: Position): boolean {
-  const us = pos.sideToMove;
-  return isSquareAttacked(pos.board, pos.kingSq[us], opponent(us));
+  const us = pos.sideToMove, king = pos.kingSq[us];
+  return king !== NO_SQUARE && isSquareAttacked(pos.board, king, opponent(us));
 }
 
-/* Draw by the fifty-move rule, by repetition (once is enough inside
-   the search), or by insufficient material (bare kings, or a single
-   minor piece). Repetitions are looked for among earlier positions
-   with the same side to move, 2, 4, 6... plies back, but not past the
-   last capture or pawn move, nor past the first position (gamePly
-   plies back). */
-function isDraw(pos: Position): boolean {
+/* Does the legal `move` win at once: checkmate, or a variant's win? */
+function givesMate(pos: Position, move: Move): boolean {
+  const after = makeLegalMove(pos, move), { rules } = after;
+  const end = rules.endScore(after, 1);
+  if (end !== null) return end < 0;
+  return legalMoves(after).length === 0 &&
+    rules.noLegalMoveScore(after, 1) < 0;
+}
+
+/* Whether `a` and `b` are the same position for repetition: the same
+   pieces on the same squares, castling rights and en passant square.
+   (isDraw() only compares positions with the same side to move.) */
+function samePosition(a: Position, b: Position): boolean {
+  if (a.castlingRights !== b.castlingRights) return false;
+  if (a.epSquare !== b.epSquare) return false;
+  for (let sq = 0; sq < BOARD_SIZE; sq++) {
+    if (a.board[sq] !== b.board[sq]) return false;
+  }
+  return true;
+}
+
+/* Draw by the fifty-move rule or by repetition (once is enough inside
+   the search), the draws every variant keeps. Repetitions are looked
+   for among earlier positions with the same side to move, 2, 4, 6...
+   plies back, but not past the last capture or pawn move, nor past
+   the first position (gamePly plies back). */
+function drawnByRule(pos: Position): boolean {
   if (pos.halfmoveClock >= 100) return true;
   const reach = Math.min(pos.halfmoveClock, pos.gamePly);
   for (let back = 2, earlier = pos; back <= reach; back += 2) {
     earlier = earlier.previous!.previous!;
-    if (earlier.key === pos.key) return true;
+    if (samePosition(earlier, pos)) return true;
   }
+  return false;
+}
+
+/* A draw in chess: by rule (drawnByRule()), or by insufficient
+   material (bare kings, or a single minor piece). */
+function isDraw(pos: Position): boolean {
+  if (drawnByRule(pos)) return true;
   const n = pos.pieceCount;
   /* How many pieces of `pieceType` both sides have. */
   function count(pieceType: PieceType): number {
@@ -980,8 +797,8 @@ function isDraw(pos: Position): boolean {
   return count(PAWN) + count(ROOK) + count(QUEEN) === 0 && minors <= 1;
 }
 
-/* ---- Move notation -------------------------------------------------
-   UCI moves are "e2e4", "e7e8q". Castling is "e1g1" in standard chess
+/* ---- Move notation ----------------------------------------------- */
+/* UCI moves are "e2e4", "e7e8q". Castling is "e1g1" in standard chess
    and king-takes-rook ("e1h1") in Chess960. */
 function moveToUci(move: Move, chess960: boolean): string {
   const from = fromSq(move);
@@ -997,26 +814,25 @@ function moveToUci(move: Move, chess960: boolean): string {
 /* The legal move of pos written as `str`, or NO_MOVE. Castling is
    accepted in either notation. */
 function parseMove(pos: Position, str: string, chess960: boolean): Move {
+  const { rules } = pos;
   for (const move of legalMoves(pos)) {
-    if (moveToUci(move, chess960) === str) return move;
+    if (rules.moveToUci(move, chess960) === str) return move;
     const castles = moveType(move) === FLAG_CASTLE;
-    if (castles && moveToUci(move, !chess960) === str) return move;
+    if (castles && rules.moveToUci(move, !chess960) === str) return move;
   }
   return NO_MOVE;
 }
 
-/* The legal moves of pos, as a new array. */
+/* The legal moves of pos by its rules, as a new array: none once the
+   game is over. */
 function legalMoves(pos: Position): Move[] {
-  return generateMoves(pos).filter((move) => makeMove(pos, move) !== null);
+  const { rules } = pos;
+  if (rules.endScore(pos, 0) !== null) return [];
+  return rules.generateMoves(pos)
+    .filter((move) => rules.makeMove(pos, move) !== null);
 }
 
-/* ---- Move generation ---------------------------------------------
-
-   Pseudo-legal generation: moves may leave the king in check, and
-   makeMove() rejects those. Pieces move by adding an offset to a
-   0x88 square; knights and kings step once, sliders keep stepping
-   until they hit something or leave the board.
-*/
+/* ---- Move generation --------------------------------------------- */
 
 const KNIGHT_OFFSETS: readonly number[] = [-33, -31, -18, -14, 14, 18, 31, 33];
 const BISHOP_OFFSETS: readonly number[] = [-17, -15, 15, 17];
@@ -1040,14 +856,11 @@ function isSlider(pieceType: PieceType): boolean {
 }
 
 /* The pseudo-legal moves of pos for the side to move, as a new array.
-   King safety is checked by makeMove().
-
-   Castling (standard and Chess960 alike): every square the king and
-   rook pass over or land on must be empty, apart from the two of
-   them, and the king may not start in, pass through or end in check.
-   All four squares are on one rank, so the squares between them are
-   consecutive numbers. */
-function generateMoves(pos: Position): Move[] {
+   King safety is checked by makeMove(). A variant may say which
+   squares count as attacked on the king's castling path. */
+function generateMoves(
+  pos: Position, pathAttacked = isSquareAttacked,
+): Move[] {
   const board = pos.board, moves: Move[] = [];
   const us = pos.sideToMove, them = opponent(us);
   const up = PAWN_STEP[us];
@@ -1066,6 +879,7 @@ function generateMoves(pos: Position): Move[] {
     if (piece === EMPTY || colourOf(piece) !== us) continue;
     const pieceType = typeOf(piece);
 
+    // Step 1. Pawns: pushes, captures, en passant, promotions.
     if (pieceType === PAWN) {
       const push = sq + up;
       if (board[push] === EMPTY) {
@@ -1084,6 +898,7 @@ function generateMoves(pos: Position): Move[] {
       continue;
     }
 
+    // Step 2. Pieces: a step or a slide along each ray.
     const slides = isSlider(pieceType);
     for (const offset of PIECE_OFFSETS[pieceType]) {
       for (let to = sq + offset; onBoard(to); to += offset) {
@@ -1098,6 +913,7 @@ function generateMoves(pos: Position): Move[] {
     }
   }
 
+  // Step 3. Castling: the squares between empty, the king's path safe.
   for (const right of [castlingRight(us, true), castlingRight(us, false)]) {
     if (!hasRight(pos.castlingRights, right)) continue;
     const kFrom = pos.kingSq[us], rFrom = pos.castle.castlingRookSquare[right];
@@ -1110,21 +926,18 @@ function generateMoves(pos: Position): Move[] {
     }
     const step = kTo > kFrom ? 1 : -1;
     for (let sq = kFrom; ok && sq !== kTo + step; sq += step) {
-      if (isSquareAttacked(board, sq, them)) ok = false;
+      if (pathAttacked(board, sq, them)) ok = false;
     }
     if (ok) moves.push(encodeMove(kFrom, rFrom, 0, FLAG_CASTLE));
   }
   return moves;
 }
 
-/* ---- Attacks -----------------------------------------------------
-
-   Is square `sq` of `board` attacked by colour `by`? We look outward
-   from it: is there a pawn/knight/king of that colour at the right
-   offset, and along each ray, is the first piece we meet a slider
-   that moves this way (or a queen)? Only the board matters, so
-   makeMove() can ask before it has made a whole position.
-*/
+/* ---- Attacks ----------------------------------------------------- */
+/* Is square `sq` of `board` attacked by colour `by`? Looks outward
+   from it: a pawn, knight or king of that colour at the right
+   offset, or, along each ray, a slider that moves this way (or a
+   queen) as the first piece met. */
 function isSquareAttacked(board: Board, sq: Square, by: Colour): boolean {
   const pawn = makePiece(PAWN, by), knight = makePiece(KNIGHT, by);
   const king = makePiece(KING, by), queen = makePiece(QUEEN, by);
@@ -1152,63 +965,74 @@ function isSquareAttacked(board: Board, sq: Square, by: Colour): boolean {
   return false;
 }
 
-/* ---- FEN ----------------------------------------------------------
-   The castling field may be KQkq (standard), file letters as in
-   Shredder-FEN (HAha), or a mixture (X-FEN). K/Q mean the outermost
-   rook on that side of the king, which covers Chess960 too. */
+/* ---- Perft ------------------------------------------------------- */
+/* The number of leaf nodes of `pos` to `depth`, by its rules. */
+function perft(pos: Position, depth: number): number {
+  if (depth === 0) return 1;
+  const { rules } = pos;
+  if (rules.endScore(pos, 0) !== null) return 0;
+  let count = 0;
+  for (const move of rules.generateMoves(pos)) {
+    const next = rules.makeMove(pos, move);
+    if (next !== null) count += perft(next, depth - 1);
+  }
+  return count;
+}
 
-/* UCI's "position startpos" always means this standard position,
-   even with UCI_Chess960 on: a GUI sends a Chess960 start as
-   "position fen ...". */
+/* Print the perft count under each legal move of `pos` to `depth`,
+   then the total, the time and the speed. */
+function perftDivide(
+  pos: Position, depth: number, chess960: boolean, io: Io,
+): void {
+  const t0 = io.now();
+  let total = 0;
+  for (const move of legalMoves(pos)) {
+    const count = perft(makeLegalMove(pos, move), depth - 1);
+    total += count;
+    io.out(`${pos.rules.moveToUci(move, chess960)}: ${count}`);
+  }
+  const ms = Math.max(1, Math.round(io.now() - t0));
+  const nps = Math.floor(total * 1000 / ms);
+  io.out(`perft ${depth} nodes ${total} time ${ms} nps ${nps}`);
+}
+
+/* ---- FEN --------------------------------------------------------- */
+
+/* UCI's "position startpos" means the start of the game's rules (for
+   chess, this standard position), even with UCI_Chess960 on: a GUI
+   sends a Chess960 start as "position fen ...". */
 const STANDARD_START_FEN =
   "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
-/* The words of a line, split at runs of whitespace. */
-function words(line: string): string[] {
-  return line.trim().split(/\s+/);
-}
-
-/* `text` as a whole decimal integer, or `fallback` if it is not one. */
-function toInteger(text: string | undefined, fallback: number): number {
-  return text !== undefined && /^[+-]?\d+$/.test(text)
-    ? Number(text) : fallback;
-}
-
-/* A new position from a FEN string, with no earlier positions. */
-function parseFen(fen: string): Position {
+/* A new position from a FEN string, with no earlier positions, played
+   by `rules`. A side may have no king. */
+function parseFen(fen: string, rules: Rules = CHESS): Position {
   const parts = words(fen);
   const board = new Int8Array(BOARD_SIZE), pieceCount = new Int8Array(16);
-  const kingSq: [Square, Square] = [0, 0];
-  let key = 0;
+  const kingSq: [Square, Square] = [NO_SQUARE, NO_SQUARE];
   let rank = 7, file = 0;
   for (const ch of parts[0]) {
     if (ch === "/") {
       rank--;
       file = 0;
-    } else if (ch >= "1" && ch <= "8") {
+    } else if ("12345678".includes(ch)) {
       file += Number(ch);
     } else {
       const sq = makeSquare(file, rank), piece = PIECE_CHARS.indexOf(ch);
       board[sq] = piece;
       pieceCount[piece]++;
-      key ^= zobPiece[piece * 64 + index64(sq)];
       if (typeOf(piece) === KING) kingSq[colourOf(piece)] = sq;
       file++;
     }
   }
   const sideToMove = parts[1] === "b" ? BLACK : WHITE;
-  if (sideToMove === BLACK) key ^= zobSide;
-
   const { castlingRights, castle } =
     castlingFromFen(board, kingSq, parts[2] ?? "-");
-  key ^= zobCastle[castlingRights];
-
   const epField = parts[3] ?? "-";
   const epSquare = epField !== "-" ? parseSquare(epField) : NO_SQUARE;
-  if (epSquare !== NO_SQUARE) key ^= zobEp[fileOf(epSquare)];
   return {
-    board, kingSq, pieceCount, sideToMove, castlingRights, castle,
-    epSquare, halfmoveClock: toInteger(parts[4], 0), key,
+    board, kingSq, pieceCount, sideToMove, castlingRights, castle, rules,
+    epSquare, halfmoveClock: toInteger(parts[4], 0),
     gamePly: 0, capturedPiece: EMPTY, previous: null,
   };
 }
@@ -1237,6 +1061,7 @@ function castlingFromFen(board: Board, kingSq: KingSquares, field: string):
     const colour = ch === letter ? WHITE : BLACK;
     const rank = colour === WHITE ? 0 : 7;
     const rook = makePiece(ROOK, colour);
+    if (kingSq[colour] === NO_SQUARE) continue;
     const kingFile = fileOf(kingSq[colour]);
     const rookFile = letter === "K" ? outermostRook(rank, rook, 7, kingFile)
       : letter === "Q" ? outermostRook(rank, rook, 0, kingFile)
@@ -1283,69 +1108,38 @@ function toFen(pos: Position, chess960: boolean): string {
     `${pos.halfmoveClock} ${1 + Math.floor(pos.gamePly / 2)}`;
 }
 
-/* ================================================================
-   S5  ZOBRIST HASHING
-   ================================================================
+/* ---- Rules ------------------------------------------------------- */
 
-   Each (piece, square), each castling-rights set, each en passant
-   file and the side to move gets a random 32-bit number. The
-   position's key is the XOR of the numbers for everything in it, so
-   it can be updated incrementally: XOR a piece's number in when it
-   arrives on a square, and XOR it again (out) when it leaves. Two
-   equal positions always have equal keys. The key is used to detect
-   repetitions and to seed the skill levels' choices; a
-   transposition table would be its third customer, and would want
-   64 bits.
-
-   The numbers come from a fixed-seed xorshift generator, so every
-   machine gets the same keys (and so the same skill-level choices).
-   They are drawn in a fixed order: 16 * 64 piece-square numbers (by
-   `piece * 64 + index64(sq)`), 16 castling, 8 en passant, then the
-   side.
-
-   JavaScript's bitwise operators work on signed 32-bit integers, so
-   a key is held as one (the same 32 bits as an unsigned key).
-*/
-
-/* The next state of a 32-bit xorshift generator. */
-function xorshift32(x: number): number {
-  const a = x ^ (x << 13);
-  const b = a ^ (a >>> 17);
-  return (b ^ (b << 5)) | 0;
+/** The rules of a game: chess, or a variant of it. Each Position
+    carries its game's Rules, so search, perft and UCI need no other
+    word of which game is played. A variant (see the variants folder)
+    reuses chess's functions and replaces only what it changes. */
+interface Rules {
+  readonly name: string;           // for UCI_Variant
+  readonly startFen: string;
+  parseFen(fen: string): Position;
+  toFen(pos: Position, chess960: boolean): string;
+  moveToUci(move: Move, chess960: boolean): string;
+  generateMoves(pos: Position): Move[];        // pseudo-legal
+  makeMove(pos: Position, move: Move): Position | null;  // null: illegal
+  endScore(pos: Position, ply: number): Score | null;    // null: play on
+  noLegalMoveScore(pos: Position, ply: number): Score;
+  isDraw(pos: Position): boolean;
+  evaluate(pos: Position): Score;
 }
 
-/* The Zobrist numbers drawn from a xorshift32 generator started at
-   `seed`, in the order described above. */
-function zobristKeys(seed: number) {
-  const draws = new Int32Array(16 * 64 + 16 + 8 + 1);
-  for (let i = 0, state = seed; i < draws.length; i++) {
-    state = xorshift32(state);
-    draws[i] = state;
-  }
-  return {
-    zobPiece: draws.subarray(0, 1024),
-    zobCastle: draws.subarray(1024, 1040),
-    zobEp: draws.subarray(1040, 1048),
-    zobSide: draws[1048],
-  };
-}
-
-const { zobPiece, zobCastle, zobEp, zobSide } = zobristKeys(ZOBRIST_SEED);
+/* Chess: a game ends only when the side to move has no legal move. */
+const CHESS: Rules = {
+  name: "chess", startFen: STANDARD_START_FEN,
+  parseFen: (fen) => parseFen(fen, CHESS), toFen, moveToUci,
+  generateMoves, makeMove,
+  endScore: () => null,
+  noLegalMoveScore: (pos, ply) => inCheck(pos) ? -MATE + ply : DRAW,
+  isDraw, evaluate,
+};
 
 /* ================================================================
-   S6  UCI
-   ================================================================
-
-   The Universal Chess Interface: a GUI (or a match manager such as
-   cutechess or OpenBench) writes commands on one line each, and we
-   answer in kind.
-
-   Everything the engine remembers between commands is one session
-   value: { pos, skill, chess960 }. `uciCommand(session, line, io)`
-   handles one line and returns the session for the next one. `io`
-   is how it talks to the world: { `out(line)`, now(), shouldStop() }.
-   The I/O code at the end of the file wires it to stdin/stdout in
-   Bun or to postMessage in a browser Web Worker.
+   S3  UCI
 */
 
 /** Everything the engine remembers between UCI commands. */
@@ -1375,6 +1169,25 @@ function isGoNumber(word: string): word is GoNumber {
   return (GO_NUMBERS as readonly string[]).includes(word);
 }
 
+/* The words of a line, split at runs of whitespace. */
+function words(line: string): string[] {
+  return line.trim().split(/\s+/);
+}
+
+/* `text` as a whole decimal integer, or `fallback` if it is not one. */
+function toInteger(text: string | undefined, fallback: number): number {
+  return text !== undefined && /^[+-]?\d+$/.test(text)
+    ? Number(text) : fallback;
+}
+
+/* The games UCI_Variant can choose: chess, and any variants a
+   program built on this one adds (addVariants()) before start-up
+   hands it a command. */
+let VARIANTS: readonly Rules[] = [CHESS];
+function addVariants(more: readonly Rules[]): void {
+  VARIANTS = [...VARIANTS, ...more];
+}
+
 /* The session a fresh engine starts in: the starting position, at
    SKILL_MAX, not Chess960. */
 function newSession(): Session {
@@ -1402,10 +1215,10 @@ function uciCommand(session: Session, line: string, io: Io): Session {
       io.out("readyok");
       return session;
     case "ucinewgame":
-      return { ...session, pos: parseFen(STANDARD_START_FEN) };
+      return { ...session, pos: pos.rules.parseFen(pos.rules.startFen) };
     case "position": {
       const args = tokens.slice(1).join(" ");
-      return { ...session, pos: parsePosition(args, chess960) };
+      return { ...session, pos: parsePosition(args, pos.rules, chess960) };
     }
     case "go":
       go(session, tokens, io);
@@ -1425,7 +1238,7 @@ function uciCommand(session: Session, line: string, io: Io): Session {
       printBoard(pos, chess960, io.out);
       return session;
     case "eval":
-      io.out(`eval ${evaluate(pos)} (side to move)`);
+      io.out(`eval ${pos.rules.evaluate(pos)} (side to move)`);
       return session;
     default:
       return session;
@@ -1436,6 +1249,7 @@ function uciCommand(session: Session, line: string, io: Io): Session {
      Hash          accepted, no effect: there is no transposition table
      Threads       accepted for OpenBench; always single-threaded
      UCI_Chess960  castling is written king-takes-rook
+     UCI_Variant   chess, or a variant added by addVariants()
      Skill_Level   1 = random mover, SKILL_MAX = strongest
      Skill_Seed    which deterministic opponent; 0 = built-in */
 function identify(io: Io): void {
@@ -1444,6 +1258,8 @@ function identify(io: Io): void {
   io.out("option name Hash type spin default 16 min 1 max 1024");
   io.out("option name Threads type spin default 1 min 1 max 1");
   io.out("option name UCI_Chess960 type check default false");
+  const names = VARIANTS.map((rules) => " var " + rules.name).join("");
+  io.out("option name UCI_Variant type combo default chess" + names);
   io.out("option name Skill_Level type spin" +
     ` default ${SKILL_MAX} min 1 max ${SKILL_MAX}`);
   io.out("option name Skill_Seed type spin default 0 min 0 max 2147483647");
@@ -1451,7 +1267,8 @@ function identify(io: Io): void {
 }
 
 /* The session after "setoption name <name> value <value>". Hash,
-   Threads and unknown options leave it as it is. */
+   Threads and unknown options leave it as it is. A new UCI_Variant
+   starts its game from its start position. */
 function setOption(session: Session, tokens: readonly string[]): Session {
   const nameAt = tokens.indexOf("name"), valueAt = tokens.indexOf("value");
   const name = tokens
@@ -1462,6 +1279,11 @@ function setOption(session: Session, tokens: readonly string[]): Session {
   const { skill } = session;
   if (name === "uci_chess960")
     return { ...session, chess960: value.toLowerCase() === "true" };
+  if (name === "uci_variant") {
+    const rules = VARIANTS.find((r) => r.name === value.toLowerCase());
+    return rules ? { ...session, pos: rules.parseFen(rules.startFen) }
+      : session;
+  }
   if (name === "skill_level") {
     const level = toInteger(value, SKILL_MAX);
     return { ...session, skill: skillFor(level, skill.seed) };
@@ -1482,27 +1304,29 @@ function go(session: Session, tokens: readonly string[], io: Io): void {
   const result = think(pos, limits, skill, {
     now: io.now,
     shouldStop: io.shouldStop,
-    onInfo: (info) => io.out(infoLine(info, chess960)),
+    onInfo: (info) => io.out(infoLine(info, pos.rules, chess960)),
   });
   const best = result.bestMove !== NO_MOVE
-    ? moveToUci(result.bestMove, chess960) : "0000";
+    ? pos.rules.moveToUci(result.bestMove, chess960) : "0000";
   io.out("bestmove " + best);
 }
 
 /* A new position from the arguments of a UCI "position" command:
-   "startpos" or "fen <FEN>", optionally followed by "moves ...".
-   An unknown move is skipped. */
-function parsePosition(spec: string, chess960: boolean): Position {
+   "startpos" or "fen <FEN>", optionally followed by "moves ...",
+   played by `rules`. An unknown move is skipped. */
+function parsePosition(
+  spec: string, rules: Rules, chess960: boolean,
+): Position {
   const tokens = words(spec);
   const movesAt = tokens.indexOf("moves");
   const end = movesAt >= 0 ? movesAt : tokens.length;
   const fen = tokens[0] === "fen"
-    ? tokens.slice(1, end).join(" ") : STANDARD_START_FEN;
+    ? tokens.slice(1, end).join(" ") : rules.startFen;
   const moves = tokens.slice(end + 1);
   return moves.reduce((pos, str) => {
     const move = parseMove(pos, str, chess960);
     return move !== NO_MOVE ? makeLegalMove(pos, move) : pos;
-  }, parseFen(fen));
+  }, rules.parseFen(fen));
 }
 
 /* The numbers of a "go" command, e.g. { wtime: 60000, winc: 1000 }.
@@ -1520,48 +1344,60 @@ function parseGo(tokens: readonly string[]): Go {
   return go;
 }
 
+/* Is `score` a mate score rather than an evaluation? */
+function isMateScore(score: Score): boolean {
+  return Math.abs(score) >= MATE_IN_MAX_PLY;
+}
+
 /* The UCI "info" line for one finished depth of think(). */
-function infoLine(result: Result, chess960: boolean): string {
+function infoLine(
+  result: Result, rules: Rules, chess960: boolean,
+): string {
   const { depth, score, nodes, elapsed, pv } = result;
   const nps = elapsed > 0 ? Math.floor(nodes * 1000 / elapsed) : 0;
   const scoreText = isMateScore(score)
     ? "mate " + (score > 0 ? (MATE - score + 1) >> 1 : -((MATE + score) >> 1))
     : "cp " + score;
-  const line = pv.map((move) => " " + moveToUci(move, chess960)).join("");
+  const line = pv.map((move) => " " + rules.moveToUci(move, chess960))
+    .join("");
   return `info depth ${depth} multipv 1 score ${scoreText} nodes ${nodes} ` +
     `nps ${nps} time ${elapsed} pv${line}`;
 }
 
-/* ---- Perft: count leaf nodes to a depth; the standard way to test a
-   move generator. */
-function perft(pos: Position, depth: number): number {
-  if (depth === 0) return 1;
-  let count = 0;
-  for (const move of generateMoves(pos)) {
-    const next = makeMove(pos, move);
-    if (next !== null) count += perft(next, depth - 1);
+/* ---- Time management --------------------------------------------- */
+/* Two time budgets: a soft one (start no depth after it) and a hard
+   one (abort the search). Below SKILL_MAX the clock is ignored. */
+const NO_TIME_LIMIT: Millis = 2 ** 31 - 1; // about 25 days
+const MOVE_OVERHEAD: Millis = 20;
+const TIME_RESERVE: Millis = 1000;   // the first second is never spent
+
+/* The search limits for a "go" command `go`, with `side` to move,
+   playing at `level`. */
+function limitsFor(go: Go, side: Colour, level: number): Limits {
+  const untimed: Limits = {
+    depth: go.depth || MAX_PLY, nodes: go.nodes ?? 0,
+    softMs: NO_TIME_LIMIT, hardMs: NO_TIME_LIMIT,
+  };
+  if (level < SKILL_MAX) return untimed;
+  if (go.movetime !== undefined) {
+    const ms = Math.max(1, go.movetime - MOVE_OVERHEAD);
+    return { ...untimed, softMs: ms, hardMs: ms };
   }
-  return count;
+  const time = side === WHITE ? go.wtime : go.btime;
+  if (time === undefined) return untimed;
+  const inc = (side === WHITE ? go.winc : go.binc) ?? 0;
+  const movesToGo = go.movestogo || 30;
+  const usable = Math.max(0, time - TIME_RESERVE);
+  const incShare = Math.floor(3 * inc / 4);
+  const softMs = Math.max(1,
+    Math.floor(usable / movesToGo) + incShare - MOVE_OVERHEAD);
+  const budget = Math.floor(usable / 4) + incShare - MOVE_OVERHEAD;
+  const hardMs = Math.max(1, Math.min(2 * softMs, budget));
+  return { ...untimed, softMs, hardMs };
 }
 
-/* Print the perft count under each legal move of `pos` to `depth`,
-   then the total, the time and the speed. */
-function perftDivide(
-  pos: Position, depth: number, chess960: boolean, io: Io,
-): void {
-  const t0 = io.now();
-  let total = 0;
-  for (const move of legalMoves(pos)) {
-    const count = perft(makeLegalMove(pos, move), depth - 1);
-    total += count;
-    io.out(`${moveToUci(move, chess960)}: ${count}`);
-  }
-  const ms = Math.max(1, Math.round(io.now() - t0));
-  const nps = Math.floor(total * 1000 / ms);
-  io.out(`perft ${depth} nodes ${total} time ${ms} nps ${nps}`);
-}
-
-/* ---- Bench: a fixed set of positions to a fixed depth, at the top
+/* ---- Bench ------------------------------------------------------- */
+/* A fixed set of positions to a fixed depth, at the top
    level. OpenBench reads the final "N nodes M nps" line and uses
    the node count as a signature of the search. */
 const BENCH_DEPTH = 5;
@@ -1611,29 +1447,12 @@ function printBoard(
     out(row);
   }
   out("   a b c d e f g h");
-  out(`fen ${toFen(pos, chess960)}`);
-  out(`key ${(pos.key >>> 0).toString(16).padStart(8, "0")}`);
-  out(`eval ${evaluate(pos)} (side to move)`);
+  out(`fen ${pos.rules.toFen(pos, chess960)}`);
+  out(`key ${(positionKey(pos) >>> 0).toString(16).padStart(8, "0")}`);
+  out(`eval ${pos.rules.evaluate(pos)} (side to move)`);
 }
 
-/* ---- Start-up and I/O ---------------------------------------------
-   Search is single-threaded, but normal UCI operation uses two
-   threads: the main thread reads input and the worker searches.
-   In a browser, the page is the main thread (see extra/web/index.html).
-   The direct Bun bench command below runs without a worker.
-
-   Search is synchronous: the worker cannot process another message
-   until think() returns. A posted "stop" message would therefore
-   arrive too late. Instead, the main thread sets a stop flag in a
-   SharedArrayBuffer and the worker's shouldStop() polls it during
-   search. `Atomics.store` and `Atomics.load` synchronize that shared
-   flag across threads; they do not make the search parallel. Ordinary
-   commands and results still travel through worker messages.
-
-   Each host below keeps the current session in its own `let session`
-   and replaces it with whatever uciCommand() returns. A port to a
-   language with threads needs only the first host: a thread that
-   searches, and a shared flag the input loop sets. */
+/* ---- Start-up and I/O -------------------------------------------- */
 
 // Just enough of the hosts' APIs for the type checker: Bun, a worker
 // and the page. (Declarations only; they vanish with the types.)
@@ -1644,6 +1463,11 @@ declare const process: {
 };
 declare const console: { log(line: string): void } & AsyncIterable<string>;
 declare const performance: { now(): number };
+
+/* Milliseconds from a high-resolution clock. */
+function now(): Millis {
+  return performance.now();
+}
 declare const WorkerGlobalScope: abstract new () => object;
 declare const self: {
   postMessage(message: string): void;
@@ -1654,7 +1478,7 @@ declare class Worker {
   postMessage(message: unknown): void;
   onmessage: ((event: { readonly data: string }) => void) | null;
 }
-declare var Pedagog: {
+declare var Engine: {
   uci(line: string): void;
   setOutput(fn: (line: string) => void): void;
 };
@@ -1665,19 +1489,14 @@ const inWorker = isBun ? !Bun.isMainThread
     self instanceof WorkerGlobalScope;
 
 /* Start-up, in one of three hosts:
-   - Bun's main thread. `bun engine.ts bench [depth]` runs the bench,
-     as OpenBench does. Otherwise it reads stdin and passes commands
-     to a worker, but answers "stop", "quit" and (while searching)
-     "isready" itself, so they work mid-search. When stdin closes,
-     the worker finishes its queue, then exits.
-   - The worker, which runs uciCommand(). Until the main thread's
-     shared stop flag arrives, it uses one of its own that is never
-     set, so not shared either: a page that is not cross-origin
-     isolated (plain http other than localhost) has no
-     SharedArrayBuffer, and the web app stops a search by ending
-     the worker instead.
+   - Bun's main thread. `bun engine.ts bench [depth]` runs the bench.
+     Otherwise it reads stdin and passes commands to a worker, but
+     answers "stop", "quit" and (while searching) "isready" itself.
+     When stdin closes, the worker finishes its queue, then exits.
+   - The worker, which runs uciCommand(), with a stop flag of its own
+     until the main thread's shared one arrives.
    - Anything else (a browser page): drive it by hand through
-     globalThis.Pedagog. */
+     globalThis.Engine. */
 if (isBun && Bun.isMainThread) {
   if (process.argv[2] === "bench") {
     const io: Io = {
@@ -1725,7 +1544,7 @@ if (isBun && Bun.isMainThread) {
 } else {
   let session = newSession(), output = (line: string) => console.log(line);
   const io: Io = { out: (line) => output(line), now, shouldStop: () => false };
-  globalThis.Pedagog = {
+  globalThis.Engine = {
     uci: (line) => { session = uciCommand(session, line, io); },
     setOutput: (fn) => { output = fn; },
   };

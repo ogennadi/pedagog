@@ -2,11 +2,12 @@
 #   python extra/variants/engine-book/scan.py stamp BOOK.pdf     the build: each code page's folio, "// 36 · 3f1a"
 #   python extra/variants/engine-book/scan.py text BOOK.pdf OUT.txt   the whole book as text, pages split by \f
 #   python extra/variants/engine-book/scan.py check BOOK.pdf     read the book back with unscan.js; the program
-#       must be engine-book.ts's (comments and spacing aside), every page's checksum must match, and both must
+#       must be engine.ts's (comments and spacing aside), every page's checksum must match, and both must
 #       print the same bench
 # Lines are rebuilt from the glyphs' baselines; monospace glyphs keep their columns (from the left margin), so the
 # code's indentation and its six-column line-number gutter survive. The checksum sits at the folio's baseline, by the
 # right margin, so it reads as part of the folio's // comment. Needs PyMuPDF.
+import collections
 import json
 import os
 import re
@@ -18,14 +19,29 @@ import pymupdf
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 UNSCAN = os.path.join(HERE, "unscan.js")
-ENGINE = os.path.join(HERE, "engine-book.ts")
-LEFT = 0.5 * 72  # the 6x9 book's left margin, where the gutter starts
+ENGINE = os.path.join(ROOT, "engine.ts")
 FONT = "C:/Windows/Fonts/cambria.ttc"
 GREY = (0.33, 0.33, 0.33)
 MONO = 0.55  # a Consolas glyph's advance, in ems
 
 
-def page_text(page):
+def margins(page):
+    """The page's left and right margins (print-engine.js): the gutter starts at the left one. Letter pages are
+    wider than 7in, the 6x9 book's narrower."""
+    return (0.7 * 72, 0.6 * 72) if page.rect.width > 7 * 72 else (0.5 * 72, 0.5 * 72)
+
+
+def code_size(doc):
+    """The code's size as printed (the browser may shrink a page to fit): the commonest Consolas size in the book.
+    A page's own commonest can be the call trees'."""
+    sizes = collections.Counter(round(span["size"], 2) for page in doc for block in page.get_text("dict")["blocks"]
+                                for line in block.get("lines", []) for span in line["spans"]
+                                for _ in span["text"] if span["font"].startswith("Consolas"))
+    return sizes.most_common(1)[0][0] if sizes else 7.3
+
+
+def page_text(page, code):
+    left = margins(page)[0]
     items = []
     for block in page.get_text("rawdict")["blocks"]:
         for line in block.get("lines", []):
@@ -37,8 +53,7 @@ def page_text(page):
                     items += [(c["origin"][1], c["origin"][0], c["c"], span["size"]) for c in chars]
                 else:
                     items.append((chars[0]["origin"][1], chars[0]["origin"][0], "".join(c["c"] for c in chars), 0))
-    sizes = [size for *_, size in items if size]
-    width = MONO * max(set(sizes), key=sizes.count) if sizes else 4.0
+    width = MONO * code
     rows, out = [], []
     for item in sorted(items):
         if rows and item[0] - rows[-1][0][0] <= 2.5:
@@ -53,7 +68,7 @@ def page_text(page):
         previous = y
         text = ""
         for _, x, s, mono in sorted(row, key=lambda item: item[1]):
-            col = max(0, round((x - LEFT) / width))
+            col = max(0, round((x - left) / width))
             if len(text) < col:
                 text += " " * (col - len(text))
             elif not mono and text and not text.endswith(" "):
@@ -64,7 +79,8 @@ def page_text(page):
 
 
 def book_text(doc):
-    return "\f".join(page_text(page) for page in doc)
+    code = code_size(doc)
+    return "\f".join(page_text(page, code) for page in doc)
 
 
 def unscan(text, *args):
@@ -92,7 +108,7 @@ def stamp(path):
         page.wrap_contents()
         writer = pymupdf.TextWriter(page.rect, color=GREY)
         writer.append(((page.rect.width - font.text_length(folio, fontsize=9)) / 2, y), folio, font=font, fontsize=9)
-        writer.append((page.rect.width - LEFT - font.text_length(check, fontsize=7), y), check, font=font, fontsize=7)
+        writer.append((page.rect.width - margins(page)[1] - font.text_length(check, fontsize=7), y), check, font=font, fontsize=7)
         writer.write_text(page)
     doc.saveIncr() if doc.can_save_incrementally() else doc.save(path + ".tmp", garbage=3, deflate=True)
     doc.close()
@@ -113,7 +129,7 @@ def check(path):
     run = unscan(text, "--out", out, "--compare", ENGINE)
     print(run.stderr.strip())
     a, b = bench(ENGINE), bench(out)
-    print(f"bench: engine-book.ts {a}, read back {b}")
+    print(f"bench: engine.ts {a}, read back {b}")
     os.remove(out)
     return 0 if run.returncode == 0 and a == b else 1
 

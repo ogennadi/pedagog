@@ -1838,7 +1838,7 @@ declare class Worker {
   postMessage(message: unknown): void;
   onmessage: ((event: { readonly data: string }) => void) | null;
 }
-declare var Pedagog: {
+declare var Engine: {
   uci(line: string): void;
   setOutput(fn: (line: string) => void): void;
 };
@@ -1861,7 +1861,7 @@ const inWorker = isBun ? !Bun.isMainThread
      SharedArrayBuffer, and the web app stops a search by ending
      the worker instead.
    - Anything else (a browser page): drive it by hand through
-     globalThis.Pedagog. */
+     globalThis.Engine. */
 if (isBun && Bun.isMainThread) {
   if (process.argv[2] === "bench") {
     const io: Io = {
@@ -1909,7 +1909,7 @@ if (isBun && Bun.isMainThread) {
 } else {
   let session = newSession(), output = (line: string) => console.log(line);
   const io: Io = { out: (line) => output(line), now, shouldStop: () => false };
-  globalThis.Pedagog = {
+  globalThis.Engine = {
     uci: (line) => { session = uciCommand(session, line, io); },
     setOutput: (fn) => { output = fn; },
   };

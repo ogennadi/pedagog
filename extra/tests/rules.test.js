@@ -4,10 +4,10 @@ import { engine } from "./engine.js";
 // Each test loads its own position into `globalThis.pos` and passes it to
 // the engine's functions explicitly.
 const load = (e, spec, chess960 = false) =>
-  e.run(`globalThis.pos = parsePosition(${JSON.stringify(spec)}, ${chess960})`);
+  e.run(`globalThis.pos = parsePosition(${JSON.stringify(spec)}, CHESS, ${chess960})`);
 
 // A position's fields as a string, for comparing two positions.
-const snapshot = (e, expr = "pos") => e.read(`((p) => JSON.stringify({ board: [...p.board], kings: [...p.kingSq], counts: [...p.pieceCount], side: p.sideToMove, castling: p.castlingRights, epSq: p.epSquare, fifty: p.halfmoveClock, key: String(p.key) }))(${expr})`);
+const snapshot = (e, expr = "pos") => e.read(`((p) => JSON.stringify({ board: [...p.board], kings: [...p.kingSq], counts: [...p.pieceCount], side: p.sideToMove, castling: p.castlingRights, epSq: p.epSquare, fifty: p.halfmoveClock }))(${expr})`);
 
 const quietIo = "{ now: () => 0, shouldStop: () => false, onInfo: () => {} }";
 
@@ -55,7 +55,6 @@ for (const [name, fen, move] of [
     expect(snapshot(e, "after")).not.toBe(before);
     // The incremental updates agree with loading the new FEN from scratch.
     expect(snapshot(e, "after")).toBe(snapshot(e, "parseFen(toFen(after, true))"));
-    expect(e.read("Number.isInteger(after.key)")).toBe(true); // the sum stays exact
   });
 }
 

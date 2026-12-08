@@ -121,6 +121,6 @@ ${e.listing ? listingOf(e.listing) : ""}${e.ratings ? ratingsOf(e.ratings) : ""}
 }
 
 export function engineAppendix() {
-  const engines = JSON.parse(readFileSync(join(here, "engines.json"), "utf8"));
+  const engines = JSON.parse(readFileSync(join(here, "engines.json"), "utf8")).toSorted((a, b) => a.name.localeCompare(b.name));
   return { css: appendixCss, html: engines.map((e, i) => engineSection(e, i === 0)).join("\n") };
 }

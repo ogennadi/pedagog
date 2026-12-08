@@ -1,4 +1,4 @@
-/// <reference path="../engine-book.ts" />
+/// <reference path="../../../../engine.ts" />
 /* Three-check: chess, but the third check given wins. FEN carries the
    checks each side still needs, "3+3", after the en passant field. */
 

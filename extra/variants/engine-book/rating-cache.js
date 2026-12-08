@@ -1,6 +1,6 @@
 // Caches one level's rating match for this book (rating-cache.json beside this file), so building the book never
-// plays games. As extra/tools/rating-cache.js, but for engine-book.ts. First play the rounds, e.g. for level 3:
-//   bun extra/tools/match.js L3 prev:L3 400 --engine extra/variants/engine-book/engine-book.ts \
+// plays games. As extra/tools/rating-cache.js, but for engine.ts. First play the rounds, e.g. for level 3:
+//   bun extra/tools/match.js L3 prev:L3 400 \
 //     --previous-engine extra/variants/engine-classic/engine-classic.ts --seed 43 --concurrency 14 \
 //     --out extra/tools/out/noprose --tag book-L3-s43
 // and the same with --seed 61 --tag book-L3-s61; then: bun extra/variants/engine-book/rating-cache.js 3 43 61

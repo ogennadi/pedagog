@@ -166,7 +166,7 @@ bestmove d3d4`)}`);
 function readingCode() {
   return page(`<h2>Reading the listing</h2>
 <p>The code is set in full, in the order of the file, in three sections; the notes on a section follow its code.
-Each section opens on a right-hand page with its call tree and a list of its figures. The numbers in the margin are line numbers; the prose between <code>/*</code> and
+Each section opens on a right-hand page with its call tree and a list of its figures and tables. The numbers in the margin are line numbers; the prose between <code>/*</code> and
 <code>*/</code> is the file&rsquo;s own comments. The index at the back lists every type, class and function, with its
 page.</p>
 <h3>Typing it back in</h3>
@@ -211,18 +211,19 @@ function codeSections(lines) {
 
 // Every page of the book besides the code, in order, each with
 //   place: "front" (after the title page), "back" (after the code), or none: after its anchor's section;
-//   head: its running head; and, for a contents entry, entry: { number, title, about }.
+//   head: its running head; chapter: what its figures and tables are numbered by (1-3 for S1-S3, A-C);
+//   and, for a contents entry, entry: { number, title, about }.
 export function manualBook(codeOrder, { engine, escape, lines, figcap }) {
   const sections = codeSections(lines);
   const sectionOf = (anchor) => {
     const at = lines.findIndex((l) => l.includes(anchor));
     return sections.filter((s) => s.at <= at).at(-1);
   };
-  const back = (head, sheets) => sheets.map((s) => ({ ...s, place: "back", head }));
+  const back = (head, sheets) => sheets.map((s) => ({ ...s, place: "back", head, chapter: head.match(/^Appendix (\w)/)[1] }));
   const developing = codeOrder.filter((s) => s.part === "developing");
   const works = codeOrder.filter((s) => s.part !== "developing").map((s) => {
     const sec = sectionOf(s.anchor);
-    return { ...s, head: `${sec.id}  ${sec.name} \u00b7 notes` };
+    return { ...s, head: `${sec.id}  ${sec.name} \u00b7 notes`, chapter: sec.id.slice(1) };
   });
   // The opener's sentence, and a shorter one for the contents (one line).
   const appendix = (number, title, about, short) => ({ ...opener(number, title, about), entry: { number, title, about: short } });

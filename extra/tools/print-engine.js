@@ -442,7 +442,7 @@ function listingsIndex(pages) {
 
 function positionsIndex(pages) {
   const rows = notesData.positions.map((p) =>
-    `<tr><td class="lbl">Fig.&nbsp;${p.n}</td><td>${p.caption}</td><td class="fen">${escape(p.fen)}</td><td class="at">${pages[p.k] ?? "00"}</td></tr>`);
+    `<tr><td class="lbl">${p.word}&nbsp;${p.n}</td><td>${p.caption}</td><td class="fen">${escape(p.fen)}</td><td class="at">${pages[p.k] ?? "00"}</td></tr>`);
   return `<section class="index notes-index" style="page: index">
 <h2 id="positions">Positions</h2>
 <p class="intro">Every board diagram, with its FEN; numbers are pages.</p>
@@ -452,7 +452,7 @@ function positionsIndex(pages) {
 
 function figuresIndex(pages) {
   const rows = notesData.figures.map((f) =>
-    `<tr><td class="lbl">Fig.&nbsp;${f.n}</td><td>${f.caption}</td><td class="at">${pages[f.k] ?? "00"}</td></tr>`);
+    `<tr><td class="lbl">${f.word}&nbsp;${f.n}</td><td>${f.caption}</td><td class="at">${pages[f.k] ?? "00"}</td></tr>`);
   return `<section class="index notes-index" style="page: index">
 <h2 id="figures">Figures</h2>
 <p class="intro">Every figure other than a board position; numbers are pages.</p>
@@ -599,7 +599,7 @@ if (!process.argv.includes("--html-only")) {
       const notesPdf = resolve(outDir, `notes${PAGE.suffix}.pdf`), anchorsPath = resolve(outDir, `notes${PAGE.suffix}.json`);
       const pagesPath = resolve(outDir, `note-pages${PAGE.suffix}.json`);
       const links = [...listings.map((l) => ({ label: `Listing ${l.n}`, k: l.k })),
-        ...[...positions, ...figures].map((p) => ({ label: `Fig. ${p.n}`, k: p.k }))];
+        ...[...positions, ...figures].map((p) => ({ label: `${p.word} ${p.n}`, k: p.k }))];
       writeFileSync(anchorsPath, JSON.stringify({ anchors, lines, clean: cleanBreaks(), links,
         top: PAGE.margin[0] * 72, right: PAGE.margin[1] * 72, bottom: PAGE.margin[2] * 72, left: PAGE.margin[3] * 72,
         lineHeight: PAGE.code * 1.17, noteLink: NOTE_LINK,

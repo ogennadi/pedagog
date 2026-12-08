@@ -1,10 +1,11 @@
-// The call tree at the start of each section of engine-book.ts, made from the code so it cannot go stale.
-//   bun extra/variants/engine-book/call-trees.js           check: exit 1 if a tree differs from the code
-//   bun extra/variants/engine-book/call-trees.js --write   rewrite the trees in place
+// The call tree at the start of each section of the book, made from the code so it cannot go stale. The trees are
+// not in engine.ts: build-pdf.js has print-engine.js add each to its section's banner (treeBlocks), so the
+// book's line numbers are the file's.
+//   bun extra/variants/engine-book/call-trees.js   print engine.ts with its trees
 // A tree holds every function and method of its section. Its roots, in alphabetical order, are those nothing else
 // in the section calls (a callee stays in the order it is first called);
 // "<-" names their callers in other sections. A function already shown is listed again without its calls; recursion is marked (recursive).
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import ts from "typescript";
 
@@ -126,33 +127,22 @@ export function callTrees(text) {
   });
 }
 
+// The trees as the lines that follow each section's title, by section id: { S1: ["", HEADING, "", ...], ... }.
+export function treeBlocks(text) {
+  return Object.fromEntries(callTrees(text).map(({ id, tree }) =>
+    [id, tree.length === 0 ? [] : ["", HEADING, "", ...tree.map((l) => l && `     ${l}`)]]));
+}
+
 // The banner with its tree: "/* ====", "   Sn  TITLE", then the tree, then "*/".
-function withTrees(text) {
+export function withTrees(text) {
   const nl = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split(/\r?\n/);
-  const trees = callTrees(text);
-  return [...trees].reverse().reduce((ls, { banner, tree }) => {
+  const blocks = treeBlocks(text);
+  return [...callTrees(text)].reverse().reduce((ls, { id, banner }) => {
     const close = ls.findIndex((l, i) => i > banner && l.trim() === "*/");
-    const block = tree.length === 0 ? [] : ["", HEADING, "", ...tree.map((l) => l && `     ${l}`)];
-    return [...ls.slice(0, banner + 1), ...block, ...ls.slice(close)];
+    return [...ls.slice(0, banner + 1), ...blocks[id], ...ls.slice(close)];
   }, lines).join(nl);
 }
 
-export function checkTrees(path) {
-  const text = readFileSync(path, "utf8");
-  // Trees are computed from the code with the old trees removed, so they cannot feed themselves.
-  const expected = withTrees(text);
-  return { ok: expected === text, expected };
-}
-
-if (import.meta.main) {
-  const path = resolve(dirname(import.meta.path), "engine-book.ts");
-  const { ok, expected } = checkTrees(path);
-  if (process.argv.includes("--write")) {
-    if (!ok) writeFileSync(path, expected);
-    console.log(ok ? "call trees up to date" : "call trees rewritten");
-  } else {
-    console.log(ok ? "call trees up to date" : "call trees differ from the code: run with --write");
-    process.exit(ok ? 0 : 1);
-  }
-}
+if (import.meta.main)
+  process.stdout.write(withTrees(readFileSync(resolve(dirname(import.meta.path), "..", "..", "..", "engine.ts"), "utf8")));

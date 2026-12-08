@@ -1,4 +1,4 @@
-/// <reference path="../engine-book.ts" />
+/// <reference path="../../../../engine.ts" />
 /* Crazyhouse: a captured piece joins the captor's pocket, and instead
    of moving, a player may drop a pocket piece on any empty square (a
    pawn not on the first or last rank). A promoted piece is captured

@@ -1,4 +1,4 @@
-/// <reference path="../engine-book.ts" />
+/// <reference path="../../../../engine.ts" />
 /* Duck chess: after each move the mover puts the duck on another empty
    square. No piece may enter or pass the duck's square; there is no
    check, a captured king loses, and a stalemated side wins. FEN marks

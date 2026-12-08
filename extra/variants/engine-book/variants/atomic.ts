@@ -1,4 +1,4 @@
-/// <reference path="../engine-book.ts" />
+/// <reference path="../../../../engine.ts" />
 /* Atomic: every capture explodes. The capturing piece and every piece
    but a pawn next to the square it took on leave the board, and a
    side whose king explodes loses. Kings that touch can't be checked:

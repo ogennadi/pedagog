@@ -19,7 +19,7 @@ export function engine(path = resolve(import.meta.dir, "..", "..", "engine.ts"))
     output,
     read: (expression) => runInContext(expression, context),
     run: (code) => runInContext(code, context),
-    command: (line) => context.Pedagog.uci(line),
+    command: (line) => context.Engine.uci(line),
     clock: (milliseconds) => { time = milliseconds; },
   };
 }

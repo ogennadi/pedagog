@@ -873,7 +873,7 @@ declare const self: {
   postMessage(message: string): void;
   onmessage: ((event: { readonly data: unknown }) => void) | null;
 };
-declare var Pedagog: {
+declare var Engine: {
   uci(line: string): void;
   setOutput(fn: (line: string) => void): void;
 };
@@ -888,7 +888,7 @@ const inWorker = isBun ? !Bun.isMainThread
      closes.
    - A Web Worker answers each posted command line.
    - Anything else (a browser page): drive it by hand through
-     globalThis.Pedagog. */
+     globalThis.Engine. */
 if (isBun && Bun.isMainThread) {
   let session = newSession();
   const io: Io = { out: (line) => console.log(line), now };
@@ -909,7 +909,7 @@ if (isBun && Bun.isMainThread) {
 } else {
   let session = newSession(), output = (line: string) => console.log(line);
   const io: Io = { out: (line) => output(line), now };
-  globalThis.Pedagog = {
+  globalThis.Engine = {
     uci: (line) => { session = uciCommand(session, line, io); },
     setOutput: (fn) => { output = fn; },
   };

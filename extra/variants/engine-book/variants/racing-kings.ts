@@ -1,4 +1,4 @@
-/// <reference path="../engine-book.ts" />
+/// <reference path="../../../../engine.ts" />
 /* Racing kings: the first king to the eighth rank wins, and no move
    may give check. If white gets there first, black has one move to
    draw by getting there too. */

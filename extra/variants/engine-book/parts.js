@@ -9,44 +9,50 @@ export function partPages({ heads, openers }) {
     + names.map((name, i) => `@page head${i} {
   @top-left { content: "Pedagog"; font: italic 9pt Cambria, Georgia, serif; color: #555; }
   @top-right { content: "${name}"; ${HEAD} white-space: pre; } }`).join("\n");
-  // A replacer for each <section class="note">, in order, putting the mark after it.
+  // A replacer for each <section class="note">, in order, putting the mark after it, numbered (NOTESTARTMARK<k>X)
+  // so note-pages.py finds a note that starts partway down a page. A note runs on after the one before it (class
+  // "run") when both are under one running head and neither is an opener.
+  const runs = (k) => k > 0 && heads[k] === heads[k - 1] && !openers.includes(k) && !openers.includes(k - 1);
   const sections = (mark) => {
     let k = -1;
     return () => {
       k += 1;
-      return `<section class="note" style="page: ${openers.includes(k) ? "opener" : `head${names.indexOf(heads[k])}`}">${mark}`;
+      const page = openers.includes(k) ? "opener" : `head${names.indexOf(heads[k])}`;
+      return `<section class="note${runs(k) ? " run" : ""}" style="page: ${page}">${mark.replace("NOTESTARTMARK", `NOTESTARTMARK${k}X`)}`;
     };
   };
   return { css, sections };
 }
 
-// The figures in the notes on each section, listed under its call tree: sectionFigures(...)(id) is the list's
+// The notes on each section, listed under its call tree by their headings: sectionNoteList(...)(id) is the list's
 // HTML, inside the comment the call tree is in. pages[k] is note k's printed page (blank on the first pass).
-export function sectionFigures({ toc, lines, section, notesData, pages }) {
+export function sectionNoteList({ toc, lines, section, notesData, pages }) {
   const starts = toc.map((t) => ({ id: t.id, at: lines.findIndex((line, i) => section.test(line) &&
     line.trim().startsWith(t.id) && i > 0 && /^\/\* =+/.test(lines[i - 1])) }));
   const ownerOf = (k) => {
     const at = lines.findIndex((line) => line.includes(notesData.anchors[k]));
     return starts.filter((s) => s.at <= at).at(-1)?.id;
   };
-  const all = [...notesData.figures, ...notesData.positions].filter((f) => notesData.place[f.k] == null)
-    .sort((a, b) => a.n - b.n);
+  // Each note's first heading, without its "line N" and keeping <code>.
+  const titles = notesData.html.split('<section class="note">').slice(1).map((h) => {
+    const m = h.match(/<h2[^>]*>([\s\S]*?)<\/h2>/);
+    return m ? m[1].replace(/<span class="at">[\s\S]*$/, "").replace(/<(?!\/?code>)[^>]*>/g, "").trim() : "";
+  });
+  const all = titles.flatMap((title, k) => notesData.place[k] == null && title !== "" ? [{ k, title }] : []);
   return (id) => {
-    const own = all.filter((f) => ownerOf(f.k) === id);
+    const own = all.filter((n) => ownerOf(n.k) === id);
     if (own.length === 0) return "";
-    const rows = own.map((f) => `<tr><td class="n">Fig.&nbsp;${f.n}</td><td class="cap">${f.caption}</td>`
-      + `<td class="pg">${pages[f.k] ?? "00"}</td></tr>`).join("");
-    return `<p>Figures in the notes on this section:</p><table class="secfigs">${rows}</table>`;
+    const rows = own.map((n) => `<tr><td class="cap">${noteLink(n.k, n.title)}</td><td class="pg">${pages[n.k] ?? "00"}</td></tr>`).join("");
+    return `<p>Notes on this section:</p><table class="secnotes">${rows}</table>`;
   };
 }
 
-export const SECTION_FIGURES_CSS = `table.secfigs { border-collapse: collapse; width: 100%; table-layout: fixed;
+export const SECTION_NOTES_CSS = `table.secnotes { border-collapse: collapse; width: 100%; table-layout: fixed;
   font-size: 8pt; line-height: 1.12; margin-top: 0.3em; }
-table.secfigs td { padding: 0 0.6em 0 0; vertical-align: baseline; }
-table.secfigs td.n { width: 3.6em; white-space: nowrap; color: #555; }
-table.secfigs td.cap { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-table.secfigs td.pg { width: 1.8em; text-align: right; padding-right: 0; color: #555; }
-table.secfigs code { font-size: 0.92em; background: none; padding: 0; }`;
+table.secnotes td { padding: 0 0.6em 0 0; vertical-align: baseline; }
+table.secnotes td.cap { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+table.secnotes td.pg { width: 1.8em; text-align: right; padding-right: 0; color: #555; }
+table.secnotes code { font-size: 0.92em; background: none; padding: 0; }`;
 
 // A sheet's "line N" or "lines N–M" (in a heading's .at, or a caption's or equation's .srcln) links to line N of the
 // code, or the first line after it set as code (not as a comment's prose); ids is the set of lines set as code.

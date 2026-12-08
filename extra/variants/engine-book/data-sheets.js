@@ -1,10 +1,8 @@
-// The manual's pages on the project's data: the opening books (OpenBench's and the app's), the rating ladder's
+// The manual's pages on the project's data: OpenBench's opening book, the rating ladder's
 // matches, the perft suites and where the piece-square numbers come from. Every number is read from the files
 // at build time; `root` is the staged copy of the repository (engine-book/build-pdf.js copies in what is read).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { BOOKS } from "../../web/books.js";
-import { treePaths, MAX_PLIES } from "../../web/book.js";
 
 const css = `
 table.data { border-collapse: collapse; margin: 0.4em 0 0.6em; }
@@ -16,7 +14,6 @@ table.data td.f { font: 0.85em Consolas, monospace; text-align: left; }
 div.trio { display: flex; justify-content: space-between; gap: 10pt; margin: 0.4em 0; }
 div.trio > div { width: 31%; } div.trio p { font-size: 8pt; margin: 0.2em 0 0; text-align: center; }
 svg.bars text { font: 8.5px Georgia, serif; } svg.rings text { font-family: Georgia, serif; }
-pre.book { font-size: 7.6pt; line-height: 1.3; margin: 0.3em 0 0.5em; columns: 4; column-rule: 0.4pt solid #ccc; }
 `;
 
 // Each piece's psqBonus() as typeset equations, with the code's names and line numbers; under its heatmaps.
@@ -180,49 +177,6 @@ openings (${ref("seeds")} plays four orders). <code>--book none</code> starts ev
 <code>--book FILE</code> plays another EPD in order, as Chess960 matches must (<code>--variant 960</code>).</p>`);
   }
 
-  // ---- The web app's three bot books, in book.js's format (extra/web/books.js).
-  function appBooks() {
-    const walk = (nodes) => nodes.flatMap((n) => [n, ...walk(n.children)]);
-    const depth = (nodes) => nodes.length ? 1 + Math.max(...nodes.map((n) => depth(n.children))) : 0;
-    const describe = (id) => {
-      const tree = BOOKS[id], all = walk(tree);
-      const white = tree.filter((n) => n.weight > 0 && n.san !== "*");
-      const total = white.reduce((t, n) => t + n.weight, 0);
-      return {
-        id, lines: treePaths(tree).length, moves: all.length, systems: all.filter((n) => n.then.length > 0).length,
-        own: all.filter((n) => n.weight > 0).length, depth: depth(tree),
-        first: white.map((n) => `${n.san}${n.then.length ? "&hellip;" : ""} ${pct(n.weight / total)}`).join(", "),
-      };
-    };
-    const books = ["pedagog", "aggressive", "constrictor", "hedgehog"].map(describe);
-    // The top of the Aggressive tree, as the bot sees it: its own moves with their chance, the opponent's in brackets.
-    const show = (nodes, indent, plies) => {
-      const total = nodes.filter((n) => n.weight > 0).reduce((t, n) => t + n.weight, 0);
-      return nodes.flatMap((n) => {
-        const san = n.san === "*" ? "(any)" : n.weight === 0 ? `(${n.san})` : `${n.san}${n.then.length ? " " + n.then.map((t) => t.san).join(" ") : ""} ${pct(n.weight / total)}`;
-        return [`${"  ".repeat(indent)}${san}`, ...(plies > 1 ? show(n.children, indent + 1, plies - 1) : [])];
-      });
-    };
-    const excerpt = show(BOOKS.aggressive.filter((n) => n.san === "e4"), 0, 4);
-    return sheet("const LEVEL_SETTINGS", "developing", `<h2>The app&rsquo;s opening books</h2>
-<table class="data"><tr><th class="l">book</th><th>lines</th><th>moves</th><th>its own</th><th>systems</th><th>plies</th><th class="l">White&rsquo;s first move</th></tr>
-${books.map((b) => `<tr><td>${b.id}</td><td>${b.lines}</td><td>${b.moves}</td><td>${b.own}</td><td>${b.systems}</td><td>${b.depth}</td><td class="l">${b.first}</td></tr>`).join("\n")}
-</table>
-${figcap("appbooks", `The web app&rsquo;s books: Pedagog&rsquo;s own (<code>TREE</code> in <code>extra/web/book.js</code>, at most
-${MAX_PLIES} plies) and one each for the Aggressive, Constrictor and Hedgehog bots (<code>extra/web/books.js</code>). Lines: root-to-leaf
-paths. Its own: moves the bot may pick, the rest being the opponent&rsquo;s moves it answers (weight 0). Systems: a first move followed
-by fixed later moves, played while safe. Plies: the deepest line of the tree, a system&rsquo;s later moves not counted.`)}
-<pre class="book">${escape(excerpt.join("\n"))}</pre>
-${figcap("appbooktree", `The Aggressive bot&rsquo;s book after 1.e4, four plies deep. A bracketed move is the opponent&rsquo;s; the
-percentages are the bot&rsquo;s chance of each move among its siblings.`)}
-<p>These books are not the engine&rsquo;s: <code>engine.ts</code> has none, and plays from whatever position it is given. They
-belong to the web app, which plays the book move while the game is in the tree and asks the engine once it leaves. Each bot&rsquo;s book
-gives it a style before its evaluation can: gambits for Aggressive, closed centres for Constrictor, set-ups for Hedgehog. Rating
-matches use OpenBench&rsquo;s book (${ref("openbench")}) instead, so a level is rated on its play, not its book. To measure a book,
-<code>book-engine.js</code> plays it in front of an engine, as the app does, in a match started from the initial position
-(<code>--book none</code>).</p>`);
-  }
-
   // ---- The perft suites: what checks the move generator, and against whose counts.
   function perftSuites() {
     const tests = [...read("extra", "tests", "rules.test.js").matchAll(/\["([^"]+)", (\d+), (\d+)\],/g)]
@@ -305,7 +259,7 @@ ${spans.map((s, i) => {
 <rect x="${left + width + 10}" y="${top + 2}" width="9" height="5.5" fill="#555" stroke="#333" stroke-width="0.5"/><text x="${left + width + 22}" y="${top + 7.5}">middlegame</text>
 <rect x="${left + width + 10}" y="${top + 12}" width="9" height="5.5" fill="#ddd" stroke="#333" stroke-width="0.5"/><text x="${left + width + 22}" y="${top + 17.5}">endgame</text>
 </svg>`;
-    return sheet("const [PSQ_MG, PSQ_EG]", "", `<h2>Where the numbers come from</h2>
+    return sheet("const [PSQ_MG, PSQ_EG]", "", `<h2>Where the piece values and square bonuses come from</h2>
 <table class="data"><tr><th class="l">piece</th><th class="l">middlegame</th><th>range</th><th class="l">endgame</th><th>range</th></tr>
 ${terms.map(([type, name, m, e]) => `<tr><td>${name}</td><td class="l">${m}</td><td>${range(type, 0)}</td><td class="l">${e}</td><td>${range(type, 1)}</td></tr>`).join("\n")}
 </table>
@@ -322,5 +276,5 @@ for pawn to queen in the middlegame. The endgame values, ${eg.join(", ")}, add a
 open positions.</p>`);
   }
 
-  return [ladder(), openBench(), appBooks(), perftSuites(), psqProvenance()];
+  return [ladder(), openBench(), perftSuites(), psqProvenance()];
 }
