@@ -559,6 +559,20 @@ ${notesCss}
 ${PAGE.sideways ? SIDEWAYS_NOTES_CSS : ""}</style></head><body>
 ${curlyProse(linkDefs(notesBody, NOTE_LINK)).replace(/<section class="note">/g,
   '$&<div class="note-mark">NOTESTARTMARK</div>')}
+<script>
+// A caption below a figure narrower than the column takes the figure's width (at least 55% of the column) and sits
+// under it, so it reads as that figure's and not the next one's.
+for (const cap of document.querySelectorAll("section.note p.figcap")) {
+  const fig = cap.previousElementSibling;
+  if (!fig || cap.closest(".dpair") || /^(P|H\\d|STYLE|UL|OL|DIV)$/.test(fig.tagName)) continue;
+  const f = fig.getBoundingClientRect(), c = cap.getBoundingClientRect();
+  if (f.width === 0 || f.width >= c.width - 1) continue;
+  const w = Math.max(f.width, 0.55 * c.width);
+  const left = Math.min(Math.max(f.left + f.width / 2 - w / 2, c.left), c.right - w) - c.left;
+  cap.style.width = (100 * w / c.width) + "%";
+  cap.style.marginLeft = (100 * left / c.width) + "%";
+}
+</script>
 </body></html>
 `);
   console.log(`wrote ${notesHtmlPath}`);

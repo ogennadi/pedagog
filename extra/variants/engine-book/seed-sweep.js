@@ -11,7 +11,7 @@ import { resolve } from "node:path";
 
 const here = import.meta.dir;
 const outDir = resolve(here, "..", "..", "tools", "out", "noprose-seeds");
-const opponentRating = JSON.parse(readFileSync(resolve(here, "rating-cache.json"), "utf8")).opponentRating;
+const opponentRating = JSON.parse(readFileSync(resolve(here, "..", "..", "tools", "rating-cache.json"), "utf8")).opponentRating;
 const run = (tag) => {
   const path = resolve(outDir, `${tag}.json`);
   if (!existsSync(path)) throw new Error(`missing ${path}: play it first (see the header)`);

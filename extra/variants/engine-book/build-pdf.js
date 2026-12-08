@@ -99,12 +99,6 @@ table.bits td.a1 { background: #fff; }`],
   // Zobrist notes go, and the notes that mentioned them are reworded.
   ["bitsMixing(), bitsXorshift(), depthPly(), constants(), determinism(), levelRating(),",
     "bitsMixing(), depthPly(), constants(), determinism(), levelRating(),"],
-  // levelRating() reads this book's own cache: engine.ts's level 3, written by rating-cache.js here.
-  ['readFileSync(resolve(root, "extra", "tools", "rating-cache.json"), "utf8")',
-    'readFileSync(resolve(root, "extra", "variants", "engine-book", "rating-cache.json"), "utf8")'],
-  ['"bun extra/tools/rating-cache.js (see its header)"', '"bun extra/variants/engine-book/rating-cache.js (see its header)"'],
-  ["the results are cached (<code>rating-cache.json</code>, beside\n<code>match.js</code>)",
-    "the results are cached (<code>rating-cache.json</code>, beside\nthis book&rsquo;s <code>build-pdf.js</code>)"],
   ["searchCompare(), perftCompare(), zobristCompare(), mixCompare(),", "searchCompare(), perftCompare(), mixCompare(),"],
   ["offsets(), zobrist(), zobristTable(), zobristSum(), zobristUse(), uciSession(),", "offsets(), uciSession(),"],
   ['    const seed = Number(engineConst(lines, "ZOBRIST_SEED"));\n'

@@ -52,11 +52,9 @@ const runs = seeds.map((seed) => {
   };
 });
 // The opponents' ratings, from the ladder that rated engine-classic.ts (28 pairings of 300 games,
-// Maia-1900 = 1755; engine.ts's table at 9f552d7^).
+// Maia-1900 = 1755).
 const CLASSIC = { 2: 905, 3: 1026, 4: 1149, 5: 1219, 6: 1351, 7: 1442, 8: 1543, 9: 1646, 10: 1741 };
-// What LEVEL_SETTINGS' "measured" column was measured with, before cb1a171 changed ZOBRIST_SEED.
-const EARLIER = { 3: { zobristSeed: "0x2545F491", tags: ["h2r1", "hfr1"], wins: 387, losses: 405, draws: 8 } };
 const out = resolve(here, "rating-cache.json");
 writeFileSync(out, JSON.stringify({ level, opponent: `engine-classic.ts level ${level}`, opponentRating: CLASSIC[level],
-  earlier: EARLIER[level] ?? null, runs }, null, 2) + "\n");
+  earlier: null, runs }, null, 2) + "\n");
 console.log(`wrote ${out}`);

@@ -97,23 +97,12 @@ Level 10 no longer plays on the clock: every level is a depth (with an extra
 ply on a hash-chosen share of positions), plus blunders and reduced vision
 below the top, so a level is the same opponent on any machine and under any
 load. The two ladders were tuned over five rounds of ~15,000 games each, then
-measured once more on the committed engine (round 10, below).
+measured once more (round 10). The engine has changed since, so its ratings
+are not repeated here.
 
-Round 10: 61 pairings of 300 games (18,300 games) — every level against the level below in its own ladder, against the other style's level of the same number, and against Maia-1100 (all levels), Maia-1500 (8–10) and Maia-1900 (6–10); level 2 of each style also against level 1. Depth-bounded on both sides, so the matches are deterministic: rerunning a pairing replays the same games. `elo.js` fits one rating to everything, anchored on Maia-1900 = 1755; the inputs were archived in `docs/calibration-baseline/round-10-pgns.zip`, now only in Git history. Depth is *plies + share of positions searched one ply deeper*; vision is per 1024. Aggression is `style.py`'s score (3 × knowing sacrifices + checks per 100 moves) in the games between the two styles.
+Round 10: 61 pairings of 300 games (18,300 games) — every level against the level below in its own ladder, against the other style's level of the same number, and against Maia-1100 (all levels), Maia-1500 (8–10) and Maia-1900 (6–10); level 2 of each style also against level 1. Depth-bounded on both sides, so the matches are deterministic: rerunning a pairing replays the same games. `elo.js` fits one rating to everything, anchored on Maia-1900 = 1755; the inputs were archived in `docs/calibration-baseline/round-10-pgns.zip`, now only in Git history. Aggression is `style.py`'s score (3 × knowing sacrifices + checks per 100 moves) in the games between the two styles.
 
-| level | target | Pedagog depth | blunder | vision | **Elo** | aggression | Reference depth | blunder | vision | **Elo** | aggression |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 2 | 945 | 1 + 20 % | 720 cp @ 6.8 % | 640 | **990** | 33.6 | 1 + 0 % | 800 cp @ 7.6 % | 560 | **940** | 13.2 |
-| 3 | 1046 | 1 + 55 % | 655 cp @ 6.2 % | 705 | **1077** | 34.6 | 1 + 0 % | 700 cp @ 6.6 % | 670 | **1038** | 13.8 |
-| 4 | 1148 | 2 + 0.5 % | 575 cp @ 5.2 % | 785 | **1170** | 39.3 | 1 + 40 % | 660 cp @ 6.1 % | 710 | **1168** | 17.2 |
-| 5 | 1249 | 2 + 9 % | 475 cp @ 4.4 % | 868 | **1287** | 36.9 | 1 + 78 % | 615 cp @ 5.7 % | 745 | **1225** | 18.5 |
-| 6 | 1350 | 2 + 30 % | 425 cp @ 3.7 % | 925 | **1377** | 32.7 | 2 + 0.5 % | 555 cp @ 5.1 % | 805 | **1329** | 18.2 |
-| 7 | 1451 | 2 + 57 % | 393 cp @ 2.8 % | 956 | **1474** | 31.5 | 2 + 15 % | 480 cp @ 4.3 % | 875 | **1430** | 14.7 |
-| 8 | 1553 | 2 + 95 % | 355 cp @ 2.2 % | 975 | **1557** | 33.5 | 2 + 36 % | 415 cp @ 3.5 % | 930 | **1547** | 12.2 |
-| 9 | 1654 | 3 + 64 % | 260 cp @ 1.4 % | 996 | **1649** | 34.1 | 2 + 69 % | 380 cp @ 2.6 % | 962 | **1666** | 10.9 |
-| 10 | 1755 | 4 + 42 % | — | full | **1771** | 34.6 | 3 + 6 % | 330 cp @ 1.9 % | 985 | **1795** | 10.3 |
-
-Both ladders are within 45 Elo of every target; fitted gaps average 98 (Pedagog) and 107 (Reference), and level 10 is above Maia-1900 in both (head-to-head +4 ± 34 and +16 ± 35). The bottom is the least certain: levels 2–3 are anchored only through Maia-1100, 500 Elo above them, and through the random mover, which Reference level 2 (one ply, no mate-in-one net) only beats about half the time — so level 1's fitted rating (656 here, 173 in round 9) says more about that pairing than about level 1. Across the ladder Pedagog gives about 3–5× as many checks (19–25 per 100 moves against 5–7), knowingly sacrifices 1.2–2.3× as often (3.2–5.2 against 1.6–4.2), and keeps its pieces about one square closer to the enemy king (5.1–5.3 against 6.0–6.1).
+Across the ladder Pedagog gives about 3–5× as many checks (19–25 per 100 moves against 5–7), knowingly sacrifices 1.2–2.3× as often (3.2–5.2 against 1.6–4.2), and keeps its pieces about one square closer to the enemy king (5.1–5.3 against 6.0–6.1).
 
 ![skill curve](skill-curve.png)
 
@@ -392,12 +381,12 @@ switched off one group at a time and measured:
 | ID + alpha-beta + MVV-LVA, no quiescence | 76.0% | +201 ±38 | 313 |
 | ID + alpha-beta + captures-first, no quiescence | 75.0% | +191 ±47 | 200 |
 | ID + alpha-beta only (no ordering, no quiescence) | 50.2% | +2 ±42 | 200 |
-| **ID + alpha-beta + captures-first, evaluation recomputed at every leaf (this file)** | **66.2%** | **+117 ±47** | 200 |
+| **ID + alpha-beta + captures-first, evaluation recomputed at every leaf (chosen)** | **66.2%** | **+117 ±47** | 200 |
 
 (ID = iterative deepening. The 40-game rows have very wide intervals and are
 kept only to show the order of magnitude. All rows but the last use an
-incrementally updated evaluation, about 1.6x faster than the loop in this
-file.)
+incrementally updated evaluation, about 1.6x faster than the chosen
+recomputing loop.)
 
 How the final choice was reached:
 
@@ -415,7 +404,7 @@ How the final choice was reached:
 - Keeping captures-first and dropping the incremental evaluation (the sums
   are recomputed by walking the board at each leaf, which is simpler to read
   and about 1.6x slower) gives **+117 ±47**, in the middle of the window.
-  That is this file.
+  That was the Part I engine.
 
 Read as a ladder, the table says what further search ideas were worth at this
 level: incremental evaluation about +70 (speed), a quiescence search about

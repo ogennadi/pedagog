@@ -663,7 +663,7 @@ Both ways in (<code>parseMove()</code>, line ${lineOf("function parseMove(")}) a
     }, { rest: out, html: [] }).html;
     return {
       anchor: "function infoLine(",
-      html: `<h2>A UCI session <span class="at">lines ${lineOf("The Universal Chess Interface") - 1}&ndash;${lineOf("function infoLine(") + 10}</span></h2>
+      html: `<h2>A UCI session <span class="at">lines ${lineOf("The Universal Chess Interface") - 1}&ndash;${lineOf("function infoLine(") + 8}</span></h2>
 <p>${fig("uci")} A GUI (<b>&gt;</b>) talking to engine.ts. The protocol leaves the engine little choice in
 how it answers; on the right, the spec&rsquo;s own words for each rule.</p>
 <table class="session">${rows.join("")}</table>
@@ -1301,7 +1301,7 @@ ${after}<p class="credit">${credit}</p>`,
 every step of it, adds what a real game needs (a clock, draws, mate, legality), and adds the skill&rsquo;s blind spots.</p>`,
       rows: [
         ["~", ["function negamax(node, depth, α, β, color) is"],
-          ["search(", "  pos: Position, alpha: Score, beta: Score,", "  draft: number, ply: number,", "): Line {"],
+          ["search(", "  pos: Position, alpha: Score, beta: Score, draft: number, ply: number,", "): Line {"],
           "<code>draft</code> is Wikipedia&rsquo;s <code>depth</code>. No <code>color</code>: <code>evaluate()</code> already scores for the side to move. <code>ply</code> counts from the root, for mate scores and the skill. A <code>Line</code> is the score and the moves that lead to it."],
         ["+", [], ["if (this.countNodeAndCheckStop()) return STOPPED;"], "Node count, clock and stop request."],
         ["+", [], ["if (ply > 0 && isDraw(pos)) return { score: DRAW, pv: NO_LINE };"], "Repetition and the fifty-move rule."],
@@ -1519,7 +1519,7 @@ table.zkey tr:last-child td.hex:last-child { font-weight: bold; }
 .zsum { display: flex; justify-content: center; align-items: flex-start; gap: 1.6em; }
 .zsum table.zkey { margin-top: 0; }
 .zsumboard { margin-top: 2.2em; } /* level with the table's first row, below its caption */
-p.figcap { text-align: center; font-size: 8pt; margin: 0.25em 0 0.6em; color: #333; }
+p.figcap { text-align: center; font-size: 8pt; margin: 0.2em 0 1.6em; color: #333; }
 table.bits { border-collapse: collapse; margin: 0.35em 0 0.1em; font: 7pt Consolas, monospace; }
 table.bits th { font-weight: normal; text-align: right; padding-right: 5pt; white-space: nowrap; }
 table.bits th img { width: 11pt; height: 11pt; vertical-align: middle; }
@@ -1539,6 +1539,8 @@ ul.draws { margin: 0.3em 0 0; padding-left: 1.4em; }
 /* A figure's caption stays on the figure's page, whether it comes above the figure or below it. */
 section.note p:has(> span.fig:first-child) { break-after: avoid; }
 section.note p.figcap { break-before: avoid; }
+/* A caption below its figure: the two are kept on one page, the figure unbroken. */
+section.note :has(+ p.figcap) { break-inside: avoid; break-after: avoid; }
 section.note figure, section.note svg { break-inside: avoid; }
 .psq .who { font-size: 9pt; display: flex; align-items: center; gap: 0.3em; }
 .psq .who img { width: 15pt; height: 15pt; }

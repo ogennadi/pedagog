@@ -205,8 +205,7 @@ class Search {
      leaves our king in check). The skill may overlook a move
      (overlooks()). */
   search(
-    pos: Position, alpha: Score, beta: Score,
-    draft: number, ply: number,
+    pos: Position, alpha: Score, beta: Score, draft: number, ply: number,
   ): Line {
     const { rules } = pos;
     // Step 1. Count the node; stop if a limit is reached.
@@ -858,9 +857,7 @@ function isSlider(pieceType: PieceType): boolean {
 /* The pseudo-legal moves of pos for the side to move, as a new array.
    King safety is checked by makeMove(). A variant may say which
    squares count as attacked on the king's castling path. */
-function generateMoves(
-  pos: Position, pathAttacked = isSquareAttacked,
-): Move[] {
+function generateMoves(pos: Position, pathAttacked = isSquareAttacked): Move[] {
   const board = pos.board, moves: Move[] = [];
   const us = pos.sideToMove, them = opponent(us);
   const up = PAWN_STEP[us];
@@ -1350,9 +1347,7 @@ function isMateScore(score: Score): boolean {
 }
 
 /* The UCI "info" line for one finished depth of think(). */
-function infoLine(
-  result: Result, rules: Rules, chess960: boolean,
-): string {
+function infoLine(result: Result, rules: Rules, chess960: boolean): string {
   const { depth, score, nodes, elapsed, pv } = result;
   const nps = elapsed > 0 ? Math.floor(nodes * 1000 / elapsed) : 0;
   const scoreText = isMateScore(score)

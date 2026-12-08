@@ -508,6 +508,76 @@ ${reply}, stands in for the opponent. Replies are this engine&rsquo;s own, witho
     };
   }
 
+  // ---- The two time limits, on the cutechess note's first clock. limitsFor() gives the limits (no search is run);
+  // the depths' times are a sketch, each depth taking three times the one before.
+  function timeLimits() {
+    const context = createContext({ performance: { now: () => 0 }, console: { log() {} } });
+    runInContext(engineJs(enginePath), context);
+    const c = runInContext("({ limitsFor, SKILL_MAX, WHITE, MOVE_OVERHEAD, TIME_RESERVE })", context);
+    const GO = { wtime: 60000, btime: 60000, winc: 1000, binc: 1000 };
+    const { softMs: soft, hardMs: hard } = c.limitsFor(GO, c.WHITE, c.SKILL_MAX);
+    const usable = GO.wtime - c.TIME_RESERVE, incShare = Math.floor(3 * GO.winc / 4);
+    if (soft !== Math.floor(usable / 30) + incShare - c.MOVE_OVERHEAD || hard !== 2 * soft)
+      throw new Error("time limits: limitsFor() no longer gives the figure's soft and hard limits");
+
+    // Depths 1..6 ending at `end`, each three times as long as the one before.
+    const depths = (end) => {
+      const unit = end / (3 ** 6 - 1) * 2;
+      return Array.from({ length: 6 }, (_, i) => ({ depth: i + 1, from: unit * (3 ** i - 1) / 2, to: unit * (3 ** (i + 1) - 1) / 2 }));
+    };
+    const W = 470, x0 = 70, x1 = 450, maxMs = 7000;
+    const x = (ms) => x0 + (x1 - x0) * ms / maxMs;
+    const bar = (y, { depth, from, to }, cls) => {
+      const w = Math.max(1.2, x(to) - x(from));
+      return `<rect x="${x(from)}" y="${y - 7}" width="${w}" height="14" class="${cls}"/>` +
+        (w > 40 ? `<text x="${x(from) + w / 2}" y="${y + 3.5}" text-anchor="middle" class="small-label">depth ${depth}</text>` : "");
+    };
+    const rowA = 34, rowB = 92;
+    const early = depths(Math.round(0.8 * soft)), late = depths(Math.round(1.25 * soft));
+    const lastA = late.at(-1), lastB = early.at(-1);
+    const next = { depth: 7, from: lastB.to, to: lastB.to + 3 * (lastB.to - lastB.from) };
+    if (next.to <= hard || late.at(-1).to >= hard) throw new Error("time limits: the sketch no longer straddles the limits");
+    const axisY = rowB + 34;
+    const ticks = Array.from({ length: maxMs / 1000 + 1 }, (_, s) => s * 1000).map((ms) =>
+      `<line x1="${x(ms)}" y1="${axisY}" x2="${x(ms)}" y2="${axisY + 4}"/><text x="${x(ms)}" y="${axisY + 14}" text-anchor="middle" class="small-label">${ms / 1000}</text>`);
+    const limit = (ms, name) => `<line x1="${x(ms)}" y1="6" x2="${x(ms)}" y2="${axisY}" class="horizon"/>` +
+      `<text x="${x(ms) + 3}" y="10" class="call">${name} ${thousands(ms)}</text>`;
+    const svg = `<svg class="tree" viewBox="0 0 ${W} ${axisY + 40}" width="${W}pt" height="${axisY + 40}pt">
+<style>.tree rect.id-done { fill: #b9c9e4; stroke: #555; stroke-width: 0.6; }
+.tree rect.id-cut { fill: #f2f2f2; stroke: #888; stroke-width: 0.8; stroke-dasharray: 3 2; }
+.tree rect.id-ghost { fill: none; stroke: #bbb; stroke-width: 0.6; stroke-dasharray: 1.5 2; }</style>
+${limit(soft, "softMs")}${limit(hard, "hardMs")}
+<text x="8" y="${rowA + 4}">case A</text>${late.map((d) => bar(rowA, d, "id-done")).join("")}
+<text x="${x(lastA.to) + 5}" y="${rowA + 4}" class="small-label">no depth 7</text>
+<text x="8" y="${rowB + 4}">case B</text>${early.map((d) => bar(rowB, d, "id-done")).join("")}
+${bar(rowB, { ...next, to: hard }, "id-cut")}
+<rect x="${x(hard)}" y="${rowB - 7}" width="${x(next.to) - x(hard)}" height="14" class="id-ghost"/>
+<text x="${x(hard) - 4}" y="${rowB + 20}" text-anchor="end" class="small-label">cut at hardMs: thrown away</text>
+<line x1="${x0}" y1="${axisY}" x2="${x1}" y2="${axisY}"/>${ticks.join("")}
+<text x="${(x0 + x1) / 2}" y="${axisY + 30}" text-anchor="middle" class="small-label">seconds since go</text>
+</svg>`;
+    return {
+      anchor: "function limitsFor(",
+      html: `<h2>Two time limits</h2>
+<p>On a clock, ${code("limitsFor()")} gives ${code("think()")} two limits. Take the first <code>go</code> of
+${ref("cutechess")}, <code>go wtime ${GO.wtime} btime ${GO.btime} winc ${GO.winc} binc ${GO.binc}</code>, at level ${c.SKILL_MAX}
+(below it the clock is ignored). The first ${thousands(c.TIME_RESERVE)} ms are kept back, leaving ${thousands(usable)}:</p>
+<ul>
+<li><b>softMs</b> = ${thousands(usable)} / 30 moves + &frac34; of the ${thousands(GO.winc)} ms increment &#8722; ${c.MOVE_OVERHEAD} ms
+of overhead = <b>${thousands(soft)}</b>. A depth that finishes after it is the last: ${code("think()")} plays its move
+rather than start a depth it probably cannot finish.</li>
+<li><b>hardMs</b> = twice softMs, but at most a quarter of the time left, = <b>${thousands(hard)}</b>.
+${code("limitReached()")} checks it during the search; a depth still running then is stopped and thrown away.</li>
+</ul>
+${svg}
+${figcap("timelimits", `The two limits on that clock, as computed by ${code("limitsFor()")}. The bars are a sketch, not a
+measured search: each depth takes three times as long as the one before. In case A depth 6 ends after softMs, so
+depth 7 is never started. In case B depth 6 ends before softMs, so depth 7 starts; it would need until the dotted
+end, is cut off at hardMs, and depth 6&rsquo;s move is played. With <code>go movetime</code> the two limits are
+the same.`)}`,
+    };
+  }
+
   // ---- Repetition, as isDraw() checks it: a real line, the walk back two plies at a time, stopped by the clock.
   function repetitionWalk() {
     const context = createContext({ performance: { now: () => 0 }, console: { log() {} } });
@@ -919,6 +989,6 @@ ${names.map((n) => figure(byName[n])).join("\n")}`,
     }));
   }
 
-  return [glossary(), parseFenTrace(), positionKeyTrace(), iterativeDeepening(), repetitionWalk(), cutechessSession(), measurements(),
+  return [glossary(), parseFenTrace(), positionKeyTrace(), iterativeDeepening(), repetitionWalk(), cutechessSession(), timeLimits(), measurements(),
     choosingKnobs(), ladderCost(), seedSweep(), ...devTools()];
 }

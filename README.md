@@ -51,6 +51,28 @@ contents of `dist/`. The app includes GPL-3.0-or-later chessground, so publish i
 source and license materials (`dist/` carries `LICENSE` and
 `THIRD_PARTY_NOTICES.md`). Do not commit `dist/`.
 
+## UCI options
+
+Send `uci` to list the engine's options, and configure them with
+`setoption name <option> value <value>`.
+
+| Option | Default | Allowed values | Effect |
+|---|---|---|---|
+| `UCI_Chess960` | `false` | `true`, `false` | Enables Chess960 castling notation (king moves to the rook's square). Supply the starting position with `position fen`. |
+| `Skill_Level` | `10` | `1`–`10` | Sets playing strength: 1 picks a random legal move (taking mate in one when available); 2–10 grow stronger. Every level is depth-limited, so it plays the same on any machine and answers `go depth`/`go infinite` quickly. |
+| `Skill_Seed` | `0` | `0`–`2147483647` | Selects a deterministic weakened opponent; 0 uses the built-in seed. |
+
+For example, after starting the engine with `bun run start`, send:
+
+```text
+uci
+setoption name Skill_Level value 5
+setoption name Skill_Seed value 42
+isready
+position startpos
+go movetime 1000
+```
+
 ## Engine features
 
 Pedagog deliberately favors readable code over maximum strength. Each
@@ -64,7 +86,7 @@ be read on its own. Positions are never changed: `makeMove` returns a new one.
 | Search | Single-threaded negamax alpha-beta with iterative deepening; captures and promotions first, then quiet moves, each in generated order; no quiescence search, so leaves are evaluated as they stand. |
 | Evaluation | Material and formula-based piece-square tables, tapered between middlegame and endgame; recomputed at each leaf. |
 | Position hashing | Zobrist hashing for repetition detection and deterministic skill-level variation, not a transposition table. |
-| Playing strength | Ten skill levels, ~100 Elo apart up to about Maia-1900, each with a depth limit, deliberate misjudgments, and reduced move vision. |
+| Playing strength | Ten skill levels, each with a depth limit, deliberate misjudgments, and reduced move vision. |
 
 **Deliberately omitted:** transposition tables, principal variation search
 (PVS), aspiration windows, null-move and reverse-futility pruning, late move
@@ -79,30 +101,6 @@ The browser app supplies an opening book; the standalone engine has none.
 
 The gear in the setup panel opens the settings page: light or dark appearance, board
 colours, and any of 38 piece sets (35 from Lichess), shown side by side on one page.
-
-## UCI options
-
-Send `uci` to list the engine's options, and configure them with
-`setoption name <option> value <value>`.
-
-| Option | Default | Allowed values | Effect |
-|---|---|---|---|
-| `Hash` | `16` | `1`–`1024` | Accepted for GUI compatibility, but ignored: there is no transposition table. |
-| `Threads` | `1` | `1` | Accepted for GUI compatibility; the engine is always single-threaded. |
-| `UCI_Chess960` | `false` | `true`, `false` | Enables Chess960 castling notation (king moves to the rook's square). Supply the starting position with `position fen`. |
-| `Skill_Level` | `10` | `1`–`10` | Sets playing strength: 1 picks a random legal move (taking mate in one when available); 2–10 are ~100 Elo apart, from about 945 to about Maia-1900 (1755) on the Lichess classical scale. Every level is depth-limited, so it plays the same on any machine and answers `go depth`/`go infinite` quickly. |
-| `Skill_Seed` | `0` | `0`–`2147483647` | Selects a deterministic weakened opponent; 0 uses the built-in seed. |
-
-For example, after starting the engine with `bun run start`, send:
-
-```text
-uci
-setoption name Skill_Level value 5
-setoption name Skill_Seed value 42
-isready
-position startpos
-go movetime 1000
-```
 
 ## Calibration and analysis
 
