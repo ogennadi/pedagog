@@ -152,6 +152,9 @@ clocks, and write the whole FEN back.
 - K, Q, k and q are bits 1, 2, 4 and 8.
 - Drop a right whose king or rook isn't on its square.
 - Missing fields get defaults.
+- The fullmove number is not kept: `gamePly` starts at 0, and `toFen`
+  writes `1 + floor(gamePly / 2)`. So `... b - - 3 9` comes back as
+  `... b - - 3 1`.
 - `printBoard` now adds a `fen` line.
 
 **From memory:** the six FEN fields and what each defaults to.
@@ -338,6 +341,9 @@ the start-up code at the end of the file.
   will use this.
 - Look back only as far as the fifty-move clock allows. A capture or
   pawn move makes every earlier position unrepeatable.
+- `isDraw` also covers bare material: no pawns, rooks or queens, and
+  at most one knight or bishop on the whole board. K+B against K+B is
+  not a draw by this rule.
 
 **From memory:** why one repetition is enough for a search.
 
@@ -393,8 +399,8 @@ and `PSQ_MG`/`PSQ_EG`.
 
 **Write:** `PHASE_WEIGHT` and `ENDGAME_PHASE`, and finish `evaluate`.
 
-**Hint:** add up the phase weights of the pieces on the board. Below
-`ENDGAME_PHASE`, use the endgame tables.
+**Hint:** add up the phase weights of the pieces on the board. At or
+below `ENDGAME_PHASE`, use the endgame tables.
 
 **From memory:** what counts as an endgame.
 
@@ -417,6 +423,7 @@ and `PSQ_MG`/`PSQ_EG`.
   `nps` is 0 when `time` is 0.
 - `NO_TIME_LIMIT` is `2 ** 31 - 1`, not `Infinity`: the tests read
   limits as JSON, and JSON has no `Infinity`.
+- `MAX_PLY` is 100. `MATE` is 32000 and `INF` 32001.
 
 **From memory:** the fields of an `info` line.
 
@@ -582,8 +589,8 @@ repeatable.
   ```
 
 - `seesMove(after, skill, move)` looks at the position after the
-  move: look = `glance(handKey(after), seed)`. A check is seen if
-  look < `checkVision`. A capture gets a second look,
+  move: look = `glance(handKey(after), seed)`. A check, even one that
+  captures, is seen if look < `checkVision`. A capture gets a second look,
   `glance(look, seed)`; either may be below `vision`. Any other move
   is seen if look < `vision`.
 - `overlookedRootMoves` returns the unseen root moves, or none if
@@ -595,6 +602,7 @@ repeatable.
 - Level 1 takes a mate in one if there is one. Otherwise it plays
   `orderMoves(pos, moves)[glance(handKey(pos), seed) % moves.length]`.
 - `skillFor` truncates and clamps both numbers.
+- The search goes to the smaller of `go depth` and the level's depth.
 
 **From memory:** what each of the three level settings does.
 
@@ -622,9 +630,10 @@ repeatable.
   "1k1r4/pp1b1R2/3q2pp/4p3/2B5/4Q3/PPP2B2/2K5 b - - 0 1",
   ```
 
-- Search each position to the depth at `SKILL_MAX` and print
-  `info string N nodes  FEN` (two spaces). End with
-  `TOTAL nodes NPS nps`.
+- Search each position at full strength (level `SKILL_MAX`) to the
+  given depth, `bench N`'s N or `BENCH_DEPTH`. For each, print
+  `info string 1234 nodes  FEN` (two spaces). End with the total, as
+  `25841 nodes 51682 nps`.
 - `bench 3` should total 25841. If it doesn't, your search visits
   nodes in a different order from Pencil's.
 
@@ -642,6 +651,28 @@ time.
 `setOption`, `go`, `parsePosition` and `infoLine`.
 
 **Hints:**
+- `Rules`, as Pencil has it:
+
+  ```
+  interface Rules {
+    readonly name: string;           // for UCI_Variant
+    readonly startFen: string;
+    parseFen(fen: string): Position;
+    toFen(pos: Position, chess960: boolean): string;
+    moveToUci(move: Move, chess960: boolean): string;
+    generateMoves(pos: Position): Move[];        // pseudo-legal
+    makeMove(pos: Position, move: Move): Position | null;  // null: illegal
+    endScore(pos: Position, ply: number): Score | null;    // null: play on
+    noLegalMoveScore(pos: Position, ply: number): Score;
+    isDraw(pos: Position): boolean;
+    evaluate(pos: Position): Score;
+  }
+  ```
+
+- In chess, `endScore` is always `null`: the game ends only when there
+  is no legal move. A variant may end it sooner, and then
+  `legalMoves` returns none. Draws by rule stay in `isDraw`, which the
+  search asks below the root.
 - A position carries its rules.
 - The search and UCI ask `pos.rules` instead of calling chess
   directly.
