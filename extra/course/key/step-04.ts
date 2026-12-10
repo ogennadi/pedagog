@@ -1,0 +1,177 @@
+/*                    P E D A G O G
+
+   CONTENTS
+   S1  Search              Constants, search, skill levels, evaluation
+   S2  Chess Rules         Squares, moves, draws, attacks, perft, Rules
+   S3  UCI                 Sessions, options, time, bench, I/O
+*/
+
+/* ================================================================
+   S1  SEARCH
+*/
+
+/* ---- Constants --------------------------------------------------- */
+
+"use strict";
+/** A 0x88 square, rank * 16 + file: a1 0, b1 1 .. h1 7, a2 16 ..
+    h8 119; or NO_SQUARE, -1. */
+type Square = number;
+/** A square from 0 (a1) to 63 (h8), rank * 8 + file, whatever the
+    board layout. */
+type Index64 = number;
+/** A square's file or rank, 0..7: file a is 0, rank 1 is 0.
+    file: a column; a letter; a to h; the x coordinate; first, the
+          "e" of e4; the run; soldiers in single file, one behind
+          the other.
+    rank: a row; a number; 1 to 8; the y coordinate; second, the
+          "4" of e4; the rise; soldiers in the ranks, shoulder to
+          shoulder.
+    makeSquare(file, rank) takes them in that order, x then y. */
+type File = number;
+type Rank = number;
+/** PAWN 1, KNIGHT 2, BISHOP 3, ROOK 4, QUEEN 5, KING 6. */
+type PieceType = number;
+/** A piece type plus colour << 3: white 1..6, black 9..14 (PAWN + 8
+    is a black pawn); or EMPTY, 0. */
+type Piece = number;
+/** WHITE 0, BLACK 1. */
+type Colour = typeof WHITE | typeof BLACK;
+
+
+const WHITE = 0, BLACK = 1;
+const EMPTY = 0, PAWN = 1, KNIGHT = 2, BISHOP = 3;
+const ROOK = 4, QUEEN = 5, KING = 6;
+const PIECE_CHARS = ".PNBRQK..pnbrqk";
+const FILE_NAMES = "abcdefgh";
+const RANK_NAMES = "12345678";
+const NO_SQUARE: Square = -1;
+
+// ---- The board layout.
+const BOARD_SIZE = 128;
+/** The 64 squares, a1, b1, ... h8: the order every board walk uses. */
+const SQUARES: readonly Square[] = Array.from({ length: 64 },
+  (_, i) => makeSquare(i % 8, Math.floor(i / 8)));
+
+/* ================================================================
+   S2  CHESS RULES AND POSITION
+*/
+
+/* ---- Pieces ------------------------------------------------------ */
+/* The other colour. */
+function opponent(colour: Colour): Colour {
+  return colour === WHITE ? BLACK : WHITE;
+}
+/* The type of `piece`, PAWN to KING (EMPTY for an empty square). */
+function typeOf(piece: Piece): PieceType {
+  return piece & 7;
+}
+/* The colour of `piece`, which must not be EMPTY. */
+function colourOf(piece: Piece): Colour {
+  return (piece >> 3) as Colour;
+}
+/* The piece of `pieceType` and `colour`, packed: type | colour << 3. */
+function makePiece(pieceType: PieceType, colour: Colour): Piece {
+  return pieceType | (colour << 3);
+}
+
+/* ---- Squares ----------------------------------------------------- */
+/* The file of `sq`, 0 (a) to 7 (h). */
+function fileOf(sq: Square): File {
+  return sq & 7;
+}
+/* The rank of `sq`, 0 (rank 1) to 7 (rank 8). */
+function rankOf(sq: Square): Rank {
+  return sq >> 4;
+}
+/* The square on `file` and `rank`. */
+function makeSquare(file: File, rank: Rank): Square {
+  return rank * 16 + file;
+}
+/* Is `sq` on the board? Off-board 0x88 squares have bit 3 or 7 set. */
+function onBoard(sq: Square): boolean {
+  return (sq & 0x88) === 0;
+}
+/* The same square seen from black's side: a1 <-> a8. */
+function flipRank(sq: Square): Square {
+  return makeSquare(fileOf(sq), 7 - rankOf(sq));
+}
+/* The index of `sq` from 0 (a1) to 63 (h8). */
+function index64(sq: Square): Index64 {
+  return rankOf(sq) * 8 + fileOf(sq);
+}
+
+/* The algebraic name of `sq`, such as "e4". */
+function squareName(sq: Square): string {
+  return FILE_NAMES[fileOf(sq)] + RANK_NAMES[rankOf(sq)];
+}
+/* The square named by `str`, such as "e4". */
+function parseSquare(str: string): Square {
+  return makeSquare(FILE_NAMES.indexOf(str[0]), RANK_NAMES.indexOf(str[1]));
+}
+
+/* ---- Position ---------------------------------------------------- */
+/** A Piece per Square, BOARD_SIZE entries. */
+type Board = Int8Array;
+/** How many of each Piece, 16 entries. */
+type PieceCounts = Int8Array;
+type KingSquares = readonly [Square, Square];
+/* Step 3: the pieces and whose move it is. Step 5 adds the rest of
+   FEN; step 33, the game's rules. */
+interface Position {
+  readonly board: Board;
+  readonly kingSq: KingSquares;
+  readonly pieceCount: PieceCounts;
+  readonly sideToMove: Colour;
+}
+
+/* ---- FEN --------------------------------------------------------- */
+
+/* UCI's "position startpos" means the start of the game's rules (for
+   chess, this standard position), even with UCI_Chess960 on: a GUI
+   sends a Chess960 start as "position fen ...". */
+const STANDARD_START_FEN =
+  "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+/* A new position from the first two fields of a FEN string: the
+   pieces, rank 8 first, and the side to move. A side may have no
+   king. */
+function parseFen(fen: string): Position {
+  const parts = words(fen);
+  const board = new Int8Array(BOARD_SIZE), pieceCount = new Int8Array(16);
+  const kingSq: [Square, Square] = [NO_SQUARE, NO_SQUARE];
+  let rank = 7, file = 0;
+  for (const ch of parts[0]) {
+    if (ch === "/") {
+      rank--;
+      file = 0;
+    } else if ("12345678".includes(ch)) {
+      file += Number(ch);
+    } else {
+      const sq = makeSquare(file, rank), piece = PIECE_CHARS.indexOf(ch);
+      board[sq] = piece;
+      pieceCount[piece]++;
+      if (typeOf(piece) === KING) kingSq[colourOf(piece)] = sq;
+      file++;
+    }
+  }
+  const sideToMove = parts[1] === "b" ? BLACK : WHITE;
+  return { board, kingSq, pieceCount, sideToMove };
+}
+
+/* The words of a line, split at runs of whitespace. */
+function words(line: string): string[] {
+  return line.trim().split(/\s+/);
+}
+/* The "d" command: the board. Step 5 adds its FEN; step 18, its
+   evaluation; step 30, its key. */
+function printBoard(
+  pos: Position, chess960: boolean, out: (line: string) => void,
+): void {
+  for (let rank = 7; rank >= 0; rank--) {
+    let row = `${rank + 1} `;
+    for (let file = 0; file < 8; file++)
+      row += " " + PIECE_CHARS[pos.board[makeSquare(file, rank)]];
+    out(row);
+  }
+  out("   a b c d e f g h");
+}

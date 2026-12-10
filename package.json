@@ -11,6 +11,7 @@
     "web": "bun extra/tools/serve.js",
     "build": "bun extra/tools/build.js",
     "test": "bun test extra/tests/rules.test.js extra/tests/book.test.js",
+    "course": "bun extra/course/run.js",
     "match": "bun extra/tools/match.js",
     "elo": "bun extra/tools/elo.js",
     "diff": "bun extra/tools/uci-diff.js"

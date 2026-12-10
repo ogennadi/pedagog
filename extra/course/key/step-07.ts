@@ -1,0 +1,353 @@
+/*                    P E D A G O G
+
+   CONTENTS
+   S1  Search              Constants, search, skill levels, evaluation
+   S2  Chess Rules         Squares, moves, draws, attacks, perft, Rules
+   S3  UCI                 Sessions, options, time, bench, I/O
+*/
+
+/* ================================================================
+   S1  SEARCH
+*/
+
+/* ---- Constants --------------------------------------------------- */
+
+"use strict";
+
+/** A move packed into one number by encodeMove(): from | to << 7 |
+    promo << 14 | type << 17. No move encodes as 0: NO_MOVE. */
+type Move = number;
+/** How a move is made: 0 normal, FLAG_EP 1 (en passant) or
+    FLAG_CASTLE 2. */
+type MoveType = number;
+/** A 0x88 square, rank * 16 + file: a1 0, b1 1 .. h1 7, a2 16 ..
+    h8 119; or NO_SQUARE, -1. */
+type Square = number;
+/** A square from 0 (a1) to 63 (h8), rank * 8 + file, whatever the
+    board layout. */
+type Index64 = number;
+/** A square's file or rank, 0..7: file a is 0, rank 1 is 0.
+    file: a column; a letter; a to h; the x coordinate; first, the
+          "e" of e4; the run; soldiers in single file, one behind
+          the other.
+    rank: a row; a number; 1 to 8; the y coordinate; second, the
+          "4" of e4; the rise; soldiers in the ranks, shoulder to
+          shoulder.
+    makeSquare(file, rank) takes them in that order, x then y. */
+type File = number;
+type Rank = number;
+/** PAWN 1, KNIGHT 2, BISHOP 3, ROOK 4, QUEEN 5, KING 6. */
+type PieceType = number;
+/** A piece type plus colour << 3: white 1..6, black 9..14 (PAWN + 8
+    is a black pawn); or EMPTY, 0. */
+type Piece = number;
+/** WHITE 0, BLACK 1. */
+type Colour = typeof WHITE | typeof BLACK;
+
+
+const WHITE = 0, BLACK = 1;
+const EMPTY = 0, PAWN = 1, KNIGHT = 2, BISHOP = 3;
+const ROOK = 4, QUEEN = 5, KING = 6;
+const PIECE_CHARS = ".PNBRQK..pnbrqk";
+const FILE_NAMES = "abcdefgh";
+const RANK_NAMES = "12345678";
+
+const NO_MOVE: Move = 0;
+const NO_SQUARE: Square = -1;
+const FLAG_EP: MoveType = 1, FLAG_CASTLE: MoveType = 2;
+
+// ---- The board layout.
+const BOARD_SIZE = 128;
+/** The 64 squares, a1, b1, ... h8: the order every board walk uses. */
+const SQUARES: readonly Square[] = Array.from({ length: 64 },
+  (_, i) => makeSquare(i % 8, Math.floor(i / 8)));
+
+/* ================================================================
+   S2  CHESS RULES AND POSITION
+*/
+
+/* ---- Pieces ------------------------------------------------------ */
+/* The other colour. */
+function opponent(colour: Colour): Colour {
+  return colour === WHITE ? BLACK : WHITE;
+}
+/* The type of `piece`, PAWN to KING (EMPTY for an empty square). */
+function typeOf(piece: Piece): PieceType {
+  return piece & 7;
+}
+/* The colour of `piece`, which must not be EMPTY. */
+function colourOf(piece: Piece): Colour {
+  return (piece >> 3) as Colour;
+}
+/* The piece of `pieceType` and `colour`, packed: type | colour << 3. */
+function makePiece(pieceType: PieceType, colour: Colour): Piece {
+  return pieceType | (colour << 3);
+}
+
+/* ---- Squares ----------------------------------------------------- */
+/* The file of `sq`, 0 (a) to 7 (h). */
+function fileOf(sq: Square): File {
+  return sq & 7;
+}
+/* The rank of `sq`, 0 (rank 1) to 7 (rank 8). */
+function rankOf(sq: Square): Rank {
+  return sq >> 4;
+}
+/* The square on `file` and `rank`. */
+function makeSquare(file: File, rank: Rank): Square {
+  return rank * 16 + file;
+}
+/* Is `sq` on the board? Off-board 0x88 squares have bit 3 or 7 set. */
+function onBoard(sq: Square): boolean {
+  return (sq & 0x88) === 0;
+}
+/* The same square seen from black's side: a1 <-> a8. */
+function flipRank(sq: Square): Square {
+  return makeSquare(fileOf(sq), 7 - rankOf(sq));
+}
+/* The index of `sq` from 0 (a1) to 63 (h8). */
+function index64(sq: Square): Index64 {
+  return rankOf(sq) * 8 + fileOf(sq);
+}
+
+/* ---- Moves ------------------------------------------------------- */
+/* The square `move` starts from. */
+function fromSq(move: Move): Square {
+  return move & 127;
+}
+/* The square `move` goes to. For castling, the rook's square. */
+function toSq(move: Move): Square {
+  return (move >> 7) & 127;
+}
+/* The piece type `move` promotes to, or 0. */
+function promoType(move: Move): PieceType {
+  return (move >> 14) & 7;
+}
+/* The kind of `move`: 0 (normal), FLAG_EP or FLAG_CASTLE. */
+function moveType(move: Move): MoveType {
+  return (move >> 17) & 3;
+}
+/* The four parts of a move packed into one number: `from` in bits
+   0-6, `to` in 7-13, `promo` in 14-16, `type` in 17-18. */
+function encodeMove(
+  from: Square, to: Square, promo: PieceType, type: MoveType,
+): Move {
+  return from | (to << 7) | (promo << 14) | (type << 17);
+}
+
+/* The algebraic name of `sq`, such as "e4". */
+function squareName(sq: Square): string {
+  return FILE_NAMES[fileOf(sq)] + RANK_NAMES[rankOf(sq)];
+}
+/* The square named by `str`, such as "e4". */
+function parseSquare(str: string): Square {
+  return makeSquare(FILE_NAMES.indexOf(str[0]), RANK_NAMES.indexOf(str[1]));
+}
+
+/* ---- Position ---------------------------------------------------- */
+/** A Piece per Square, BOARD_SIZE entries. */
+type Board = Int8Array;
+/** How many of each Piece, 16 entries. */
+type PieceCounts = Int8Array;
+type KingSquares = readonly [Square, Square];
+/** One castling right: 0 white kingside, 1 white queenside, 2 black
+    kingside, 3 black queenside. Rights: a set of them, bit 1 << right,
+    0..15. */
+type Right = number;
+type Rights = number;
+
+/** The castling geometry of one game, shared by all its positions. */
+interface Castle {
+  readonly castlingRookSquare: Int32Array;  // by Right
+  readonly castlingRightsMask: Int8Array;   // Rights per Square
+}
+/* Step 5: everything but the game's rules, which step 33 adds. */
+interface Position {
+  readonly board: Board;
+  readonly kingSq: KingSquares;
+  readonly pieceCount: PieceCounts;
+  readonly sideToMove: Colour;
+  readonly castlingRights: Rights;
+  readonly castle: Castle;
+  readonly epSquare: Square;
+  readonly halfmoveClock: number;
+  readonly gamePly: number;
+  readonly capturedPiece: Piece;
+  readonly previous: Position | null;
+}
+
+/* The kingside or queenside castling Right of `colour`. */
+function castlingRight(colour: Colour, kingside: boolean): Right {
+  return colour * 2 + (kingside ? 0 : 1);
+}
+/* Is `right` among `rights`? */
+function hasRight(rights: Rights, right: Right): boolean {
+  return ((rights >> right) & 1) !== 0;
+}
+/* Is `right` a kingside right? */
+function isKingside(right: Right): boolean {
+  return right % 2 === 0;
+}
+/* UCI moves are "e2e4", "e7e8q". (Step 14 writes castling.) */
+function moveToUci(move: Move, chess960: boolean): string {
+  const promo = promoType(move);
+  const promotion = promo !== 0 ? PIECE_CHARS[makePiece(promo, BLACK)] : "";
+  return squareName(fromSq(move)) + squareName(toSq(move)) + promotion;
+}
+
+/* ---- Move generation --------------------------------------------- */
+
+const KNIGHT_OFFSETS: readonly number[] = [-33, -31, -18, -14, 14, 18, 31, 33];
+const BISHOP_OFFSETS: readonly number[] = [-17, -15, 15, 17];
+const ROOK_OFFSETS: readonly number[] = [-16, -1, 1, 16];
+const KING_OFFSETS: readonly number[] = [-17, -16, -15, -1, 1, 15, 16, 17];
+/** By piece type; pawns are generated separately. */
+const PIECE_OFFSETS: readonly (readonly number[])[] = [
+  [], [], KNIGHT_OFFSETS, BISHOP_OFFSETS,
+  ROOK_OFFSETS, KING_OFFSETS, KING_OFFSETS,
+];
+/* The pseudo-legal moves of pos for the side to move, as a new array:
+   so far, knights and kings, one step each. Step 8 adds the sliders;
+   step 9, pawns; step 13, en passant; step 14, castling. */
+function generateMoves(pos: Position): Move[] {
+  const board = pos.board, moves: Move[] = [];
+  const us = pos.sideToMove, them = opponent(us);
+
+  for (const sq of SQUARES) {
+    const piece = board[sq];
+    if (piece === EMPTY || colourOf(piece) !== us) continue;
+    const pieceType = typeOf(piece);
+    if (pieceType !== KNIGHT && pieceType !== KING) continue;
+
+    // Step 1. Pieces: one step along each offset, to an empty square or
+    // a capture.
+    for (const offset of PIECE_OFFSETS[pieceType]) {
+      const to = sq + offset;
+      if (!onBoard(to)) continue;
+      const occupant = board[to];
+      if (occupant === EMPTY || colourOf(occupant) === them)
+        moves.push(encodeMove(sq, to, 0, 0));
+    }
+  }
+  return moves;
+}
+
+/* ---- FEN --------------------------------------------------------- */
+
+/* UCI's "position startpos" means the start of the game's rules (for
+   chess, this standard position), even with UCI_Chess960 on: a GUI
+   sends a Chess960 start as "position fen ...". */
+const STANDARD_START_FEN =
+  "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+/* A new position from a FEN string, with no earlier positions. A side
+   may have no king. */
+function parseFen(fen: string): Position {
+  const parts = words(fen);
+  const board = new Int8Array(BOARD_SIZE), pieceCount = new Int8Array(16);
+  const kingSq: [Square, Square] = [NO_SQUARE, NO_SQUARE];
+  let rank = 7, file = 0;
+  for (const ch of parts[0]) {
+    if (ch === "/") {
+      rank--;
+      file = 0;
+    } else if ("12345678".includes(ch)) {
+      file += Number(ch);
+    } else {
+      const sq = makeSquare(file, rank), piece = PIECE_CHARS.indexOf(ch);
+      board[sq] = piece;
+      pieceCount[piece]++;
+      if (typeOf(piece) === KING) kingSq[colourOf(piece)] = sq;
+      file++;
+    }
+  }
+  const sideToMove = parts[1] === "b" ? BLACK : WHITE;
+  const { castlingRights, castle } =
+    castlingFromFen(board, kingSq, parts[2] ?? "-");
+  const epField = parts[3] ?? "-";
+  const epSquare = epField !== "-" ? parseSquare(epField) : NO_SQUARE;
+  return {
+    board, kingSq, pieceCount, sideToMove, castlingRights, castle,
+    epSquare, halfmoveClock: toInteger(parts[4], 0),
+    gamePly: 0, capturedPiece: EMPTY, previous: null,
+  };
+}
+
+/* Interpret the FEN castling field, KQkq or -, for a loaded board and
+   king squares. A right needs its rook in its corner. (Step 29 adds
+   Chess960's rooks.) */
+function castlingFromFen(board: Board, kingSq: KingSquares, field: string):
+  { castlingRights: Rights; castle: Castle } {
+  let castlingRights = 0;
+  const castlingRookSquare = new Int32Array(4).fill(NO_SQUARE);
+  const castlingRightsMask = new Int8Array(BOARD_SIZE).fill(15);
+  for (const ch of field) {
+    const letter = ch.toUpperCase();
+    if (letter !== "K" && letter !== "Q") continue;
+    const colour = ch === letter ? WHITE : BLACK;
+    const rank = colour === WHITE ? 0 : 7;
+    const rookFile = letter === "K" ? 7 : 0;
+    if (kingSq[colour] === NO_SQUARE) continue;
+    if (board[makeSquare(rookFile, rank)] !== makePiece(ROOK, colour)) continue;
+    const right = castlingRight(colour, letter === "K");
+    castlingRights |= 1 << right;
+    castlingRookSquare[right] = makeSquare(rookFile, rank);
+    castlingRightsMask[makeSquare(rookFile, rank)] &= ~(1 << right);
+    castlingRightsMask[kingSq[colour]] &= ~(3 << (colour * 2));
+  }
+  return { castlingRights, castle: { castlingRookSquare, castlingRightsMask } };
+}
+
+/* The FEN string for pos. (Step 29 writes Chess960's rooks.) */
+function toFen(pos: Position, chess960: boolean): string {
+  let fen = "";
+  for (let rank = 7; rank >= 0; rank--) {
+    let empty = 0;
+    for (let file = 0; file < 8; file++) {
+      const piece = pos.board[makeSquare(file, rank)];
+      if (piece === EMPTY) empty++;
+      else {
+        if (empty > 0) fen += empty;
+        empty = 0;
+        fen += PIECE_CHARS[piece];
+      }
+    }
+    if (empty > 0) fen += empty;
+    if (rank > 0) fen += "/";
+  }
+  let rights = "";
+  for (let right = 0; right < 4; right++) {
+    if (!hasRight(pos.castlingRights, right)) continue;
+    const ch = isKingside(right) ? "k" : "q";
+    rights += right < 2 ? ch.toUpperCase() : ch;
+  }
+  return `${fen} ${pos.sideToMove === WHITE ? "w" : "b"} ${rights || "-"} ` +
+    `${pos.epSquare !== NO_SQUARE ? squareName(pos.epSquare) : "-"} ` +
+    `${pos.halfmoveClock} ${1 + Math.floor(pos.gamePly / 2)}`;
+}
+
+/* The words of a line, split at runs of whitespace. */
+function words(line: string): string[] {
+  return line.trim().split(/\s+/);
+}
+
+/* `text` as a whole decimal integer, or `fallback` if it is not one. */
+function toInteger(text: string | undefined, fallback: number): number {
+  return text !== undefined && /^[+-]?\d+$/.test(text)
+    ? Number(text) : fallback;
+}
+
+/* The "d" command: the board and its FEN. Step 18 adds its
+   evaluation; step 30, its key. */
+function printBoard(
+  pos: Position, chess960: boolean, out: (line: string) => void,
+): void {
+  for (let rank = 7; rank >= 0; rank--) {
+    let row = `${rank + 1} `;
+    for (let file = 0; file < 8; file++)
+      row += " " + PIECE_CHARS[pos.board[makeSquare(file, rank)]];
+    out(row);
+  }
+  out("   a b c d e f g h");
+  out(`fen ${toFen(pos, chess960)}`);
+}
