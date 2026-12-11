@@ -1,70 +1,70 @@
 
-/* Static evaluation of `pos`, in centipawns for the side to move:
-   material. Step 19 adds where the pieces stand. */
-function evaluate(pos: Position): Score {
-  const board = pos.board;
-  let material = 0; // white minus black
-  for (const sq of SQUARES) {
-    const piece = board[sq];
-    if (piece === EMPTY) continue;
-    material += (colourOf(piece) === WHITE ? 1 : -1) * VALUE[typeOf(piece)];
-  }
-  return pos.sideToMove === WHITE ? material : -material;
+/* Choose a move for `pos`: search it `limits.depth` plies deep. `io`
+   supplies the clock and `onInfo(result)`, called with the result.
+   Ensures: bestMove is NO_MOVE when there is no legal move, else a
+   legal move. */
+function think(pos: Position, limits: Limits, io: SearchIo): Result {
+  const startTime = io.now();
+  // Step 1. No legal move: nothing to search.
+  const rootMoves = legalMoves(pos);
+  if (rootMoves.length === 0)
+    return {
+      bestMove: NO_MOVE, depth: 0, score: 0, nodes: 0, elapsed: 0,
+      pv: NO_LINE,
+    };
+
+  // Step 2. Search to the depth.
+  const search = new Search();
+  const { score, pv } = search.root(pos, limits.depth);
+  const result = {
+    bestMove: pv[0], depth: limits.depth, score, nodes: search.nodes,
+    elapsed: Math.round(io.now() - startTime), pv,
+  };
+  io.onInfo(result);
+  return result;
 }
 
-/* Carry out one UCI command, and return the session it leaves.
-   "quit" is echoed back so the I/O layer knows the queue is drained.
-   Unknown commands are ignored. */
-function uciCommand(session: Session, line: string, io: Io): Session {
-  const tokens = words(line);
-  const { pos, chess960 } = session;
-  switch (tokens[0]) {
-    case "uci":
-      identify(io);
-      return session;
-    case "isready":
-      io.out("readyok");
-      return session;
-    case "ucinewgame":
-      return { ...session, pos: parseFen(STANDARD_START_FEN) };
-    case "position": {
-      const args = tokens.slice(1).join(" ");
-      return { ...session, pos: parsePosition(args, chess960) };
+/* The working state of one think() call. */
+class Search {
+  nodes = 0;
+
+  /* The root searched to `depth`. */
+  root(pos: Position, depth: number): Line {
+    return this.search(pos, depth, 0);
+  }
+
+  /* Negamax, `draft` plies deep: the score of `pos` for the side to
+     move and the line of best play behind it. A move's score is minus
+     the score of the position it leads to, for the opponent.
+     Requires ply < MAX_PLY. */
+  search(pos: Position, draft: number, ply: number): Line {
+    // Step 1. Count the node.
+    this.nodes++;
+    // Step 2. Below the root, a drawn position scores a draw.
+    if (ply > 0 && isDraw(pos)) return { score: DRAW, pv: NO_LINE };
+    // Step 3. A leaf scores its static evaluation.
+    const atLeaf = draft === 0 || ply >= MAX_PLY - 1;
+    if (atLeaf) return { score: evaluate(pos), pv: NO_LINE };
+
+    // Step 4. Search each legal move; keep the best score and its line.
+    let bestScore = -INF, pv = NO_LINE;
+    let legalMoveCount = 0;
+    for (const move of generateMoves(pos)) {
+      const next = makeMove(pos, move);
+      if (next === null) continue;
+      legalMoveCount++;
+      const child = this.search(next, draft - 1, ply + 1);
+      const score = -child.score;
+      if (score > bestScore) {
+        bestScore = score;
+        pv = [move, ...child.pv];
+      }
     }
-    case "go":
-      go(session, tokens, io);
-      return session;
-    case "stop":
-      return session;
-    case "quit":
-      io.out("quit");
-      return session;
-    case "perft":
-      perftDivide(pos, toInteger(tokens[1], 4), chess960, io);
-      return session;
-    case "d":
-      printBoard(pos, chess960, io.out);
-      return session;
-    case "eval":
-      io.out(`eval ${evaluate(pos)} (side to move)`);
-      return session;
-    default:
-      return session;
-  }
-}
 
-/* The "d" command: the board, its FEN and evaluation. Step 30 adds
-   its key. */
-function printBoard(
-  pos: Position, chess960: boolean, out: (line: string) => void,
-): void {
-  for (let rank = 7; rank >= 0; rank--) {
-    let row = `${rank + 1} `;
-    for (let file = 0; file < 8; file++)
-      row += " " + PIECE_CHARS[pos.board[makeSquare(file, rank)]];
-    out(row);
+    // Step 5. No legal move: checkmate, the sooner the worse, or
+    // stalemate.
+    if (legalMoveCount === 0)
+      return { score: inCheck(pos) ? -MATE + ply : DRAW, pv: NO_LINE };
+    return { score: bestScore, pv };
   }
-  out("   a b c d e f g h");
-  out(`fen ${toFen(pos, chess960)}`);
-  out(`eval ${evaluate(pos)} (side to move)`);
 }

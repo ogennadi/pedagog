@@ -15,9 +15,16 @@ test("a piece packs its type and colour: type | colour << 3", () => {
 
 test("PIECE_CHARS names each piece, white in capitals", () => {
   const e = engine();
-  expect(e.read("PIECE_CHARS[makePiece(QUEEN, WHITE)]")).toBe("Q");
-  expect(e.read("PIECE_CHARS[makePiece(KING, BLACK)]")).toBe("k");
-  expect(e.read("PIECE_CHARS[makePiece(PAWN, BLACK)]")).toBe("p");
+  const types = ["PAWN", "KNIGHT", "BISHOP", "ROOK", "QUEEN", "KING"];
+  const expected = {}, entries = [];
+  for (const colour of ["WHITE", "BLACK"])
+    types.forEach((type, i) => {
+      const name = `${colour} ${type} (${type} | ${colour} << 3)`;
+      const letter = "PNBRQK"[i];
+      expected[name] = colour === "WHITE" ? letter : letter.toLowerCase();
+      entries.push(`[${JSON.stringify(name)}, String(PIECE_CHARS[makePiece(${type}, ${colour})])]`);
+    });
+  expect(e.json(`Object.fromEntries([${entries.join(", ")}])`)).toEqual(expected);
   expect(e.read("PIECE_CHARS[EMPTY]")).toBe(".");
 });
 

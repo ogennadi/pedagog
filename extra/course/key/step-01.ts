@@ -2,7 +2,7 @@
 
    CONTENTS
    S1  Search              Constants, search, skill levels, evaluation
-   S2  Chess Rules         Squares, moves, draws, attacks, perft, Rules
+   S2  Chess Rules         Squares, moves, draws, attacks, perft
    S3  UCI                 Sessions, options, time, bench, I/O
 */
 

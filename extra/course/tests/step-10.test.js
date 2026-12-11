@@ -1,52 +1,42 @@
 import { expect, test } from "bun:test";
-import { engine, START } from "./course.js";
+import { engine, START, ucis } from "./course.js";
 
-// The position after `move` (UCI) from `fen`, found among
-// generateMoves() and made by playMove().
-const play = (e, fen, move) => e.run(`
-  globalThis.pos = parseFen(${JSON.stringify(fen)});
-  globalThis.after = playMove(pos, generateMoves(pos)
-    .find((m) => moveToUci(m, false) === "${move}"))`);
+const legal = (e, fen) => ucis(e, `legalMoves(parseFen("${fen}"))`);
 
-test("playMove() moves the piece and passes the turn, leaving pos alone", () => {
+test("the start position has twenty legal moves", () => {
   const e = engine();
-  play(e, START, "g1f3");
-  expect(e.read("toFen(after, false)"))
-    .toBe("rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1");
-  expect(e.read("toFen(pos, false)")).toBe(START);
-  expect(e.read("after.previous === pos")).toBe(true);
-  expect(e.read("after.gamePly")).toBe(1);
+  expect(legal(e, START)).toHaveLength(20);
 });
 
-test("a capture removes the piece taken and resets the fifty-move clock", () => {
+test("a pinned piece may only move along the pin", () => {
   const e = engine();
-  play(e, "7k/8/8/8/8/1p6/P7/K7 w - - 9 1", "a2b3");
-  expect(e.read("toFen(after, false)")).toBe("7k/8/8/8/8/1P6/8/K7 b - - 0 1");
-  expect(e.read("after.pieceCount[makePiece(PAWN, BLACK)]")).toBe(0);
-  expect(e.read("after.capturedPiece === makePiece(PAWN, BLACK)")).toBe(true);
-  expect(e.read("pos.pieceCount[makePiece(PAWN, BLACK)]")).toBe(1);
+  expect(legal(e, "4r2k/8/8/8/8/8/4R3/4K3 w - - 0 1").filter((m) => m.startsWith("e2")))
+    .toEqual(["e2e3", "e2e4", "e2e5", "e2e6", "e2e7", "e2e8"]);
 });
 
-test("a promotion swaps the pawn for the new piece", () => {
+test("a king may not step into check, but may take an undefended attacker", () => {
   const e = engine();
-  play(e, "7k/P7/8/8/8/8/8/K7 w - - 0 1", "a7a8n");
-  expect(e.read("toFen(after, false)")).toBe("N6k/8/8/8/8/8/8/K7 b - - 0 1");
-  expect(e.read("after.pieceCount[makePiece(PAWN, WHITE)]")).toBe(0);
-  expect(e.read("after.pieceCount[makePiece(KNIGHT, WHITE)]")).toBe(1);
+  expect(legal(e, "k7/8/8/8/8/8/1r6/K7 w - - 0 1")).toEqual(["a1b2"]);
+  expect(legal(e, "k7/8/8/8/8/3n4/1r6/K7 w - - 0 1")).toEqual([]);
 });
 
-test("a king move updates its square", () => {
+test("makeMove() returns null for a move that leaves the king in check", () => {
   const e = engine();
-  play(e, "k7/8/8/8/8/8/8/7K b - - 3 1", "a8b7");
-  expect(e.read("squareName(after.kingSq[BLACK])")).toBe("b7");
-  expect(e.read("toFen(after, false)")).toBe("8/1k6/8/8/8/8/8/7K w - - 4 1");
+  e.run(`globalThis.pos = parseFen("4r2k/8/8/8/8/8/4R3/4K3 w - - 0 1")`);
+  expect(e.read("makeMove(pos, encodeMove(parseSquare('e2'), parseSquare('d2'), 0, 0))")).toBe(null);
+  expect(e.read("makeMove(pos, encodeMove(parseSquare('e2'), parseSquare('e8'), 0, 0)) !== null")).toBe(true);
+  expect(() => e.read("makeLegalMove(pos, encodeMove(parseSquare('e2'), parseSquare('d2'), 0, 0))")).toThrow();
 });
 
-test("the fullmove number counts plies from the FEN, two to a move", () => {
+test("en passant may not uncover a check along the rank", () => {
   const e = engine();
-  e.run(`globalThis.after = ["g1f3", "g8f6", "f3g1"].reduce((p, s) =>
-    playMove(p, generateMoves(p).find((m) => moveToUci(m, false) === s)),
-    parseFen("${START}"))`);
-  expect(e.read("toFen(after, false)"))
-    .toBe("rnbqkb1r/pppppppp/5n2/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 3 2");
+  const fen = "7k/8/8/r4pPK/8/8/8/8 w - f6 0 1";
+  expect(legal(e, fen)).not.toContain("g5f6");
+  expect(ucis(e, `generateMoves(parseFen("${fen}"))`)).toContain("g5f6");
+});
+
+test("checkmate and stalemate leave no legal move", () => {
+  const e = engine();
+  expect(legal(e, "6k1/5ppp/8/8/8/8/5PPP/3r2K1 w - - 0 1")).toEqual([]);
+  expect(legal(e, "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")).toEqual([]);
 });

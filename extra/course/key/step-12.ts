@@ -2,7 +2,7 @@
 
    CONTENTS
    S1  Search              Constants, search, skill levels, evaluation
-   S2  Chess Rules         Squares, moves, draws, attacks, perft, Rules
+   S2  Chess Rules         Squares, moves, draws, attacks, perft
    S3  UCI                 Sessions, options, time, bench, I/O
 */
 
@@ -43,6 +43,8 @@ type PieceType = number;
 type Piece = number;
 /** WHITE 0, BLACK 1. */
 type Colour = typeof WHITE | typeof BLACK;
+/** Milliseconds, 0 or more. */
+type Millis = number;
 
 
 const WHITE = 0, BLACK = 1;
@@ -163,7 +165,7 @@ interface Castle {
   readonly castlingRookSquare: Int32Array;  // by Right
   readonly castlingRightsMask: Int8Array;   // Rights per Square
 }
-/* Step 5: everything but the game's rules, which step 33 adds. */
+
 interface Position {
   readonly board: Board;
   readonly kingSq: KingSquares;
@@ -190,6 +192,12 @@ function hasRight(rights: Rights, right: Right): boolean {
 function isKingside(right: Right): boolean {
   return right % 2 === 0;
 }
+
+// Where king and rook land, by Right: g1 c1 g8 c8, f1 d1 f8 d8.
+const CASTLE_KING_TO: readonly Square[] =
+  [makeSquare(6, 0), makeSquare(2, 0), makeSquare(6, 7), makeSquare(2, 7)];
+const CASTLE_ROOK_TO: readonly Square[] =
+  [makeSquare(5, 0), makeSquare(3, 0), makeSquare(5, 7), makeSquare(3, 7)];
 
 /* The scratch copy of a position that playMove() turns into the next
    one. Its board, piece counts and king squares change together:
@@ -222,35 +230,52 @@ class Scratch {
     if (typeOf(piece) === KING) this.kingSq[colourOf(piece)] = sq;
   }
 }
-/* The position after `move`, legal or not, with no test of king
-   safety (makeMove() adds it in step 12). `pos` itself is not
-   changed. Step 13 adds en passant; step 14, castling. */
+
+/* The position after `move`, legal or not: chess's moves, with no
+   test of king safety (makeMove() adds it). `pos` itself is not
+   changed. Movement rules are the generator's responsibility, not validated
+   here. */
 function playMove(pos: Position, move: Move): Position {
   const from = fromSq(move), to = toSq(move);
-  const promotion = promoType(move);
+  const promotion = promoType(move), type = moveType(move);
   const us = pos.sideToMove, them = opponent(us);
 
   // Step 1. Copy.
   const scratch = new Scratch(pos);
-  let capturedPiece = EMPTY;
+  let epSquare = NO_SQUARE, capturedPiece = EMPTY;
   let halfmoveClock = pos.halfmoveClock + 1;
 
-  // Step 2. Move the pieces: capture, move and promote.
-  if (scratch.board[to] !== EMPTY) {
-    capturedPiece = scratch.lift(to);
-    halfmoveClock = 0;
+  // Step 2. Move the pieces: castle, or capture, move and promote.
+  if (type === FLAG_CASTLE) {
+    const right = castlingRight(us, to > from);
+    const king = scratch.lift(from), rook = scratch.lift(to);
+    scratch.put(CASTLE_KING_TO[right], king);
+    scratch.put(CASTLE_ROOK_TO[right], rook);
+  } else {
+    if (scratch.board[to] !== EMPTY) {
+      capturedPiece = scratch.lift(to);
+      halfmoveClock = 0;
+    }
+    const piece = scratch.lift(from);
+    scratch.put(to, promotion !== 0 ? makePiece(promotion, us) : piece);
+    if (typeOf(piece) === PAWN) {
+      halfmoveClock = 0;
+      if (type === FLAG_EP) scratch.lift(to - PAWN_STEP[us]);
+      else if (Math.abs(rankOf(to) - rankOf(from)) === 2) {
+        epSquare = from + PAWN_STEP[us];
+      }
+    }
   }
-  const piece = scratch.lift(from);
-  scratch.put(to, promotion !== 0 ? makePiece(promotion, us) : piece);
-  if (typeOf(piece) === PAWN) halfmoveClock = 0;
 
-  // Step 3. The new position.
+  // Step 3. Castling rights, then the new position.
+  const mask = pos.castle.castlingRightsMask;
+  const castlingRights = pos.castlingRights & mask[from] & mask[to];
   return {
     ...pos,
     board: scratch.board, kingSq: scratch.kingSq,
-    pieceCount: scratch.pieceCount, sideToMove: them,
-    epSquare: NO_SQUARE, halfmoveClock, gamePly: pos.gamePly + 1,
-    capturedPiece, previous: pos,
+    pieceCount: scratch.pieceCount, sideToMove: them, castlingRights,
+    epSquare, halfmoveClock, gamePly: pos.gamePly + 1, capturedPiece,
+    previous: pos,
   };
 }
 
@@ -263,6 +288,7 @@ function makeMove(pos: Position, move: Move): Position | null {
     isSquareAttacked(next.board, king, next.sideToMove);
   return attacked ? null : next;
 }
+
 /* makeMove() for a move the caller already knows is legal. */
 function makeLegalMove(pos: Position, move: Move): Position {
   const next = makeMove(pos, move);
@@ -275,11 +301,19 @@ function inCheck(pos: Position): boolean {
   const us = pos.sideToMove, king = pos.kingSq[us];
   return king !== NO_SQUARE && isSquareAttacked(pos.board, king, opponent(us));
 }
-/* UCI moves are "e2e4", "e7e8q". (Step 14 writes castling.) */
+
+/* ---- Move notation ----------------------------------------------- */
+/* UCI moves are "e2e4", "e7e8q". Castling is "e1g1" in standard chess
+   and king-takes-rook ("e1h1") in Chess960. */
 function moveToUci(move: Move, chess960: boolean): string {
+  const from = fromSq(move);
+  const kingColour: Colour = rankOf(from) === 0 ? WHITE : BLACK;
+  const to = moveType(move) === FLAG_CASTLE && !chess960
+    ? CASTLE_KING_TO[castlingRight(kingColour, toSq(move) > from)]
+    : toSq(move);
   const promo = promoType(move);
   const promotion = promo !== 0 ? PIECE_CHARS[makePiece(promo, BLACK)] : "";
-  return squareName(fromSq(move)) + squareName(toSq(move)) + promotion;
+  return squareName(from) + squareName(to) + promotion;
 }
 
 /* The legal moves of pos, as a new array. */
@@ -293,15 +327,17 @@ function legalMoves(pos: Position): Move[] {
 const KNIGHT_OFFSETS: readonly number[] = [-33, -31, -18, -14, 14, 18, 31, 33];
 const BISHOP_OFFSETS: readonly number[] = [-17, -15, 15, 17];
 const ROOK_OFFSETS: readonly number[] = [-16, -1, 1, 16];
-const KING_OFFSETS: readonly number[] = [-17, -16, -15, -1, 1, 15, 16, 17];
-/** By piece type; pawns are generated separately. */
+/** A king steps, and a queen slides, as a bishop or a rook does. */
+const KING_OFFSETS: readonly number[] = [...BISHOP_OFFSETS, ...ROOK_OFFSETS];
+/** By piece type; pawns have pawnMoves(). */
 const PIECE_OFFSETS: readonly (readonly number[])[] = [
   [], [], KNIGHT_OFFSETS, BISHOP_OFFSETS,
   ROOK_OFFSETS, KING_OFFSETS, KING_OFFSETS,
 ];
-/** By colour: the two diagonal steps of a capturing pawn. */
+/** By colour: the two diagonal steps of a capturing pawn, one step
+    forward and one file aside. */
 const PAWN_CAPTURE_OFFSETS: readonly (readonly number[])[] =
-  [[15, 17], [-17, -15]];
+  PAWN_STEP.map((step) => [step - 1, step + 1]);
 /** Each slider with the rays it moves along (a queen moves along both). */
 const SLIDER_RAYS: readonly (readonly [PieceType, readonly number[]])[] =
   [[BISHOP, BISHOP_OFFSETS], [ROOK, ROOK_OFFSETS]];
@@ -310,59 +346,96 @@ const SLIDER_RAYS: readonly (readonly [PieceType, readonly number[]])[] =
 function isSlider(pieceType: PieceType): boolean {
   return pieceType === BISHOP || pieceType === ROOK || pieceType === QUEEN;
 }
-/* The pseudo-legal moves of pos for the side to move, as a new array.
-   Step 13 adds en passant; step 14, castling. */
-function generateMoves(pos: Position): Move[] {
-  const board = pos.board, moves: Move[] = [];
-  const us = pos.sideToMove, them = opponent(us);
+
+/* The moves of the knight, bishop, rook, queen or king of the side to
+   move on `from`: along each of its offsets, a step (or, for a
+   slider, a slide) to an empty square or onto an enemy piece. */
+function pieceMoves(pos: Position, from: Square): Move[] {
+  const board = pos.board, them = opponent(pos.sideToMove);
+  const pieceType = typeOf(board[from]), slides = isSlider(pieceType);
+  const moves: Move[] = [];
+  for (const offset of PIECE_OFFSETS[pieceType]) {
+    for (let to = from + offset; onBoard(to); to += offset) {
+      const occupant = board[to];
+      if (occupant === EMPTY) moves.push(encodeMove(from, to, 0, 0));
+      else {
+        if (colourOf(occupant) === them) moves.push(encodeMove(from, to, 0, 0));
+        break;
+      }
+      if (!slides) break;
+    }
+  }
+  return moves;
+}
+
+/* The moves of the side to move's pawn on `from`: a push, a double
+   push from its first rank, captures and en passant. A move to the
+   last rank is four promotions, queen first. */
+function pawnMoves(pos: Position, from: Square): Move[] {
+  const board = pos.board, us = pos.sideToMove, them = opponent(us);
   const up = PAWN_STEP[us];
-  const startRank = us === WHITE ? 1 : 6;
-  const promoRank = us === WHITE ? 7 : 0;
-  // A pawn move, or its four promotions on the last rank.
-  function pawnMove(from: Square, to: Square): void {
+  const startRank = us === WHITE ? 1 : 6, promoRank = us === WHITE ? 7 : 0;
+  const moves: Move[] = [];
+  const add = (to: Square, type: MoveType): void => {
     if (rankOf(to) === promoRank) {
       for (let promo = QUEEN; promo >= KNIGHT; promo--)
         moves.push(encodeMove(from, to, promo, 0));
-    } else moves.push(encodeMove(from, to, 0, 0));
+    } else moves.push(encodeMove(from, to, 0, type));
+  };
+  const push = from + up;
+  if (board[push] === EMPTY) {
+    add(push, 0);
+    if (rankOf(from) === startRank && board[push + up] === EMPTY)
+      add(push + up, 0);
   }
+  for (const offset of PAWN_CAPTURE_OFFSETS[us]) {
+    const to = from + offset;
+    if (!onBoard(to)) continue;
+    const occupant = board[to];
+    if (occupant !== EMPTY && colourOf(occupant) === them) add(to, 0);
+    else if (to === pos.epSquare) add(to, FLAG_EP);
+  }
+  return moves;
+}
 
+/* The side to move's castling moves, king takes rook: for each right
+   it still has, the squares between king, rook and where they land
+   empty, and the king's path not attacked. */
+function castlingMoves(pos: Position): Move[] {
+  const board = pos.board, us = pos.sideToMove, them = opponent(us);
+  const moves: Move[] = [];
+  for (const right of [castlingRight(us, true), castlingRight(us, false)]) {
+    if (!hasRight(pos.castlingRights, right)) continue;
+    const kFrom = pos.kingSq[us], rFrom = pos.castle.castlingRookSquare[right];
+    const kTo = CASTLE_KING_TO[right], rTo = CASTLE_ROOK_TO[right];
+    const lo = Math.min(kFrom, kTo, rFrom, rTo);
+    const hi = Math.max(kFrom, kTo, rFrom, rTo);
+    let ok = true;
+    for (let sq = lo; sq <= hi && ok; sq++) {
+      if (sq !== kFrom && sq !== rFrom && board[sq] !== EMPTY) ok = false;
+    }
+    const step = kTo > kFrom ? 1 : -1;
+    for (let sq = kFrom; ok && sq !== kTo + step; sq += step) {
+      if (isSquareAttacked(board, sq, them)) ok = false;
+    }
+    if (ok) moves.push(encodeMove(kFrom, rFrom, 0, FLAG_CASTLE));
+  }
+  return moves;
+}
+
+/* The pseudo-legal moves of pos for the side to move, as a new array:
+   each piece's, square by square, then castling. King safety is
+   checked by makeMove(). */
+function generateMoves(pos: Position): Move[] {
+  const moves: Move[] = [];
   for (const sq of SQUARES) {
-    const piece = board[sq];
-    if (piece === EMPTY || colourOf(piece) !== us) continue;
-    const pieceType = typeOf(piece);
-
-    // Step 1. Pawns: pushes, captures, promotions.
-    if (pieceType === PAWN) {
-      const push = sq + up;
-      if (board[push] === EMPTY) {
-        pawnMove(sq, push);
-        if (rankOf(sq) === startRank && board[push + up] === EMPTY)
-          pawnMove(sq, push + up);
-      }
-      for (const offset of PAWN_CAPTURE_OFFSETS[us]) {
-        const to = sq + offset;
-        if (!onBoard(to)) continue;
-        const occupant = board[to];
-        if (occupant !== EMPTY && colourOf(occupant) === them)
-          pawnMove(sq, to);
-      }
-      continue;
-    }
-
-    // Step 2. Pieces: a step or a slide along each ray.
-    const slides = isSlider(pieceType);
-    for (const offset of PIECE_OFFSETS[pieceType]) {
-      for (let to = sq + offset; onBoard(to); to += offset) {
-        const occupant = board[to];
-        if (occupant === EMPTY) moves.push(encodeMove(sq, to, 0, 0));
-        else {
-          if (colourOf(occupant) === them) moves.push(encodeMove(sq, to, 0, 0));
-          break;
-        }
-        if (!slides) break;
-      }
-    }
+    const piece = pos.board[sq];
+    if (piece === EMPTY || colourOf(piece) !== pos.sideToMove) continue;
+    const own = typeOf(piece) === PAWN
+      ? pawnMoves(pos, sq) : pieceMoves(pos, sq);
+    for (const move of own) moves.push(move);
   }
+  for (const move of castlingMoves(pos)) moves.push(move);
   return moves;
 }
 
@@ -398,11 +471,40 @@ function isSquareAttacked(board: Board, sq: Square, by: Colour): boolean {
   return false;
 }
 
+/* ---- Perft ------------------------------------------------------- */
+/* The number of leaf nodes of `pos` to `depth`. */
+function perft(pos: Position, depth: number): number {
+  if (depth === 0) return 1;
+  let count = 0;
+  for (const move of generateMoves(pos)) {
+    const next = makeMove(pos, move);
+    if (next !== null) count += perft(next, depth - 1);
+  }
+  return count;
+}
+
+/* Print the perft count under each legal move of `pos` to `depth`,
+   then the total, the time and the speed. */
+function perftDivide(
+  pos: Position, depth: number, chess960: boolean, io: Io,
+): void {
+  const t0 = io.now();
+  let total = 0;
+  for (const move of legalMoves(pos)) {
+    const count = perft(makeLegalMove(pos, move), depth - 1);
+    total += count;
+    io.out(`${moveToUci(move, chess960)}: ${count}`);
+  }
+  const ms = Math.max(1, Math.round(io.now() - t0));
+  const nps = Math.floor(total * 1000 / ms);
+  io.out(`perft ${depth} nodes ${total} time ${ms} nps ${nps}`);
+}
+
 /* ---- FEN --------------------------------------------------------- */
 
-/* UCI's "position startpos" means the start of the game's rules (for
-   chess, this standard position), even with UCI_Chess960 on: a GUI
-   sends a Chess960 start as "position fen ...". */
+/* UCI's "position startpos" means this standard position, even with
+   UCI_Chess960 on: a GUI sends a Chess960 start as "position fen
+   ...". */
 const STANDARD_START_FEN =
   "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
@@ -439,23 +541,37 @@ function parseFen(fen: string): Position {
   };
 }
 
-/* Interpret the FEN castling field, KQkq or -, for a loaded board and
-   king squares. A right needs its rook in its corner. (Step 29 adds
-   Chess960's rooks.) */
+/* Interpret the FEN castling field for a loaded board and king
+   squares. */
 function castlingFromFen(board: Board, kingSq: KingSquares, field: string):
   { castlingRights: Rights; castle: Castle } {
+  // The first file, walking from `edge` towards `kingFile`, that holds
+  // `rook` on `rank`; -1 if there is none.
+  const outermostRook = (
+    rank: Rank, rook: Piece, edge: File, kingFile: File,
+  ): File => {
+    const step = edge < kingFile ? 1 : -1;
+    for (let file = edge; file !== kingFile; file += step)
+      if (board[makeSquare(file, rank)] === rook) return file;
+    return -1;
+  };
+
   let castlingRights = 0;
   const castlingRookSquare = new Int32Array(4).fill(NO_SQUARE);
   const castlingRightsMask = new Int8Array(BOARD_SIZE).fill(15);
   for (const ch of field) {
+    if (ch === "-") continue;
     const letter = ch.toUpperCase();
-    if (letter !== "K" && letter !== "Q") continue;
     const colour = ch === letter ? WHITE : BLACK;
     const rank = colour === WHITE ? 0 : 7;
-    const rookFile = letter === "K" ? 7 : 0;
+    const rook = makePiece(ROOK, colour);
     if (kingSq[colour] === NO_SQUARE) continue;
-    if (board[makeSquare(rookFile, rank)] !== makePiece(ROOK, colour)) continue;
-    const right = castlingRight(colour, letter === "K");
+    const kingFile = fileOf(kingSq[colour]);
+    const rookFile = letter === "K" ? outermostRook(rank, rook, 7, kingFile)
+      : letter === "Q" ? outermostRook(rank, rook, 0, kingFile)
+      : FILE_NAMES.indexOf(letter.toLowerCase());
+    if (rookFile < 0 || board[makeSquare(rookFile, rank)] !== rook) continue;
+    const right = castlingRight(colour, rookFile > kingFile);
     castlingRights |= 1 << right;
     castlingRookSquare[right] = makeSquare(rookFile, rank);
     castlingRightsMask[makeSquare(rookFile, rank)] &= ~(1 << right);
@@ -464,7 +580,8 @@ function castlingFromFen(board: Board, kingSq: KingSquares, field: string):
   return { castlingRights, castle: { castlingRookSquare, castlingRightsMask } };
 }
 
-/* The FEN string for pos. (Step 29 writes Chess960's rooks.) */
+/* The FEN string for pos. Castling rights are written as file letters
+   only for Chess960 rooks that are not in the corners. */
 function toFen(pos: Position, chess960: boolean): string {
   let fen = "";
   for (let rank = 7; rank >= 0; rank--) {
@@ -484,12 +601,22 @@ function toFen(pos: Position, chess960: boolean): string {
   let rights = "";
   for (let right = 0; right < 4; right++) {
     if (!hasRight(pos.castlingRights, right)) continue;
-    const ch = isKingside(right) ? "k" : "q";
+    const file = fileOf(pos.castle.castlingRookSquare[right]);
+    const standard = isKingside(right) ? file === 7 : file === 0;
+    const ch = chess960 && !standard ? FILE_NAMES[file]
+      : isKingside(right) ? "k" : "q";
     rights += right < 2 ? ch.toUpperCase() : ch;
   }
   return `${fen} ${pos.sideToMove === WHITE ? "w" : "b"} ${rights || "-"} ` +
     `${pos.epSquare !== NO_SQUARE ? squareName(pos.epSquare) : "-"} ` +
     `${pos.halfmoveClock} ${1 + Math.floor(pos.gamePly / 2)}`;
+}
+
+/** How uciCommand talks to the world: output, a clock and a stop request. */
+interface Io {
+  out(line: string): void;
+  now(): Millis;
+  shouldStop(): boolean;
 }
 
 /* The words of a line, split at runs of whitespace. */
@@ -503,8 +630,7 @@ function toInteger(text: string | undefined, fallback: number): number {
     ? Number(text) : fallback;
 }
 
-/* The "d" command: the board and its FEN. Step 18 adds its
-   evaluation; step 30, its key. */
+/* The "d" command: the board and its FEN. */
 function printBoard(
   pos: Position, chess960: boolean, out: (line: string) => void,
 ): void {

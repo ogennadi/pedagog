@@ -2,7 +2,7 @@
 
    CONTENTS
    S1  Search              Constants, search, skill levels, evaluation
-   S2  Chess Rules         Squares, moves, draws, attacks, perft, Rules
+   S2  Chess Rules         Squares, moves, draws, attacks, perft
    S3  UCI                 Sessions, options, time, bench, I/O
 */
 
@@ -115,26 +115,55 @@ type Board = Int8Array;
 /** How many of each Piece, 16 entries. */
 type PieceCounts = Int8Array;
 type KingSquares = readonly [Square, Square];
-/* Step 3: the pieces and whose move it is. Step 5 adds the rest of
-   FEN; step 33, the game's rules. */
+/** One castling right: 0 white kingside, 1 white queenside, 2 black
+    kingside, 3 black queenside. Rights: a set of them, bit 1 << right,
+    0..15. */
+type Right = number;
+type Rights = number;
+
+/** The castling geometry of one game, shared by all its positions. */
+interface Castle {
+  readonly castlingRookSquare: Int32Array;  // by Right
+  readonly castlingRightsMask: Int8Array;   // Rights per Square
+}
+
 interface Position {
   readonly board: Board;
   readonly kingSq: KingSquares;
   readonly pieceCount: PieceCounts;
   readonly sideToMove: Colour;
+  readonly castlingRights: Rights;
+  readonly castle: Castle;
+  readonly epSquare: Square;
+  readonly halfmoveClock: number;
+  readonly gamePly: number;
+  readonly capturedPiece: Piece;
+  readonly previous: Position | null;
+}
+
+/* The kingside or queenside castling Right of `colour`. */
+function castlingRight(colour: Colour, kingside: boolean): Right {
+  return colour * 2 + (kingside ? 0 : 1);
+}
+/* Is `right` among `rights`? */
+function hasRight(rights: Rights, right: Right): boolean {
+  return ((rights >> right) & 1) !== 0;
+}
+/* Is `right` a kingside right? */
+function isKingside(right: Right): boolean {
+  return right % 2 === 0;
 }
 
 /* ---- FEN --------------------------------------------------------- */
 
-/* UCI's "position startpos" means the start of the game's rules (for
-   chess, this standard position), even with UCI_Chess960 on: a GUI
-   sends a Chess960 start as "position fen ...". */
+/* UCI's "position startpos" means this standard position, even with
+   UCI_Chess960 on: a GUI sends a Chess960 start as "position fen
+   ...". */
 const STANDARD_START_FEN =
   "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
-/* A new position from the first two fields of a FEN string: the
-   pieces, rank 8 first, and the side to move. A side may have no
-   king. */
+/* A new position from a FEN string, with no earlier positions. A side
+   may have no king. */
 function parseFen(fen: string): Position {
   const parts = words(fen);
   const board = new Int8Array(BOARD_SIZE), pieceCount = new Int8Array(16);
@@ -155,10 +184,63 @@ function parseFen(fen: string): Position {
     }
   }
   const sideToMove = parts[1] === "b" ? BLACK : WHITE;
-  return { board, kingSq, pieceCount, sideToMove };
+  const { castlingRights, castle } =
+    castlingFromFen(board, kingSq, parts[2] ?? "-");
+  const epField = parts[3] ?? "-";
+  const epSquare = epField !== "-" ? parseSquare(epField) : NO_SQUARE;
+  return {
+    board, kingSq, pieceCount, sideToMove, castlingRights, castle,
+    epSquare, halfmoveClock: toInteger(parts[4], 0),
+    gamePly: 0, capturedPiece: EMPTY, previous: null,
+  };
+}
+
+/* Interpret the FEN castling field for a loaded board and king
+   squares. */
+function castlingFromFen(board: Board, kingSq: KingSquares, field: string):
+  { castlingRights: Rights; castle: Castle } {
+  // The first file, walking from `edge` towards `kingFile`, that holds
+  // `rook` on `rank`; -1 if there is none.
+  const outermostRook = (
+    rank: Rank, rook: Piece, edge: File, kingFile: File,
+  ): File => {
+    const step = edge < kingFile ? 1 : -1;
+    for (let file = edge; file !== kingFile; file += step)
+      if (board[makeSquare(file, rank)] === rook) return file;
+    return -1;
+  };
+
+  let castlingRights = 0;
+  const castlingRookSquare = new Int32Array(4).fill(NO_SQUARE);
+  const castlingRightsMask = new Int8Array(BOARD_SIZE).fill(15);
+  for (const ch of field) {
+    if (ch === "-") continue;
+    const letter = ch.toUpperCase();
+    const colour = ch === letter ? WHITE : BLACK;
+    const rank = colour === WHITE ? 0 : 7;
+    const rook = makePiece(ROOK, colour);
+    if (kingSq[colour] === NO_SQUARE) continue;
+    const kingFile = fileOf(kingSq[colour]);
+    const rookFile = letter === "K" ? outermostRook(rank, rook, 7, kingFile)
+      : letter === "Q" ? outermostRook(rank, rook, 0, kingFile)
+      : FILE_NAMES.indexOf(letter.toLowerCase());
+    if (rookFile < 0 || board[makeSquare(rookFile, rank)] !== rook) continue;
+    const right = castlingRight(colour, rookFile > kingFile);
+    castlingRights |= 1 << right;
+    castlingRookSquare[right] = makeSquare(rookFile, rank);
+    castlingRightsMask[makeSquare(rookFile, rank)] &= ~(1 << right);
+    castlingRightsMask[kingSq[colour]] &= ~(3 << (colour * 2));
+  }
+  return { castlingRights, castle: { castlingRookSquare, castlingRightsMask } };
 }
 
 /* The words of a line, split at runs of whitespace. */
 function words(line: string): string[] {
   return line.trim().split(/\s+/);
+}
+
+/* `text` as a whole decimal integer, or `fallback` if it is not one. */
+function toInteger(text: string | undefined, fallback: number): number {
+  return text !== undefined && /^[+-]?\d+$/.test(text)
+    ? Number(text) : fallback;
 }

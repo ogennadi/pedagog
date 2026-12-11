@@ -11,7 +11,7 @@ import { engineJs } from "../../tools/engine-js.js";
 const ROOT = resolve(import.meta.dir, "..", "..", "..");
 export const ENGINE = resolve(ROOT,
   process.env.COURSE_ENGINE ?? "extra/course/work/engine.ts");
-export const STEP = Number(process.env.COURSE_STEP ?? 33);
+export const STEP = Number(process.env.COURSE_STEP ?? 25);
 
 /* Does the engine stand at step n or earlier? */
 export const until = (n) => STEP <= n;

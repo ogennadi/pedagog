@@ -2,7 +2,7 @@
 
    CONTENTS
    S1  Search              Constants, search, skill levels, evaluation
-   S2  Chess Rules         Squares, moves, draws, attacks, perft, Rules
+   S2  Chess Rules         Squares, moves, draws, attacks, perft
    S3  UCI                 Sessions, options, time, bench, I/O
 */
 
@@ -13,6 +13,13 @@
 /* ---- Constants --------------------------------------------------- */
 
 "use strict";
+
+/** A move packed into one number by encodeMove(): from | to << 7 |
+    promo << 14 | type << 17. No move encodes as 0: NO_MOVE. */
+type Move = number;
+/** How a move is made: 0 normal, FLAG_EP 1 (en passant) or
+    FLAG_CASTLE 2. */
+type MoveType = number;
 /** A 0x88 square, rank * 16 + file: a1 0, b1 1 .. h1 7, a2 16 ..
     h8 119; or NO_SQUARE, -1. */
 type Square = number;
@@ -44,7 +51,10 @@ const ROOK = 4, QUEEN = 5, KING = 6;
 const PIECE_CHARS = ".PNBRQK..pnbrqk";
 const FILE_NAMES = "abcdefgh";
 const RANK_NAMES = "12345678";
+
+const NO_MOVE: Move = 0;
 const NO_SQUARE: Square = -1;
+const FLAG_EP: MoveType = 1, FLAG_CASTLE: MoveType = 2;
 
 // ---- The board layout.
 const BOARD_SIZE = 128;
@@ -100,6 +110,31 @@ function index64(sq: Square): Index64 {
   return rankOf(sq) * 8 + fileOf(sq);
 }
 
+/* ---- Moves ------------------------------------------------------- */
+/* The square `move` starts from. */
+function fromSq(move: Move): Square {
+  return move & 127;
+}
+/* The square `move` goes to. For castling, the rook's square. */
+function toSq(move: Move): Square {
+  return (move >> 7) & 127;
+}
+/* The piece type `move` promotes to, or 0. */
+function promoType(move: Move): PieceType {
+  return (move >> 14) & 7;
+}
+/* The kind of `move`: 0 (normal), FLAG_EP or FLAG_CASTLE. */
+function moveType(move: Move): MoveType {
+  return (move >> 17) & 3;
+}
+/* The four parts of a move packed into one number: `from` in bits
+   0-6, `to` in 7-13, `promo` in 14-16, `type` in 17-18. */
+function encodeMove(
+  from: Square, to: Square, promo: PieceType, type: MoveType,
+): Move {
+  return from | (to << 7) | (promo << 14) | (type << 17);
+}
+
 /* The algebraic name of `sq`, such as "e4". */
 function squareName(sq: Square): string {
   return FILE_NAMES[fileOf(sq)] + RANK_NAMES[rankOf(sq)];
@@ -126,7 +161,7 @@ interface Castle {
   readonly castlingRookSquare: Int32Array;  // by Right
   readonly castlingRightsMask: Int8Array;   // Rights per Square
 }
-/* Step 5: everything but the game's rules, which step 33 adds. */
+
 interface Position {
   readonly board: Board;
   readonly kingSq: KingSquares;
@@ -153,12 +188,18 @@ function hasRight(rights: Rights, right: Right): boolean {
 function isKingside(right: Right): boolean {
   return right % 2 === 0;
 }
+/* UCI moves are "e2e4", "e7e8q". (Step 11 writes castling.) */
+function moveToUci(move: Move, chess960: boolean): string {
+  const promo = promoType(move);
+  const promotion = promo !== 0 ? PIECE_CHARS[makePiece(promo, BLACK)] : "";
+  return squareName(fromSq(move)) + squareName(toSq(move)) + promotion;
+}
 
 /* ---- FEN --------------------------------------------------------- */
 
-/* UCI's "position startpos" means the start of the game's rules (for
-   chess, this standard position), even with UCI_Chess960 on: a GUI
-   sends a Chess960 start as "position fen ...". */
+/* UCI's "position startpos" means this standard position, even with
+   UCI_Chess960 on: a GUI sends a Chess960 start as "position fen
+   ...". */
 const STANDARD_START_FEN =
   "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
@@ -195,23 +236,37 @@ function parseFen(fen: string): Position {
   };
 }
 
-/* Interpret the FEN castling field, KQkq or -, for a loaded board and
-   king squares. A right needs its rook in its corner. (Step 29 adds
-   Chess960's rooks.) */
+/* Interpret the FEN castling field for a loaded board and king
+   squares. */
 function castlingFromFen(board: Board, kingSq: KingSquares, field: string):
   { castlingRights: Rights; castle: Castle } {
+  // The first file, walking from `edge` towards `kingFile`, that holds
+  // `rook` on `rank`; -1 if there is none.
+  const outermostRook = (
+    rank: Rank, rook: Piece, edge: File, kingFile: File,
+  ): File => {
+    const step = edge < kingFile ? 1 : -1;
+    for (let file = edge; file !== kingFile; file += step)
+      if (board[makeSquare(file, rank)] === rook) return file;
+    return -1;
+  };
+
   let castlingRights = 0;
   const castlingRookSquare = new Int32Array(4).fill(NO_SQUARE);
   const castlingRightsMask = new Int8Array(BOARD_SIZE).fill(15);
   for (const ch of field) {
+    if (ch === "-") continue;
     const letter = ch.toUpperCase();
-    if (letter !== "K" && letter !== "Q") continue;
     const colour = ch === letter ? WHITE : BLACK;
     const rank = colour === WHITE ? 0 : 7;
-    const rookFile = letter === "K" ? 7 : 0;
+    const rook = makePiece(ROOK, colour);
     if (kingSq[colour] === NO_SQUARE) continue;
-    if (board[makeSquare(rookFile, rank)] !== makePiece(ROOK, colour)) continue;
-    const right = castlingRight(colour, letter === "K");
+    const kingFile = fileOf(kingSq[colour]);
+    const rookFile = letter === "K" ? outermostRook(rank, rook, 7, kingFile)
+      : letter === "Q" ? outermostRook(rank, rook, 0, kingFile)
+      : FILE_NAMES.indexOf(letter.toLowerCase());
+    if (rookFile < 0 || board[makeSquare(rookFile, rank)] !== rook) continue;
+    const right = castlingRight(colour, rookFile > kingFile);
     castlingRights |= 1 << right;
     castlingRookSquare[right] = makeSquare(rookFile, rank);
     castlingRightsMask[makeSquare(rookFile, rank)] &= ~(1 << right);
@@ -220,7 +275,8 @@ function castlingFromFen(board: Board, kingSq: KingSquares, field: string):
   return { castlingRights, castle: { castlingRookSquare, castlingRightsMask } };
 }
 
-/* The FEN string for pos. (Step 29 writes Chess960's rooks.) */
+/* The FEN string for pos. Castling rights are written as file letters
+   only for Chess960 rooks that are not in the corners. */
 function toFen(pos: Position, chess960: boolean): string {
   let fen = "";
   for (let rank = 7; rank >= 0; rank--) {
@@ -240,7 +296,10 @@ function toFen(pos: Position, chess960: boolean): string {
   let rights = "";
   for (let right = 0; right < 4; right++) {
     if (!hasRight(pos.castlingRights, right)) continue;
-    const ch = isKingside(right) ? "k" : "q";
+    const file = fileOf(pos.castle.castlingRookSquare[right]);
+    const standard = isKingside(right) ? file === 7 : file === 0;
+    const ch = chess960 && !standard ? FILE_NAMES[file]
+      : isKingside(right) ? "k" : "q";
     rights += right < 2 ? ch.toUpperCase() : ch;
   }
   return `${fen} ${pos.sideToMove === WHITE ? "w" : "b"} ${rights || "-"} ` +
@@ -259,8 +318,7 @@ function toInteger(text: string | undefined, fallback: number): number {
     ? Number(text) : fallback;
 }
 
-/* The "d" command: the board and its FEN. Step 18 adds its
-   evaluation; step 30, its key. */
+/* The "d" command: the board and its FEN. */
 function printBoard(
   pos: Position, chess960: boolean, out: (line: string) => void,
 ): void {

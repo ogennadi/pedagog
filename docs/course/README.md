@@ -1,46 +1,53 @@
-# Build Pedagog Pencil in 33 steps
+# Build Pedagog Pencil in 25 steps
 
 A course that rebuilds
 [engine-pencil.ts](../../extra/variants/engine-pencil/engine-pencil.ts),
 the engine you can play by hand, from an empty file. It works like a
 Bible-in-a-year plan. Each step is small and has its own tests. When the
-tests pass you move on. After step 33 your file *is* Pedagog Pencil.
+tests pass you move on. After step 25 your file *is* Pedagog Pencil.
 
 The course works through chess itself. It has no warm-up puzzles.
 Rules come before search, so every step leaves you with something real:
 
-- After step 15 your move generator is exact. Perft says so.
-- After step 16 a chess GUI can play against it, choosing at random.
-- After step 21 it takes free pieces.
-- After step 28 it is a real engine. It searches with alpha-beta and
+- After step 12 your move generator is exact, Chess960 included.
+  Perft says so.
+- After step 13 a chess GUI can play against it, choosing at random.
+- After step 17 it takes free pieces.
+- After step 22 it is a real engine. It searches with alpha-beta and
   iterative deepening, keeps to a clock, and listens to the GUI while
   it thinks.
-- Steps 29 to 33 add what makes Pencil Pencil: Chess960, keys you can
-  work out by hand, skill levels, bench, and rules for any game.
+- Steps 23 to 25 add what makes Pencil Pencil: keys you can work out
+  by hand, skill levels and bench.
 
 ## How to work a step
 
 1. **Read** the step below: its goal, what to write, and the hints.
-2. **Write** the code in `extra/course/work/engine.ts`. Use your own
+2. **Start**: if the step says *Given*, run `bun run course start N`.
+   It appends the step's starter to `extra/course/work/engine.ts`:
+   the types and constants, written for you, and each function to fill
+   in with its comment and signature, its body a `throw`. A step
+   without *Given* you write from scratch.
+3. **Write** the code in `extra/course/work/engine.ts`. Use your own
    head. Glance at Pencil only when stuck, then close it and type the
    code from memory.
-3. **Test** with `bun run course N`, where N is the step you've just
+4. **Test** with `bun run course N`, where N is the step you've just
    done. This runs the tests of steps 1 to N, so earlier steps stay
    fixed.
-4. **Drill**: the step's *from memory* line names something to write
+5. **Drill**: the step's *from memory* line names something to write
    on paper with nothing open. Do it the next day, before the next
    step. Recall is what makes it stick. Copying doesn't.
 
 Use Pencil's names. The tests call your functions by name, e.g.
 `parseFen`, `generateMoves`, `evaluate`. They also call some by
 signature, so match the parameters that each step lists. A function
-grows over several steps. For example, `generateMoves` gains sliders
-in step 8, pawns in step 9 and castling in step 14. Each step's tests
-check only what that step has asked for so far.
+can grow over several steps. For example, `generateMoves` starts with
+pieces and pawns in step 7 and gains castling in step 11. Each step's
+tests check only what that step has asked for so far.
 
 How to run the tests:
 
 ```
+bun run course start 1                  # append step 1's starter
 bun run course 7                        # steps 1-7 vs work/engine.ts
 bun run course 7 path/to/other.ts       # ...vs another file
 ```
@@ -52,29 +59,30 @@ it rather than copying it.
 ## A suggested schedule
 
 The pace is up to you. One step per sitting, three sittings a week,
-finishes in about eleven weeks. Steps 12, 14, 22 and 28 are the
-hardest. Give each of them two sittings.
+finishes in about nine weeks. Steps 3, 10, 11, 12, 16, 18 and 22 are
+the hardest. Give each of them two sittings.
 
-| Week | Steps | Week | Steps |
-|---|---|---|---|
-| 1 | 1-3 | 7 | 19-21 |
-| 2 | 4-6 | 8 | 22-24 |
-| 3 | 7-9 | 9 | 25-27 |
-| 4 | 10-12 | 10 | 28-30 |
-| 5 | 13-15 | 11 | 31-33 |
-| 6 | 16-18 | | |
+- Week 1: steps 1-3
+- Week 2: steps 4-6
+- Week 3: steps 7-9
+- Week 4: steps 10-12
+- Week 5: steps 13-15
+- Week 6: steps 16-18
+- Week 7: steps 19-21
+- Week 8: steps 22-24
+- Week 9: step 25
 
 Tick them off:
 
 ```
-Part 1  [ ] 1  [ ] 2  [ ] 3  [ ] 4  [ ] 5
-Part 2  [ ] 6  [ ] 7  [ ] 8  [ ] 9  [ ] 10
-        [ ] 11 [ ] 12 [ ] 13 [ ] 14 [ ] 15
-Part 3  [ ] 16 [ ] 17
-Part 4  [ ] 18 [ ] 19 [ ] 20
-Part 5  [ ] 21 [ ] 22 [ ] 23 [ ] 24 [ ] 25
-        [ ] 26 [ ] 27 [ ] 28
-Part 6  [ ] 29 [ ] 30 [ ] 31 [ ] 32 [ ] 33
+Part 1  [ ] 1  [ ] 2  [ ] 3  [ ] 4
+Part 2  [ ] 5  [ ] 6  [ ] 7  [ ] 8
+        [ ] 9  [ ] 10 [ ] 11 [ ] 12
+Part 3  [ ] 13 [ ] 14
+Part 4  [ ] 15 [ ] 16
+Part 5  [ ] 17 [ ] 18 [ ] 19 [ ] 20
+        [ ] 21 [ ] 22
+Part 6  [ ] 23 [ ] 24 [ ] 25
 ```
 
 ## Part 1. The board
@@ -83,9 +91,12 @@ Part 6  [ ] 29 [ ] 30 [ ] 31 [ ] 32 [ ] 33
 
 **Goal:** a piece is one small number.
 
-**Write:** `"use strict"`, the types `PieceType`, `Piece` and `Colour`,
-plus `WHITE`, `BLACK`, `EMPTY`, `PAWN` ... `KING`, `PIECE_CHARS`,
-`opponent`, `typeOf`, `colourOf` and `makePiece`.
+**Given** (`bun run course start 1`): `"use strict"`, the types
+`PieceType`, `Piece` and `Colour`, plus `WHITE`, `BLACK`, `EMPTY`,
+`PAWN` ... `KING`.
+
+**Fill in:** `PIECE_CHARS`, `opponent`, `typeOf`, `colourOf` and
+`makePiece`.
 
 **Hints:**
 - A piece is `type | colour << 3`, so a white knight is 2 and a black
@@ -99,10 +110,12 @@ plus `WHITE`, `BLACK`, `EMPTY`, `PAWN` ... `KING`, `PIECE_CHARS`,
 **Goal:** name every square, and tell the board from the space around
 it.
 
-**Write:** the types `Square`, `Index64`, `File` and `Rank`, plus
-`FILE_NAMES`, `RANK_NAMES`, `NO_SQUARE`, `BOARD_SIZE`, `SQUARES`,
-`fileOf`, `rankOf`, `makeSquare`, `onBoard`, `flipRank`, `index64`,
-`squareName` and `parseSquare`.
+**Given** (`bun run course start 2`): the types `Square`, `Index64`,
+`File` and `Rank`, plus `FILE_NAMES`, `RANK_NAMES`, `NO_SQUARE` and
+`BOARD_SIZE`.
+
+**Fill in:** `SQUARES`, `fileOf`, `rankOf`, `makeSquare`, `onBoard`,
+`flipRank`, `index64`, `squareName` and `parseSquare`.
 
 **Hints:**
 - Pencil uses 0x88: square = rank * 16 + file. A square is on the
@@ -113,55 +126,56 @@ it.
 
 ### Step 3. A position from FEN
 
-**Goal:** read the piece placement and side to move of a FEN.
+**Hard:** give this step two sittings.
 
-**Write:** the types `Board`, `PieceCounts`, `KingSquares` and
-`Position`, plus `STANDARD_START_FEN`, `parseFen(fen)` and `words`.
+**Goal:** read all six fields of a FEN, Chess960 castling included.
+
+**Write:** the types `Board`, `PieceCounts`, `KingSquares`, `Right`,
+`Rights`, `Castle` and `Position`, plus `STANDARD_START_FEN`,
+`parseFen(fen)`, `words`, `castlingRight`, `hasRight`, `isKingside`,
+`castlingFromFen` and `toInteger`.
 
 **Hints:**
 - FEN lists rank 8 first. A digit skips that many squares.
 - Keep piece counts and king squares as you place pieces.
 - A position may have no king. Its king square is then `NO_SQUARE`.
+- The rights K, Q, k and q are bits 1, 2, 4 and 8.
+- A right can also name its rook's file, as in Chess960's `HFhf`.
+  `K` means the outermost rook on the king's right, `Q` the outermost
+  on its left.
+- `Castle` keeps, for each right, its rook's square, and for each
+  square, the rights that survive a move from or to it. Step 8 uses
+  that mask.
+- Drop a right whose king or rook isn't there. Missing fields get
+  defaults.
 - `Position` also has `gamePly`, `previous` (the position before it,
   `null` here) and `capturedPiece` (`EMPTY` here). Later steps fill
   them in, but the tests read them from the start.
 
-**From memory:** the start position's FEN.
+**From memory:** the six FEN fields and what each defaults to.
 
-### Step 4. Printing the board
+### Step 4. Writing FEN and the board
 
 **Goal:** see what you've read.
 
-**Write:** `printBoard(pos, chess960, out)`.
-
-**Hints:** draw rank 8 at the top, with dots for empty squares. Put
-the file letters underneath. The tests show the exact layout.
-
-**From memory:** the board drawing of the start position.
-
-### Step 5. The rest of FEN
-
-**Goal:** read castling rights, the en passant square and the move
-clocks, and write the whole FEN back.
-
-**Write:** the types `Right`, `Rights` and `Castle`, plus
-`castlingRight`, `hasRight`, `isKingside`, `castlingFromFen`,
-`toFen(pos, chess960)` and `toInteger`.
+**Write:** `toFen(pos, chess960)` and `printBoard(pos, chess960, out)`.
 
 **Hints:**
-- K, Q, k and q are bits 1, 2, 4 and 8.
-- Drop a right whose king or rook isn't on its square.
-- Missing fields get defaults.
 - The fullmove number is not kept: `gamePly` starts at 0, and `toFen`
   writes `1 + floor(gamePly / 2)`. So `... b - - 3 9` comes back as
   `... b - - 3 1`.
-- `printBoard` now adds a `fen` line.
+- In Chess960, write a right by its rook's file unless the rook is in
+  its corner (h for K and k, a for Q and q). Otherwise always write
+  KQkq.
+- `printBoard` draws rank 8 at the top, with dots for empty squares,
+  then the file letters, then a `fen` line. The tests show the exact
+  layout.
 
-**From memory:** the six FEN fields and what each defaults to.
+**From memory:** the board drawing of the start position.
 
 ## Part 2. The moves
 
-### Step 6. Moves as numbers
+### Step 5. Moves as numbers
 
 **Goal:** a move is one number too.
 
@@ -171,52 +185,50 @@ clocks, and write the whole FEN back.
 
 **Hints:** pack the from square, the to square, the promotion piece
 and the move type into separate bits. UCI writes a promotion as a
-lower-case letter, as in `e7e8q`.
+lower-case letter, as in `e7e8q`. Castling waits for step 11.
 
 **From memory:** the bit layout of a move.
 
-### Step 7. Knights and kings
+### Step 6. Piece moves
 
-**Goal:** the first moves, for pieces that hop.
+**Goal:** the moves of one knight, bishop, rook, queen or king.
 
 **Write:** `KNIGHT_OFFSETS`, `BISHOP_OFFSETS`, `ROOK_OFFSETS`,
-`KING_OFFSETS`, `PIECE_OFFSETS` and `generateMoves(pos)`.
+`KING_OFFSETS`, `PIECE_OFFSETS`, `isSlider` and
+`pieceMoves(pos, from)`.
 
 **Hints:**
 - Add each offset to the square and keep the result if it is
   `onBoard`. That's 0x88 paying off: no wrapping round the edge.
 - A piece may land on an empty square or take an enemy piece.
-- Only the side to move's pieces move.
+- A slider repeats its offset until it hits the edge or a piece.
+- The king and queen move along the bishop's and the rook's lines:
+  `KING_OFFSETS` is the two joined.
 
-**From memory:** the eight knight offsets in 0x88.
+**From memory:** the eight knight offsets in 0x88, and the slider
+loop.
 
-### Step 8. Sliding pieces
+### Step 7. Pawns
 
-**Goal:** bishops, rooks and queens.
+**Goal:** pushes, double pushes, captures, promotions and en passant;
+then every move of the side to move.
 
-**Write:** `isSlider`, and extend `generateMoves`.
-
-**Hints:** a slider repeats its offset until it hits the edge or a
-piece. It may take that piece if the piece is an enemy's.
-
-**From memory:** the slider loop.
-
-### Step 9. Pawns
-
-**Goal:** pushes, double pushes, captures and promotions. Not en
-passant yet.
-
-**Write:** `PAWN_STEP` and `PAWN_CAPTURE_OFFSETS`, and extend
-`generateMoves`.
+**Write:** `PAWN_STEP`, `PAWN_CAPTURE_OFFSETS`, `pawnMoves(pos, from)`
+and `generateMoves(pos)`.
 
 **Hints:**
 - A double push needs both squares empty.
 - A pawn reaching the last rank makes four moves, promoting to Q, R,
   B or N.
+- A pawn may take onto `pos.epSquare`, with the type `FLAG_EP`.
+- A capture is one step forward and one file aside, so
+  `PAWN_CAPTURE_OFFSETS` comes from `PAWN_STEP`.
+- `generateMoves` asks `pawnMoves` or `pieceMoves` for each piece of
+  the side to move.
 
 **From memory:** the pawn's generation code, both colours.
 
-### Step 10. Making a move
+### Step 8. Making a move
 
 **Goal:** a new position after a move. The old one must not change.
 
@@ -230,11 +242,15 @@ passant yet.
 - Update piece counts, king squares, the fifty-move clock and
   `gamePly`. Set `previous` to the old position and `capturedPiece`
   to the piece taken, or `EMPTY`.
+- A double push leaves an en passant square behind it. En passant
+  removes a pawn that isn't on the target square.
+- Moving from or to a king's or rook's square loses rights: AND them
+  with the `Castle` mask of both squares.
 - Pass the turn.
 
 **From memory:** every field of `Position` that a capture changes.
 
-### Step 11. Attacks and check
+### Step 9. Attacks and check
 
 **Goal:** ask whether a square is attacked.
 
@@ -248,7 +264,9 @@ piece along a ray a matching slider?
 **From memory:** why looking outward from the square is cheaper than
 looking from every enemy piece.
 
-### Step 12. Legal moves
+### Step 10. Legal moves
+
+**Hard:** give this step two sittings.
 
 **Goal:** no move may leave your own king in check.
 
@@ -258,42 +276,36 @@ looking from every enemy piece.
 - `makeMove` plays the move, then returns `null` if the mover's king
   is attacked.
 - `legalMoves` keeps the moves that don't return `null`.
+- This also rejects an en passant capture that uncovers a check along
+  the rank.
 - Checkmate and stalemate both leave no legal moves.
 
 **From memory:** the pseudo-legal versus legal idea, in two sentences.
 
-### Step 13. En passant
+### Step 11. Castling
 
-**Goal:** the capture that has to happen at once.
+**Hard:** give this step two sittings.
 
-**Write:** extend `generateMoves`, `playMove` and `parseFen`. There
-are no new declarations.
+**Goal:** the last move rule, in standard chess and Chess960.
 
-**Hints:**
-- A double push leaves an en passant square behind it.
-- The capture removes a pawn that isn't on the target square.
-- The legality check from step 12 already rejects an en passant
-  capture that uncovers a check along the rank.
-
-**From memory:** the three things an en passant capture changes.
-
-### Step 14. Castling
-
-**Goal:** the last move rule.
-
-**Write:** `CASTLE_KING_TO` and `CASTLE_ROOK_TO`, and finish
-`generateMoves` and `playMove`.
+**Write:** `CASTLE_KING_TO`, `CASTLE_ROOK_TO` and `castlingMoves(pos)`,
+and finish `generateMoves`, `playMove` and `moveToUci`.
 
 **Hints:**
 - Castling is not allowed out of check, through an attacked square,
-  or through pieces.
-- Moving the king or a rook loses rights. So does having a rook
-  taken.
-- UCI writes castling as the king's move, `e1g1`.
+  or through pieces other than the king and that rook.
+- King and rook end on the usual squares (g and f, or c and d),
+  wherever they started. Either may already be there.
+- A castling move is the king taking its own rook: its `to` is the
+  rook's square.
+- UCI writes castling as the king's move, `e1g1`; in Chess960, as
+  king-takes-rook, `e1h1`.
 
 **From memory:** every condition for castling.
 
-### Step 15. Perft
+### Step 12. Perft
+
+**Hard:** give this step two sittings.
 
 **Goal:** prove the move generator is right.
 
@@ -311,26 +323,29 @@ are no new declarations.
 
 ## Part 3. Playing
 
-### Step 16. Talking UCI
+### Step 13. Talking UCI
 
 **Goal:** a GUI can play it. It moves at random for now.
 
 **Write:** the type `Session`, plus `newSession`, `uciCommand`,
-`identify`, `go`, `parsePosition`, `parseMove`, the `declare`s (`Bun`,
-`process`, `console`, `performance`, `Engine`), `now`, `isBun` and
-the start-up code at the end of the file.
+`identify`, `setOption`, `go`, `parsePosition`, `parseMove`, the
+`declare`s (`Bun`, `process`, `console`, `performance`, `Engine`),
+`now`, `isBun` and the start-up code at the end of the file.
 
 **Hints:**
-- Handle `uci`, `isready`, `position`, `go`, `d`, `perft` and `quit`.
-- `uci` answers `id name ...`, `id author Oge Nnadi`, any options,
-  then `uciok`.
+- Handle `uci`, `setoption`, `isready`, `ucinewgame`, `position`,
+  `go`, `stop`, `quit`, `perft` and `d`.
+- `uci` answers `id name ...`, `id author Oge Nnadi`, the options,
+  then `uciok`. Offer `Hash` and `Threads` (accepted, then ignored)
+  and `UCI_Chess960`.
+- `parseMove` accepts either castling notation.
 - Under Bun, read stdin a line at a time. Anywhere else, set
   `globalThis.Engine = { uci(line) }`; the tests use that.
 - `go` plays any legal move, or `0000` when there is none.
 
 **From memory:** the UCI conversation from `uci` to `bestmove`.
 
-### Step 17. Game over
+### Step 14. Game over
 
 **Goal:** know repetitions and the fifty-move rule.
 
@@ -349,7 +364,7 @@ the start-up code at the end of the file.
 
 ## Part 4. Judging a position
 
-### Step 18. Counting material
+### Step 15. Counting material
 
 **Goal:** a score.
 
@@ -358,17 +373,18 @@ the start-up code at the end of the file.
 **Hints:**
 - Piece values are 100, 300, 300, 500 and 900.
 - The score is from the side to move's point of view.
-- `d` now ends with `eval N (side to move)`, and a new `eval` command
-  prints the same line.
 
 **From memory:** why scores are for the side to move.
 
-### Step 19. Piece-square tables
+### Step 16. Piece-square tables
 
-**Goal:** where a piece stands matters.
+**Hard:** give this step two sittings.
 
-**Write:** the type `PsqTable`, plus `psqBonus`, `pieceSquareTables`
-and `PSQ_MG`/`PSQ_EG`.
+**Goal:** where a piece stands matters, and kings walk to the centre
+when the queens come off.
+
+**Write:** the type `PsqTable`, plus `psqBonus`, `pieceSquareTables`,
+`PSQ_MG`/`PSQ_EG` and `ENDGAME_MATERIAL`, and finish `evaluate`.
 
 **Hints:**
 - `psqBonus(type, file, rank)` returns `[middlegame, endgame]` for a
@@ -384,36 +400,27 @@ and `PSQ_MG`/`PSQ_EG`.
   - queen: 0 in the middlegame, `10 * c` in the endgame.
   - king: 20 on files a-c or f-h, less `20 * min(rank, 2)`, in the
     middlegame; `20 * c` in the endgame.
-- Use these exactly. Later node counts (step 31's 48935, bench) depend
-  on them.
+- Use these exactly. Later node counts (step 24's level 8, bench)
+  depend on them.
 - `VALUE` is added separately; the tables hold only the bonuses.
-- For now, use the middlegame tables only.
 - Black's tables are white's mirrored, with the sign flipped.
 - A position and its colour-flipped mirror must score the same.
+- Add up the `VALUE` of every piece but the pawns, both sides. At or
+  below `ENDGAME_MATERIAL` (2200), use the endgame tables.
 
-**From memory:** the shape of the knight's table.
-
-### Step 20. The endgame switch
-
-**Goal:** kings walk to the centre when the queens come off.
-
-**Write:** `PHASE_WEIGHT` and `ENDGAME_PHASE`, and finish `evaluate`.
-
-**Hint:** add up the phase weights of the pieces on the board. At or
-below `ENDGAME_PHASE`, use the endgame tables.
-
-**From memory:** what counts as an endgame.
+**From memory:** the shape of the knight's table, and what counts as
+an endgame.
 
 ## Part 5. Searching
 
-### Step 21. One move ahead
+### Step 17. One move ahead
 
 **Goal:** play the move with the best evaluation.
 
 **Write:** the types `Pv`, `Limits`, `Result`, `Line`, `SearchIo`,
-`Go` and `GoNumber`, plus `MAX_PLY`, `INF`, `MATE`,
-`MATE_IN_MAX_PLY`, `NO_LINE`, `NO_TIME_LIMIT`, `GO_NUMBERS`, `think`,
-`isGoNumber`, `parseGo`, `isMateScore` and `infoLine`.
+`Go` and `GoNumber`, plus `MAX_PLY`, `INF`, `MATE`, `NO_LINE`,
+`NO_TIME_LIMIT`, `GO_NUMBERS`, `think`, `isGoNumber`, `parseGo`,
+`isMateScore` and `infoLine`.
 
 **Hints:**
 - Try each legal move and evaluate the result. It's the opponent's
@@ -423,13 +430,16 @@ below `ENDGAME_PHASE`, use the endgame tables.
   `nps` is 0 when `time` is 0.
 - `NO_TIME_LIMIT` is `2 ** 31 - 1`, not `Infinity`: the tests read
   limits as JSON, and JSON has no `Infinity`.
-- `MAX_PLY` is 100. `MATE` is 32000 and `INF` 32001.
+- `MAX_PLY` is 100. `MATE` is 32000 and `INF` 32001. A score within
+  `MAX_PLY` of `MATE` is a mate.
 
 **From memory:** the fields of an `info` line.
 
-### Step 22. Negamax
+### Step 18. Negamax
 
-**Goal:** look deeper, so it can see recaptures.
+**Hard:** give this step two sittings.
+
+**Goal:** look deeper, so it can see recaptures, mates and draws.
 
 **Write:** `DRAW` and the class `Search`.
 
@@ -439,25 +449,15 @@ below `ENDGAME_PHASE`, use the endgame tables.
 - With no pruning yet, depth 2 from the start visits 1 + 20 + 400
   nodes.
 - Write plain negamax even if you know alpha-beta. `bun run course
-  22` checks the 421 nodes; alpha-beta comes in step 24.
-
-**From memory:** negamax in ten lines.
-
-### Step 23. Mates and draws
-
-**Goal:** score the end of the game properly.
-
-**Write:** extend `Search`. There are no new declarations.
-
-**Hints:**
+  18` checks the 421 nodes; alpha-beta comes in step 19.
 - No legal moves: score `-MATE + ply` when in check, `DRAW`
-  otherwise.
-- A draw by rule scores `DRAW`.
+  otherwise. A draw by rule scores `DRAW`.
 - UCI prints mates as `score mate N`, counting moves, not plies.
 
-**From memory:** why the mate score includes `ply`.
+**From memory:** negamax in ten lines, and why the mate score
+includes `ply`.
 
-### Step 24. Alpha-beta
+### Step 19. Alpha-beta
 
 **Goal:** the same answer from far fewer nodes.
 
@@ -470,7 +470,7 @@ negamax's 206604.
 **From memory:** alpha-beta, with the window passed down negated and
 swapped.
 
-### Step 25. Captures first
+### Step 20. Captures first
 
 **Goal:** better move order, earlier cut-offs.
 
@@ -483,36 +483,31 @@ node counts depend on this exact order.
 
 **From memory:** why good moves first means fewer nodes.
 
-### Step 26. Iterative deepening
+### Step 21. Iterative deepening and the clock
 
-**Goal:** search depth 1, then 2, then 3, and so on.
-
-**Write:** extend `think`.
-
-**Hint:** report an info line after each depth. Keep the deepest
-depth that finished as your answer. Depth 1 always finishes.
-
-**From memory:** why the repeated shallow searches cost little.
-
-### Step 27. The clock
-
-**Goal:** stop on nodes, on movetime or on the game clock.
+**Goal:** search depth 1, then 2, then 3, and so on, until a limit:
+nodes, movetime or the game clock.
 
 **Write:** `STOPPED`, `SKILL_MAX`, `MOVE_OVERHEAD`, `TIME_RESERVE` and
-`limitsFor(go, side, level)`.
+`limitsFor(go, side, level)`, and extend `think`.
 
 **Hints:**
+- Report an info line after each depth. Keep the deepest depth that
+  finished as your answer. Depth 1 always finishes.
 - Check the limits now and then inside the search. Once a limit is
   reached, throw away the depth that was cut short.
 - From `wtime`/`btime`, spend a share of your own clock, never
   touching the last `TIME_RESERVE` (1000 ms).
 - No `go depth` means `MAX_PLY`. `movetime` gives both budgets
   `movetime - MOVE_OVERHEAD` (20 ms).
-- A `level` below `SKILL_MAX` ignores the clock. Step 31 uses this.
+- A `level` below `SKILL_MAX` ignores the clock. Step 24 uses this.
 
-**From memory:** how `limitsFor` turns a `go` command into limits.
+**From memory:** why the repeated shallow searches cost little, and
+how `limitsFor` turns a `go` command into limits.
 
-### Step 28. Listening while thinking
+### Step 22. Listening while thinking
+
+**Hard:** give this step two sittings.
 
 **Goal:** answer `isready` and `stop` while searching.
 
@@ -531,22 +526,7 @@ plus `inWorker`, and finish the start-up code.
 
 ## Part 6. Pencil's extras
 
-### Step 29. Chess960
-
-**Goal:** any starting setup of the back rank.
-
-**Write:** `setOption`, and finish `castlingFromFen`, `toFen` and
-`moveToUci`.
-
-**Hints:**
-- Castling rights can name the rook's file, as in `HFhf`.
-- In Chess960, UCI writes castling as king-takes-rook (`e1h1`).
-- `parseMove` accepts either notation.
-
-**From memory:** where king and rook end up after castling in
-Chess960.
-
-### Step 30. Keys by hand
+### Step 23. Keys by hand
 
 **Goal:** a position key small enough to work out with a pencil.
 
@@ -557,23 +537,25 @@ Chess960.
 - Each piece's code is P..K = 1..6 and p..k = 9..14. Multiply it by
   the number of its square (a1 = 1 ... h8 = 64).
 - Add these up mod 97. The start position comes to 35.
-- `d` prints the key.
+- `glance(key, seed)` is `key * seed` mod 97.
 
 **From memory:** the start position's key, worked out on paper.
 
-### Step 31. Skill levels
+### Step 24. Skill levels
 
 **Goal:** opponents from random mover to full strength, each one
 repeatable.
 
 **Write:** the types `LevelSettings` and `Skill`, plus
 `LEVEL_SETTINGS`, `skillFor`, `seesMove`, `overlookedRootMoves`,
-`mateOrRandomMove` and `givesMate`. Finish `think`, `Session` and
-`newSession`.
+`mateOrRandomMove` and `givesMate`. Finish `think`, `Session`,
+`newSession`, `Search`, `identify`, `setOption` and `go`.
 
 **Hints:**
-- A level sets a depth and how many root moves it sees. Pencil's
-  levels, 1 to 10:
+- `uci` now offers `Skill_Level` (1 to 10) and `Skill_Seed` (1 to
+  96).
+- A level sets a depth and how many moves it sees. Pencil's levels,
+  1 to 10:
 
   ```
   { depth: 0, vision:  0, checkVision:  0 },  //  1
@@ -588,11 +570,16 @@ repeatable.
   { depth: 6, vision: 97, checkVision: 80 },  // 10
   ```
 
+- `skillFor(level, seed)` clamps the level to 1..10 and wraps the
+  seed into 1..96. It adds a `captureVision`: a capture is noticed as
+  often as with two looks at the vision,
+  `round(vision * (194 - vision) / 97)`.
 - `seesMove(after, skill, move)` looks at the position after the
-  move: look = `glance(handKey(after), seed)`. A check, even one that
-  captures, is seen if look < `checkVision`. A capture gets a second look,
-  `glance(look, seed)`; either may be below `vision`. Any other move
-  is seen if look < `vision`.
+  move. With `from` = the number of the square moved from (a1 = 1 ...
+  h8 = 64), look = `glance(handKey(after) + from * from, seed)`. A
+  check, even one that captures, is seen if look < `checkVision`; a
+  capture, if look < `captureVision`; any other move, if look <
+  `vision`.
 - `overlookedRootMoves` returns the unseen root moves, or none if
   every move is unseen. The search skips those at the root.
 - Below the root, `seesMove` decides at every node, at every level.
@@ -601,16 +588,16 @@ repeatable.
   legal move goes unseen, the node scores `evaluate`.
 - Level 1 takes a mate in one if there is one. Otherwise it plays
   `orderMoves(pos, moves)[glance(handKey(pos), seed) % moves.length]`.
-- `skillFor` truncates and clamps both numbers.
 - The search goes to the smaller of `go depth` and the level's depth.
 
-**From memory:** what each of the three level settings does.
+**From memory:** what each of the level settings does.
 
-### Step 32. Bench
+### Step 25. Bench
 
 **Goal:** one number that changes whenever the search does.
 
-**Write:** `BENCH_DEPTH`, `BENCH_FENS` and `bench(depth, io)`.
+**Write:** `BENCH_DEPTH`, `BENCH_FENS` and `bench(depth, io)`, and
+finish `uciCommand`.
 
 **Hints:**
 - `BENCH_DEPTH` is 5. Pencil's twelve positions:
@@ -636,52 +623,14 @@ repeatable.
   `25841 nodes 51682 nps`.
 - `bench 3` should total 25841. If it doesn't, your search visits
   nodes in a different order from Pencil's.
-
-**From memory:** why a node count makes a better signature than a
-time.
-
-### Step 33. Rules for any game
-
-**Goal:** chess becomes one game among many.
-
-**Write:** the interface `Rules`, plus `CHESS`, `VARIANTS` and
-`addVariants`. Thread `rules` through `Position`, `parseFen`,
-`printBoard`, `legalMoves`, `makeLegalMove`, `perft`, `perftDivide`,
-`parseMove`, `givesMate`, `Search`, `uciCommand`, `identify`,
-`setOption`, `go`, `parsePosition` and `infoLine`.
-
-**Hints:**
-- `Rules`, as Pencil has it:
-
-  ```
-  interface Rules {
-    readonly name: string;           // for UCI_Variant
-    readonly startFen: string;
-    parseFen(fen: string): Position;
-    toFen(pos: Position, chess960: boolean): string;
-    moveToUci(move: Move, chess960: boolean): string;
-    generateMoves(pos: Position): Move[];        // pseudo-legal
-    makeMove(pos: Position, move: Move): Position | null;  // null: illegal
-    endScore(pos: Position, ply: number): Score | null;    // null: play on
-    noLegalMoveScore(pos: Position, ply: number): Score;
-    isDraw(pos: Position): boolean;
-    evaluate(pos: Position): Score;
-  }
-  ```
-
-- In chess, `endScore` is always `null`: the game ends only when there
-  is no legal move. A variant may end it sooner, and then
-  `legalMoves` returns none. Draws by rule stay in `isDraw`, which the
-  search asks below the root.
-- A position carries its rules.
-- The search and UCI ask `pos.rules` instead of calling chess
-  directly.
-- `UCI_Variant` picks a game from `VARIANTS`.
+- Two last commands show what the engine sees: `eval` prints
+  `eval N (side to move)` and `key` prints `key N`, the hand key.
 - Your file should now match Pencil exactly:
   `git diff --no-index extra/course/work/engine.ts
   extra/variants/engine-pencil/engine-pencil.ts`.
 
-**From memory:** the methods of `Rules`, and why each is there.
+**From memory:** why a node count makes a better signature than a
+time.
 
 ## Keeping the course in step with Pencil
 
@@ -692,11 +641,11 @@ course follows it.
   It also lists which ones it `completes`: the step where the
   declaration switches from an earlier version to Pencil's own text.
 - `extra/course/overrides/step-NN.ts` holds those earlier versions.
-  An example is `generateMoves` without castling, before step 14.
-- `bun extra/course/key.js` rebuilds `key/step-01..33.ts` and checks
+  An example is `generateMoves` without castling, before step 11.
+- `bun extra/course/key.js` rebuilds `key/step-01..25.ts` and checks
   four things:
   - every Pencil declaration is taught exactly once;
-  - step 33 equals Pencil;
+  - step 25 equals Pencil;
   - no override is stale;
   - this doc has a heading for every step.
 - `bun extra/course/key.js --ids` lists Pencil's declaration ids.

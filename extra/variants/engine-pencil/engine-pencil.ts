@@ -2,7 +2,7 @@
 
    CONTENTS
    S1  Search              Constants, search, skill levels, evaluation
-   S2  Chess Rules         Squares, moves, draws, attacks, perft, Rules
+   S2  Chess Rules         Squares, moves, draws, attacks, perft
    S3  UCI                 Sessions, options, time, bench, I/O
 */
 
@@ -44,7 +44,7 @@ type Piece = number;
 /** WHITE 0, BLACK 1. */
 type Colour = typeof WHITE | typeof BLACK;
 /** Centipawns, for the side to move: -INF..INF. A draw is DRAW, 0;
-    mate in N plies is MATE - N, so beyond +-MATE_IN_MAX_PLY. */
+    mate in N plies is MATE - N, so beyond +-(MATE - MAX_PLY). */
 type Score = number;
 /** Milliseconds, 0 or more. */
 type Millis = number;
@@ -62,7 +62,6 @@ const RANK_NAMES = "12345678";
 const MAX_PLY = 100;              // longest line the search will follow
 const INF = 32500;
 const MATE = 32000;               // mate in N plies scores MATE - N
-const MATE_IN_MAX_PLY = MATE - MAX_PLY;
 const DRAW = 0;
 
 const NO_MOVE: Move = 0;
@@ -206,29 +205,20 @@ class Search {
   /* Negamax, `draft` plies deep, in the window alpha..beta (see the
      glossary): the score of `pos` for the side to move and the line
      of best play behind it. The score is exact inside the window, a
-     bound outside it. The position's Rules decide the game: their
-     makeMove() returns null for an illegal move (in chess, one that
-     leaves our king in check). The skill may overlook a move
-     (overlooks()).
+     bound outside it. The skill may overlook a move (overlooks()).
      Requires -INF <= alpha < beta <= INF and ply < MAX_PLY.
      Ensures: a line, if any, starts with a legal, noticed move, and
      its score beats alpha. Once stopped, STOPPED: throw it away. */
   search(
     pos: Position, alpha: Score, beta: Score, draft: number, ply: number,
   ): Line {
-    const { rules } = pos;
     // Step 1. Count the node; stop if a limit is reached.
     if (this.countNodeAndCheckStop()) return STOPPED;
-    // Step 2. Below the root, a game already over scores its result:
-    // a variant's win or loss (endScore()), or a draw.
-    if (ply > 0) {
-      const end = rules.endScore(pos, ply);
-      if (end !== null) return { score: end, pv: NO_LINE };
-      if (rules.isDraw(pos)) return { score: DRAW, pv: NO_LINE };
-    }
+    // Step 2. Below the root, a drawn position scores a draw.
+    if (ply > 0 && isDraw(pos)) return { score: DRAW, pv: NO_LINE };
     // Step 3. A leaf scores its static evaluation.
     const atLeaf = draft === 0 || ply >= MAX_PLY - 1;
-    if (atLeaf) return { score: rules.evaluate(pos), pv: NO_LINE };
+    if (atLeaf) return { score: evaluate(pos), pv: NO_LINE };
 
     // Step 4. Search each legal, noticed move, captures first.
     // Invariant: bestScore is the best score so far (-INF before any)
@@ -237,8 +227,8 @@ class Search {
     // to beta.
     let bestScore = -INF, pv = NO_LINE;
     let legalMoveCount = 0;
-    for (const move of orderMoves(pos, rules.generateMoves(pos))) {
-      const next = rules.makeMove(pos, move);
+    for (const move of orderMoves(pos, generateMoves(pos))) {
+      const next = makeMove(pos, move);
       if (next === null) continue;
       legalMoveCount++;
       if (this.overlooks(next, move, ply)) continue;
@@ -258,13 +248,13 @@ class Search {
       }
     }
 
-    // Step 6. No legal move: the rules score it (in chess, mate or
-    // stalemate). None noticed: evaluate.
+    // Step 6. No legal move: checkmate, the sooner the worse, or
+    // stalemate. None noticed: evaluate.
     if (legalMoveCount === 0)
-      return { score: rules.noLegalMoveScore(pos, ply), pv: NO_LINE };
+      return { score: inCheck(pos) ? -MATE + ply : DRAW, pv: NO_LINE };
     const overlookedAll = bestScore === -INF;
     if (overlookedAll)
-      return { score: rules.evaluate(pos), pv: NO_LINE };
+      return { score: evaluate(pos), pv: NO_LINE };
     return { score: bestScore, pv };
   }
 
@@ -353,34 +343,44 @@ interface LevelSettings {
 /** One seeded opponent: a level's settings. */
 interface Skill extends LevelSettings {
   readonly level: number;
+  readonly captureVision: number;  // chance, out of 97, of noticing a capture
   readonly seed: number;           // 1..SEED_MAX
 }
 
 /* The skill for a Skill_Level (clamped to 1..SKILL_MAX) and a
-   Skill_Seed (clamped to 1..SEED_MAX): its level's settings. */
+   Skill_Seed (wrapped into 1..SEED_MAX, so any whole number is a
+   seed): its level's settings. A capture is noticed as often as with
+   two looks at the vision, a second chance: v x (2 - v / 97). */
 function skillFor(level: number, seed: number): Skill {
   const clamped = Math.min(SKILL_MAX, Math.max(1, Math.trunc(level)));
+  const settings = LEVEL_SETTINGS[clamped - 1];
+  const { vision } = settings;
   return Object.freeze({
-    ...LEVEL_SETTINGS[clamped - 1],
+    ...settings,
     level: clamped,
-    seed: Math.min(SEED_MAX, Math.max(1, Math.trunc(seed))),
+    captureVision: Math.round(vision * (2 * LOOK_MOD - vision) / LOOK_MOD),
+    seed: ((Math.trunc(seed) - 1) % SEED_MAX + SEED_MAX) % SEED_MAX + 1,
   });
 }
 
 /* Does the player notice `move`? `after` is the position the move
    leads to, so its key, whether it gives check and what it captured
-   are known. Each look is 0..96, and each kind of move gets its own
-   number of looks:
-     check    one look, at the check vision (even if it also captures)
-     capture  two looks at the vision: a second chance
-     quiet    one look at the vision */
+   are known. The move gets one look, 0..96: the key after it plus
+   the square of its from-square's number (a1 = 1 ... h8 = 64),
+   glanced at. Moves that change the key alike (every one-step pawn
+   push) still look different, and squaring keeps neighbouring
+   squares' looks apart for every seed. Each kind of move has its own
+   vision:
+     check    the check vision (even if it also captures)
+     capture  the capture vision
+     quiet    the vision */
 function seesMove(after: Position, skill: Skill, move: Move): boolean {
-  const firstLook = glance(handKey(after), skill.seed);
-  const secondLook = glance(firstLook, skill.seed);
+  const from = index64(fromSq(move)) + 1;
+  const look = glance(handKey(after) + from * from, skill.seed);
   const capture = after.capturedPiece !== EMPTY || moveType(move) === FLAG_EP;
-  if (inCheck(after)) return firstLook < skill.checkVision;
-  if (capture) return firstLook < skill.vision || secondLook < skill.vision;
-  return firstLook < skill.vision;
+  if (inCheck(after)) return look < skill.checkVision;
+  if (capture) return look < skill.captureVision;
+  return look < skill.vision;
 }
 
 /* The root moves the player overlooks; none if it would overlook
@@ -429,11 +429,10 @@ type PsqTable = Int16Array;
 /* Pencil: every number a multiple of 10, so evaluate() can be done
    by hand. Material is the same in the middlegame and the endgame. */
 const VALUE: readonly number[] = [0, 100, 300, 300, 500, 900, 0];
-/* Each piece type's share of the game phase: 24 at the start. At
-   ENDGAME_PHASE or below, the endgame bonuses apply; above it, the
-   middlegame ones. A hard switch: no blend. */
-const PHASE_WEIGHT: readonly number[] = [0, 0, 1, 1, 2, 4, 0];
-const ENDGAME_PHASE = 8;
+/* With the knights, bishops, rooks and queens of both sides worth
+   ENDGAME_MATERIAL or less (6200 at the start), the endgame bonuses
+   apply; above it, the middlegame ones. A hard switch: no blend. */
+const ENDGAME_MATERIAL = 2200;
 
 /* Bonus for a white piece of `pieceType` on file f, rank r (0 = rank
    1), as [middlegame, endgame]. `c` runs from -2 on the rim to +1 on
@@ -483,18 +482,19 @@ function pieceSquareTables(): readonly [mg: PsqTable, eg: PsqTable] {
 const [PSQ_MG, PSQ_EG] = pieceSquareTables();
 
 /* Static evaluation of `pos`, in centipawns for the side to move:
-   material plus the middlegame or the endgame bonuses, by the phase. */
+   material plus the middlegame or the endgame bonuses, by how much
+   material other than pawns is left. */
 function evaluate(pos: Position): Score {
   const board = pos.board;
-  let material = 0, phase = 0; // white minus black
+  let material = 0, pieces = 0; // material: white minus black
   for (const sq of SQUARES) {
     const piece = board[sq];
     if (piece === EMPTY) continue;
     const pieceType = typeOf(piece);
     material += (colourOf(piece) === WHITE ? 1 : -1) * VALUE[pieceType];
-    phase += PHASE_WEIGHT[pieceType];
+    if (pieceType !== PAWN) pieces += VALUE[pieceType];
   }
-  const table = phase <= ENDGAME_PHASE ? PSQ_EG : PSQ_MG;
+  const table = pieces <= ENDGAME_MATERIAL ? PSQ_EG : PSQ_MG;
   let score = material;
   for (const sq of SQUARES) {
     const piece = board[sq];
@@ -618,7 +618,6 @@ interface Position {
   readonly sideToMove: Colour;
   readonly castlingRights: Rights;
   readonly castle: Castle;
-  readonly rules: Rules;           // chess or a variant, for the game
   readonly epSquare: Square;
   readonly halfmoveClock: number;
   readonly gamePly: number;
@@ -679,8 +678,7 @@ class Scratch {
 
 /* The position after `move`, legal or not: chess's moves, with no
    test of king safety (makeMove() adds it). `pos` itself is not
-   changed, and anything a variant adds to it is carried over.
-   Movement rules are the generator's responsibility, not validated
+   changed. Movement rules are the generator's responsibility, not validated
    here. */
 function playMove(pos: Position, move: Move): Position {
   const from = fromSq(move), to = toSq(move);
@@ -736,10 +734,9 @@ function makeMove(pos: Position, move: Move): Position | null {
   return attacked ? null : next;
 }
 
-/* makeMove() for a move the caller already knows is legal, by the
-   position's rules. */
+/* makeMove() for a move the caller already knows is legal. */
 function makeLegalMove(pos: Position, move: Move): Position {
-  const next = pos.rules.makeMove(pos, move);
+  const next = makeMove(pos, move);
   if (next === null) throw new Error("illegal move " + move);
   return next;
 }
@@ -750,13 +747,10 @@ function inCheck(pos: Position): boolean {
   return king !== NO_SQUARE && isSquareAttacked(pos.board, king, opponent(us));
 }
 
-/* Does the legal `move` win at once: checkmate, or a variant's win? */
+/* Does the legal `move` checkmate at once? */
 function givesMate(pos: Position, move: Move): boolean {
-  const after = makeLegalMove(pos, move), { rules } = after;
-  const end = rules.endScore(after, 1);
-  if (end !== null) return end < 0;
-  return legalMoves(after).length === 0 &&
-    rules.noLegalMoveScore(after, 1) < 0;
+  const after = makeLegalMove(pos, move);
+  return legalMoves(after).length === 0 && inCheck(after);
 }
 
 /* Whether `a` and `b` are the same position for repetition: the same
@@ -772,7 +766,7 @@ function samePosition(a: Position, b: Position): boolean {
 }
 
 /* Draw by the fifty-move rule or by repetition (once is enough inside
-   the search), the draws every variant keeps. Repetitions are looked
+   the search). Repetitions are looked
    for among earlier positions with the same side to move, 2, 4, 6...
    plies back, but not past the last capture or pawn move, nor past
    the first position (gamePly plies back). */
@@ -816,22 +810,18 @@ function moveToUci(move: Move, chess960: boolean): string {
 /* The legal move of pos written as `str`, or NO_MOVE. Castling is
    accepted in either notation. */
 function parseMove(pos: Position, str: string, chess960: boolean): Move {
-  const { rules } = pos;
   for (const move of legalMoves(pos)) {
-    if (rules.moveToUci(move, chess960) === str) return move;
+    if (moveToUci(move, chess960) === str) return move;
     const castles = moveType(move) === FLAG_CASTLE;
-    if (castles && rules.moveToUci(move, !chess960) === str) return move;
+    if (castles && moveToUci(move, !chess960) === str) return move;
   }
   return NO_MOVE;
 }
 
-/* The legal moves of pos by its rules, as a new array: none once the
-   game is over. */
+/* The legal moves of pos, as a new array. */
 function legalMoves(pos: Position): Move[] {
-  const { rules } = pos;
-  if (rules.endScore(pos, 0) !== null) return [];
-  return rules.generateMoves(pos)
-    .filter((move) => rules.makeMove(pos, move) !== null);
+  return generateMoves(pos)
+    .filter((move) => makeMove(pos, move) !== null);
 }
 
 /* ---- Move generation --------------------------------------------- */
@@ -839,15 +829,17 @@ function legalMoves(pos: Position): Move[] {
 const KNIGHT_OFFSETS: readonly number[] = [-33, -31, -18, -14, 14, 18, 31, 33];
 const BISHOP_OFFSETS: readonly number[] = [-17, -15, 15, 17];
 const ROOK_OFFSETS: readonly number[] = [-16, -1, 1, 16];
-const KING_OFFSETS: readonly number[] = [-17, -16, -15, -1, 1, 15, 16, 17];
-/** By piece type; pawns are generated separately. */
+/** A king steps, and a queen slides, as a bishop or a rook does. */
+const KING_OFFSETS: readonly number[] = [...BISHOP_OFFSETS, ...ROOK_OFFSETS];
+/** By piece type; pawns have pawnMoves(). */
 const PIECE_OFFSETS: readonly (readonly number[])[] = [
   [], [], KNIGHT_OFFSETS, BISHOP_OFFSETS,
   ROOK_OFFSETS, KING_OFFSETS, KING_OFFSETS,
 ];
-/** By colour: the two diagonal steps of a capturing pawn. */
+/** By colour: the two diagonal steps of a capturing pawn, one step
+    forward and one file aside. */
 const PAWN_CAPTURE_OFFSETS: readonly (readonly number[])[] =
-  [[15, 17], [-17, -15]];
+  PAWN_STEP.map((step) => [step - 1, step + 1]);
 /** Each slider with the rays it moves along (a queen moves along both). */
 const SLIDER_RAYS: readonly (readonly [PieceType, readonly number[]])[] =
   [[BISHOP, BISHOP_OFFSETS], [ROOK, ROOK_OFFSETS]];
@@ -857,63 +849,63 @@ function isSlider(pieceType: PieceType): boolean {
   return pieceType === BISHOP || pieceType === ROOK || pieceType === QUEEN;
 }
 
-/* The pseudo-legal moves of pos for the side to move, as a new array.
-   King safety is checked by makeMove(). A variant may say which
-   squares count as attacked on the king's castling path. */
-function generateMoves(pos: Position, pathAttacked = isSquareAttacked): Move[] {
-  const board = pos.board, moves: Move[] = [];
-  const us = pos.sideToMove, them = opponent(us);
+/* The moves of the knight, bishop, rook, queen or king of the side to
+   move on `from`: along each of its offsets, a step (or, for a
+   slider, a slide) to an empty square or onto an enemy piece. */
+function pieceMoves(pos: Position, from: Square): Move[] {
+  const board = pos.board, them = opponent(pos.sideToMove);
+  const pieceType = typeOf(board[from]), slides = isSlider(pieceType);
+  const moves: Move[] = [];
+  for (const offset of PIECE_OFFSETS[pieceType]) {
+    for (let to = from + offset; onBoard(to); to += offset) {
+      const occupant = board[to];
+      if (occupant === EMPTY) moves.push(encodeMove(from, to, 0, 0));
+      else {
+        if (colourOf(occupant) === them) moves.push(encodeMove(from, to, 0, 0));
+        break;
+      }
+      if (!slides) break;
+    }
+  }
+  return moves;
+}
+
+/* The moves of the side to move's pawn on `from`: a push, a double
+   push from its first rank, captures and en passant. A move to the
+   last rank is four promotions, queen first. */
+function pawnMoves(pos: Position, from: Square): Move[] {
+  const board = pos.board, us = pos.sideToMove, them = opponent(us);
   const up = PAWN_STEP[us];
-  const startRank = us === WHITE ? 1 : 6;
-  const promoRank = us === WHITE ? 7 : 0;
-  // A pawn move, or its four promotions on the last rank.
-  function pawnMove(from: Square, to: Square, type: MoveType): void {
+  const startRank = us === WHITE ? 1 : 6, promoRank = us === WHITE ? 7 : 0;
+  const moves: Move[] = [];
+  const add = (to: Square, type: MoveType): void => {
     if (rankOf(to) === promoRank) {
       for (let promo = QUEEN; promo >= KNIGHT; promo--)
         moves.push(encodeMove(from, to, promo, 0));
     } else moves.push(encodeMove(from, to, 0, type));
+  };
+  const push = from + up;
+  if (board[push] === EMPTY) {
+    add(push, 0);
+    if (rankOf(from) === startRank && board[push + up] === EMPTY)
+      add(push + up, 0);
   }
-
-  for (const sq of SQUARES) {
-    const piece = board[sq];
-    if (piece === EMPTY || colourOf(piece) !== us) continue;
-    const pieceType = typeOf(piece);
-
-    // Step 1. Pawns: pushes, captures, en passant, promotions.
-    if (pieceType === PAWN) {
-      const push = sq + up;
-      if (board[push] === EMPTY) {
-        pawnMove(sq, push, 0);
-        if (rankOf(sq) === startRank && board[push + up] === EMPTY)
-          pawnMove(sq, push + up, 0);
-      }
-      for (const offset of PAWN_CAPTURE_OFFSETS[us]) {
-        const to = sq + offset;
-        if (!onBoard(to)) continue;
-        const occupant = board[to];
-        if (occupant !== EMPTY && colourOf(occupant) === them)
-          pawnMove(sq, to, 0);
-        else if (to === pos.epSquare) pawnMove(sq, to, FLAG_EP);
-      }
-      continue;
-    }
-
-    // Step 2. Pieces: a step or a slide along each ray.
-    const slides = isSlider(pieceType);
-    for (const offset of PIECE_OFFSETS[pieceType]) {
-      for (let to = sq + offset; onBoard(to); to += offset) {
-        const occupant = board[to];
-        if (occupant === EMPTY) moves.push(encodeMove(sq, to, 0, 0));
-        else {
-          if (colourOf(occupant) === them) moves.push(encodeMove(sq, to, 0, 0));
-          break;
-        }
-        if (!slides) break;
-      }
-    }
+  for (const offset of PAWN_CAPTURE_OFFSETS[us]) {
+    const to = from + offset;
+    if (!onBoard(to)) continue;
+    const occupant = board[to];
+    if (occupant !== EMPTY && colourOf(occupant) === them) add(to, 0);
+    else if (to === pos.epSquare) add(to, FLAG_EP);
   }
+  return moves;
+}
 
-  // Step 3. Castling: the squares between empty, the king's path safe.
+/* The side to move's castling moves, king takes rook: for each right
+   it still has, the squares between king, rook and where they land
+   empty, and the king's path not attacked. */
+function castlingMoves(pos: Position): Move[] {
+  const board = pos.board, us = pos.sideToMove, them = opponent(us);
+  const moves: Move[] = [];
   for (const right of [castlingRight(us, true), castlingRight(us, false)]) {
     if (!hasRight(pos.castlingRights, right)) continue;
     const kFrom = pos.kingSq[us], rFrom = pos.castle.castlingRookSquare[right];
@@ -926,10 +918,26 @@ function generateMoves(pos: Position, pathAttacked = isSquareAttacked): Move[] {
     }
     const step = kTo > kFrom ? 1 : -1;
     for (let sq = kFrom; ok && sq !== kTo + step; sq += step) {
-      if (pathAttacked(board, sq, them)) ok = false;
+      if (isSquareAttacked(board, sq, them)) ok = false;
     }
     if (ok) moves.push(encodeMove(kFrom, rFrom, 0, FLAG_CASTLE));
   }
+  return moves;
+}
+
+/* The pseudo-legal moves of pos for the side to move, as a new array:
+   each piece's, square by square, then castling. King safety is
+   checked by makeMove(). */
+function generateMoves(pos: Position): Move[] {
+  const moves: Move[] = [];
+  for (const sq of SQUARES) {
+    const piece = pos.board[sq];
+    if (piece === EMPTY || colourOf(piece) !== pos.sideToMove) continue;
+    const own = typeOf(piece) === PAWN
+      ? pawnMoves(pos, sq) : pieceMoves(pos, sq);
+    for (const move of own) moves.push(move);
+  }
+  for (const move of castlingMoves(pos)) moves.push(move);
   return moves;
 }
 
@@ -966,14 +974,12 @@ function isSquareAttacked(board: Board, sq: Square, by: Colour): boolean {
 }
 
 /* ---- Perft ------------------------------------------------------- */
-/* The number of leaf nodes of `pos` to `depth`, by its rules. */
+/* The number of leaf nodes of `pos` to `depth`. */
 function perft(pos: Position, depth: number): number {
   if (depth === 0) return 1;
-  const { rules } = pos;
-  if (rules.endScore(pos, 0) !== null) return 0;
   let count = 0;
-  for (const move of rules.generateMoves(pos)) {
-    const next = rules.makeMove(pos, move);
+  for (const move of generateMoves(pos)) {
+    const next = makeMove(pos, move);
     if (next !== null) count += perft(next, depth - 1);
   }
   return count;
@@ -989,7 +995,7 @@ function perftDivide(
   for (const move of legalMoves(pos)) {
     const count = perft(makeLegalMove(pos, move), depth - 1);
     total += count;
-    io.out(`${pos.rules.moveToUci(move, chess960)}: ${count}`);
+    io.out(`${moveToUci(move, chess960)}: ${count}`);
   }
   const ms = Math.max(1, Math.round(io.now() - t0));
   const nps = Math.floor(total * 1000 / ms);
@@ -998,15 +1004,15 @@ function perftDivide(
 
 /* ---- FEN --------------------------------------------------------- */
 
-/* UCI's "position startpos" means the start of the game's rules (for
-   chess, this standard position), even with UCI_Chess960 on: a GUI
-   sends a Chess960 start as "position fen ...". */
+/* UCI's "position startpos" means this standard position, even with
+   UCI_Chess960 on: a GUI sends a Chess960 start as "position fen
+   ...". */
 const STANDARD_START_FEN =
   "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
-/* A new position from a FEN string, with no earlier positions, played
-   by `rules`. A side may have no king. */
-function parseFen(fen: string, rules: Rules = CHESS): Position {
+/* A new position from a FEN string, with no earlier positions. A side
+   may have no king. */
+function parseFen(fen: string): Position {
   const parts = words(fen);
   const board = new Int8Array(BOARD_SIZE), pieceCount = new Int8Array(16);
   const kingSq: [Square, Square] = [NO_SQUARE, NO_SQUARE];
@@ -1031,7 +1037,7 @@ function parseFen(fen: string, rules: Rules = CHESS): Position {
   const epField = parts[3] ?? "-";
   const epSquare = epField !== "-" ? parseSquare(epField) : NO_SQUARE;
   return {
-    board, kingSq, pieceCount, sideToMove, castlingRights, castle, rules,
+    board, kingSq, pieceCount, sideToMove, castlingRights, castle,
     epSquare, halfmoveClock: toInteger(parts[4], 0),
     gamePly: 0, capturedPiece: EMPTY, previous: null,
   };
@@ -1108,36 +1114,6 @@ function toFen(pos: Position, chess960: boolean): string {
     `${pos.halfmoveClock} ${1 + Math.floor(pos.gamePly / 2)}`;
 }
 
-/* ---- Rules ------------------------------------------------------- */
-
-/** The rules of a game: chess, or a variant of it. Each Position
-    carries its game's Rules, so search, perft and UCI need no other
-    word of which game is played. A variant (see the variants folder)
-    reuses chess's functions and replaces only what it changes. */
-interface Rules {
-  readonly name: string;           // for UCI_Variant
-  readonly startFen: string;
-  parseFen(fen: string): Position;
-  toFen(pos: Position, chess960: boolean): string;
-  moveToUci(move: Move, chess960: boolean): string;
-  generateMoves(pos: Position): Move[];        // pseudo-legal
-  makeMove(pos: Position, move: Move): Position | null;  // null: illegal
-  endScore(pos: Position, ply: number): Score | null;    // null: play on
-  noLegalMoveScore(pos: Position, ply: number): Score;
-  isDraw(pos: Position): boolean;
-  evaluate(pos: Position): Score;
-}
-
-/* Chess: a game ends only when the side to move has no legal move. */
-const CHESS: Rules = {
-  name: "chess", startFen: STANDARD_START_FEN,
-  parseFen: (fen) => parseFen(fen, CHESS), toFen, moveToUci,
-  generateMoves, makeMove,
-  endScore: () => null,
-  noLegalMoveScore: (pos, ply) => inCheck(pos) ? -MATE + ply : DRAW,
-  isDraw, evaluate,
-};
-
 /* ================================================================
    S3  UCI
 */
@@ -1180,14 +1156,6 @@ function toInteger(text: string | undefined, fallback: number): number {
     ? Number(text) : fallback;
 }
 
-/* The games UCI_Variant can choose: chess, and any variants a
-   program built on this one adds (addVariants()) before start-up
-   hands it a command. */
-let VARIANTS: readonly Rules[] = [CHESS];
-function addVariants(more: readonly Rules[]): void {
-  VARIANTS = [...VARIANTS, ...more];
-}
-
 /* The session a fresh engine starts in: the starting position, at
    SKILL_MAX, not Chess960. */
 function newSession(): Session {
@@ -1215,10 +1183,10 @@ function uciCommand(session: Session, line: string, io: Io): Session {
       io.out("readyok");
       return session;
     case "ucinewgame":
-      return { ...session, pos: pos.rules.parseFen(pos.rules.startFen) };
+      return { ...session, pos: parseFen(STANDARD_START_FEN) };
     case "position": {
       const args = tokens.slice(1).join(" ");
-      return { ...session, pos: parsePosition(args, pos.rules, chess960) };
+      return { ...session, pos: parsePosition(args, chess960) };
     }
     case "go":
       go(session, tokens, io);
@@ -1238,7 +1206,10 @@ function uciCommand(session: Session, line: string, io: Io): Session {
       printBoard(pos, chess960, io.out);
       return session;
     case "eval":
-      io.out(`eval ${pos.rules.evaluate(pos)} (side to move)`);
+      io.out(`eval ${evaluate(pos)} (side to move)`);
+      return session;
+    case "key":
+      io.out(`key ${handKey(pos)}`);
       return session;
     default:
       return session;
@@ -1249,7 +1220,6 @@ function uciCommand(session: Session, line: string, io: Io): Session {
      Hash          accepted, no effect: there is no transposition table
      Threads       accepted for OpenBench; always single-threaded
      UCI_Chess960  castling is written king-takes-rook
-     UCI_Variant   chess, or a variant added by addVariants()
      Skill_Level   1 = random mover, SKILL_MAX = strongest
      Skill_Seed    which deterministic opponent, 1..SEED_MAX */
 function identify(io: Io): void {
@@ -1258,8 +1228,6 @@ function identify(io: Io): void {
   io.out("option name Hash type spin default 16 min 1 max 1024");
   io.out("option name Threads type spin default 1 min 1 max 1");
   io.out("option name UCI_Chess960 type check default false");
-  const names = VARIANTS.map((rules) => " var " + rules.name).join("");
-  io.out("option name UCI_Variant type combo default chess" + names);
   io.out("option name Skill_Level type spin" +
     ` default ${SKILL_MAX} min 1 max ${SKILL_MAX}`);
   io.out("option name Skill_Seed type spin" +
@@ -1268,8 +1236,7 @@ function identify(io: Io): void {
 }
 
 /* The session after "setoption name <name> value <value>". Hash,
-   Threads and unknown options leave it as it is. A new UCI_Variant
-   starts its game from its start position. */
+   Threads and unknown options leave it as it is. */
 function setOption(session: Session, tokens: readonly string[]): Session {
   const nameAt = tokens.indexOf("name"), valueAt = tokens.indexOf("value");
   const name = tokens
@@ -1280,11 +1247,6 @@ function setOption(session: Session, tokens: readonly string[]): Session {
   const { skill } = session;
   if (name === "uci_chess960")
     return { ...session, chess960: value.toLowerCase() === "true" };
-  if (name === "uci_variant") {
-    const rules = VARIANTS.find((r) => r.name === value.toLowerCase());
-    return rules ? { ...session, pos: rules.parseFen(rules.startFen) }
-      : session;
-  }
   if (name === "skill_level") {
     const level = toInteger(value, SKILL_MAX);
     return { ...session, skill: skillFor(level, skill.seed) };
@@ -1305,29 +1267,27 @@ function go(session: Session, tokens: readonly string[], io: Io): void {
   const result = think(pos, limits, skill, {
     now: io.now,
     shouldStop: io.shouldStop,
-    onInfo: (info) => io.out(infoLine(info, pos.rules, chess960)),
+    onInfo: (info) => io.out(infoLine(info, chess960)),
   });
   const best = result.bestMove !== NO_MOVE
-    ? pos.rules.moveToUci(result.bestMove, chess960) : "0000";
+    ? moveToUci(result.bestMove, chess960) : "0000";
   io.out("bestmove " + best);
 }
 
 /* A new position from the arguments of a UCI "position" command:
-   "startpos" or "fen <FEN>", optionally followed by "moves ...",
-   played by `rules`. An unknown move is skipped. */
-function parsePosition(
-  spec: string, rules: Rules, chess960: boolean,
-): Position {
+   "startpos" or "fen <FEN>", optionally followed by "moves ...". An
+   unknown move is skipped. */
+function parsePosition(spec: string, chess960: boolean): Position {
   const tokens = words(spec);
   const movesAt = tokens.indexOf("moves");
   const end = movesAt >= 0 ? movesAt : tokens.length;
   const fen = tokens[0] === "fen"
-    ? tokens.slice(1, end).join(" ") : rules.startFen;
+    ? tokens.slice(1, end).join(" ") : STANDARD_START_FEN;
   const moves = tokens.slice(end + 1);
   return moves.reduce((pos, str) => {
     const move = parseMove(pos, str, chess960);
     return move !== NO_MOVE ? makeLegalMove(pos, move) : pos;
-  }, rules.parseFen(fen));
+  }, parseFen(fen));
 }
 
 /* The numbers of a "go" command, e.g. { wtime: 60000, winc: 1000 }.
@@ -1347,18 +1307,17 @@ function parseGo(tokens: readonly string[]): Go {
 
 /* Is `score` a mate score rather than an evaluation? */
 function isMateScore(score: Score): boolean {
-  return Math.abs(score) >= MATE_IN_MAX_PLY;
+  return Math.abs(score) >= MATE - MAX_PLY;
 }
 
 /* The UCI "info" line for one finished depth of think(). */
-function infoLine(result: Result, rules: Rules, chess960: boolean): string {
+function infoLine(result: Result, chess960: boolean): string {
   const { depth, score, nodes, elapsed, pv } = result;
   const nps = elapsed > 0 ? Math.floor(nodes * 1000 / elapsed) : 0;
   const scoreText = isMateScore(score)
     ? "mate " + (score > 0 ? (MATE - score + 1) >> 1 : -((MATE + score) >> 1))
     : "cp " + score;
-  const line = pv.map((move) => " " + rules.moveToUci(move, chess960))
-    .join("");
+  const line = pv.map((move) => " " + moveToUci(move, chess960)).join("");
   return `info depth ${depth} multipv 1 score ${scoreText} nodes ${nodes} ` +
     `nps ${nps} time ${elapsed} pv${line}`;
 }
@@ -1435,7 +1394,7 @@ function bench(depth: number, io: Io): void {
   io.out(`${totalNodes} nodes ${nps} nps`);
 }
 
-/* The "d" command: the board, its FEN, key and evaluation. */
+/* The "d" command: the board and its FEN. */
 function printBoard(
   pos: Position, chess960: boolean, out: (line: string) => void,
 ): void {
@@ -1446,9 +1405,7 @@ function printBoard(
     out(row);
   }
   out("   a b c d e f g h");
-  out(`fen ${pos.rules.toFen(pos, chess960)}`);
-  out(`key ${handKey(pos)}`);
-  out(`eval ${pos.rules.evaluate(pos)} (side to move)`);
+  out(`fen ${toFen(pos, chess960)}`);
 }
 
 /* ---- Start-up and I/O -------------------------------------------- */

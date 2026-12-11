@@ -1,9 +1,10 @@
-// Builds the course's answer key, extra/course/key/step-NN.ts, from
+// Builds the course's answer key, extra/course/key/step-NN.ts, and the
+// starters, extra/course/starter/step-NN.ts, from
 // engine-pencil.ts, the step manifest (steps.js) and the earlier versions
 // of declarations (overrides/step-NN.ts).
 //
-//   bun extra/course/key.js           build the key, then check it
-//   bun extra/course/key.js --check   check only: the key is up to date
+//   bun extra/course/key.js           build the key and starters, then check
+//   bun extra/course/key.js --check   check only: they are up to date
 //   bun extra/course/key.js --accept  after reviewing overrides whose pencil
 //                                     original changed, record them as reviewed
 //   bun extra/course/key.js --ids     list pencil's declaration ids
@@ -14,7 +15,7 @@
 // Step N's key is every declaration added at step N or earlier, in
 // pencil's order, each as the latest override at or before step N, unless
 // a later step up to N completes it (switches it to pencil's text).
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { resolve, dirname } from "node:path";
 import ts from "typescript";
@@ -24,11 +25,13 @@ const here = dirname(import.meta.path);
 export const PENCIL = resolve(here, "..", "variants", "engine-pencil", "engine-pencil.ts");
 const OVERRIDES = resolve(here, "overrides");
 const KEY = resolve(here, "key");
+const STARTER = resolve(here, "starter");
 const LOCK = resolve(here, "overrides.lock.json");
 const DOC = resolve(here, "..", "..", "docs", "course", "README.md");
 
 const pad = (n) => String(n).padStart(2, "0");
 export const keyPath = (step) => resolve(KEY, `step-${pad(step)}.ts`);
+export const starterPath = (step) => resolve(STARTER, `step-${pad(step)}.ts`);
 const sha = (text) => createHash("sha256").update(text).digest("hex").slice(0, 12);
 
 function idOf(statement) {
@@ -99,16 +102,32 @@ export function build() {
 
   const texts = STEPS.map(({ n }) => pencil.list
     .filter(({ id }) => addedAt.get(id) <= n)
-    .map(({ id, text }) => {
-      if ((completedAt.get(id) ?? Infinity) <= n) return text;
-      for (let s = n; s >= addedAt.get(id); s--) {
-        const override = overrides[s]?.get(id);
-        if (override !== undefined) return override;
-      }
-      return text;
-    })
+    .map(({ id, text }) => textAt(id, text, n))
     .join("") + (n === STEPS.length ? pencil.tail : "\n"));
   if (texts.at(-1) !== pencil.text) problems.push(`step ${STEPS.length} is not identical to engine-pencil.ts`);
+
+  const starters = new Map();
+  for (const { n, adds = [], fills } of STEPS) {
+    if (!fills) continue;
+    for (const id of fills)
+      if (!adds.includes(id)) problems.push(`step ${n} fills ${id}, which it does not add`);
+    starters.set(n, pencil.list
+      .filter(({ id }) => addedAt.get(id) === n)
+      .map(({ id, text }) => {
+        const given = textAt(id, text, n);
+        return fills.includes(id) ? stub(id, given) : given;
+      })
+      .join("") + "\n");
+  }
+
+  function textAt(id, text, n) {
+    if ((completedAt.get(id) ?? Infinity) <= n) return text;
+    for (let s = n; s >= addedAt.get(id); s--) {
+      const override = overrides[s]?.get(id);
+      if (override !== undefined) return override;
+    }
+    return text;
+  }
 
   // Overrides derive from pencil's text: flag those whose original changed.
   const lock = existsSync(LOCK) ? JSON.parse(readFileSync(LOCK, "utf8")) : {};
@@ -121,7 +140,23 @@ export function build() {
       current[id] = sha(original.text);
       if (lock[id] !== current[id]) stale.add(id);
     }
-  return { texts, problems, stale: [...stale], current };
+  return { texts, starters, problems, stale: [...stale], current };
+}
+
+// `text` (the declaration `id`) for the learner to fill in: a function's
+// body throws, a const's value is undefined!.
+function stub(id, text) {
+  const file = ts.createSourceFile("stub.ts", text, ts.ScriptTarget.ES2022, true);
+  const [statement] = file.statements;
+  if (ts.isFunctionDeclaration(statement) && statement.body)
+    return text.slice(0, statement.body.getStart()) +
+      `{\n  throw new Error("TODO: ${id}");\n}` + text.slice(statement.body.getEnd());
+  if (ts.isVariableStatement(statement) && statement.declarationList.declarations.length === 1) {
+    const init = statement.declarationList.declarations[0].initializer;
+    return text.slice(0, init.getStart()) + "undefined!; // TODO" +
+      text.slice(init.getEnd()).replace(/^;/, "");
+  }
+  throw new Error(`cannot stub ${id}: not a function or a single const`);
 }
 
 function checkDoc() {
@@ -152,7 +187,7 @@ if (import.meta.main) {
     for (const { id } of declarations(PENCIL).list) console.log(id);
     process.exit(0);
   }
-  const { texts, problems, stale, current } = build();
+  const { texts, starters, problems, stale, current } = build();
   if (args.includes("--accept")) {
     writeFileSync(LOCK, JSON.stringify(current, null, 2) + "\n");
     console.log(`recorded ${Object.keys(current).length} overridden declarations as reviewed`);
@@ -163,19 +198,24 @@ if (import.meta.main) {
         "update them, then run with --accept");
   }
   let outdated = 0;
-  texts.forEach((text, i) => {
-    const path = keyPath(i + 1);
+  const files = [...texts.map((text, i) => [keyPath(i + 1), text]),
+    ...[...starters].map(([n, text]) => [starterPath(n), text])];
+  mkdirSync(STARTER, { recursive: true });
+  for (const [path, text] of files) {
     const old = existsSync(path) ? readFileSync(path, "utf8") : null;
-    if (old === text) return;
+    if (old === text) continue;
     outdated++;
     if (!args.includes("--check")) writeFileSync(path, text);
-  });
+  }
   if (args.includes("--check") && outdated > 0)
-    problems.push(`${outdated} key files are out of date: run bun extra/course/key.js`);
-  else if (outdated > 0) console.log(`wrote ${outdated} key files`);
+    problems.push(`${outdated} key or starter files are out of date: run bun extra/course/key.js`);
+  else if (outdated > 0) console.log(`wrote ${outdated} key or starter files`);
   for (const name of readdirSync(KEY))
     if (!/^step-(\d+)\.ts$/.test(name) || Number(name.slice(5, 7)) > STEPS.length)
       problems.push(`extra/course/key/${name} is not a step of the course: delete it`);
+  for (const name of readdirSync(STARTER))
+    if (!starters.has(Number(/^step-(\d+)\.ts$/.exec(name)?.[1])))
+      problems.push(`extra/course/starter/${name} is not a step with fills: delete it`);
   problems.push(...checkDoc());
   for (const p of problems) console.error("course: " + p);
   process.exit(problems.length > 0 ? 1 : 0);

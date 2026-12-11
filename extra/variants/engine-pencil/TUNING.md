@@ -1,0 +1,173 @@
+# Tuning Pencil's levels
+
+How to put Pencil's `LEVEL_SETTINGS` back on their target ratings
+after a change to how it plays, and the decisions behind it.
+
+## When to retune
+
+Retune only after a change that alters which moves a level plays,
+and only once the design is frozen (STABILITY.md says when): every
+retune costs hours of games and changes the course's pinned node
+counts.
+
+- **Retune**: the evaluation (`VALUE`, the endgame switch), the
+  search (depth, pruning, what is searched), the visions or what
+  they apply to (`seesMove`).
+- **Check only** (`style-human.py --positions`, step 2 below): a
+  change that keeps every rate but moves which move is overlooked,
+  such as a new key, a new look formula or a new seed mapping.
+  If the rates stay within the gates, no games are needed.
+- **Nothing**: move-order ties, output (`d`, `eval`), the UCI
+  layer, Chess960 and variants. Node counts may still change; see
+  step 6.
+
+## Steps
+
+All CPU-heavy steps use at most 14 workers or games at once
+(half of my 28 logical cores).
+
+### 1. Freeze a copy
+
+Copy the engine to a file named for the try, so scores and matches
+name it, e.g. `pnew.ts`. Results are stored by that name.
+
+### 2. Mistakes against people (minutes)
+
+For each level n, score it on 100 games of the Lichess bin rated
+800 + 100n (bins 1000-1900 exist, so level 10 uses 1800):
+
+    bun extra/variants/engine-human/score.ts \
+      --engine pedagog:5:path\to\pnew.ts --bin 1300 \
+      --games 100 --workers 14
+
+Then compare it with people (and with the previous try):
+
+    python extra/variants/engine-simplehuman/style-human.py \
+      --positions --workers 14 --baseline pedagog-5-pold \
+      extra\variants\engine-human\data\score-pedagog-5-pold-1300.tsv \
+      extra\variants\engine-human\data\score-pedagog-5-pnew-1300.tsv
+
+Gates, as times people's rate:
+
+- blunders 1.1-1.6
+- mates in one missed and allowed 0.75-1.46
+- hangs material: as low as the rest allows (no gate yet)
+
+`score.ts` plays seed 1 only. Since the looks fix the rates barely
+change with the seed (quiet moves 0.771-0.775 over all 96 seeds at
+level 3), so seed 1 stands for all.
+
+### 3. Place each level (hours)
+
+The knob is a level's `vision`; depth stays as it is. Its
+`checkVision` keeps the same share of the vision, rounded:
+checkVision = round(vision x old checkVision / old vision).
+`captureVision` follows from `vision` in `skillFor`.
+
+Play each level against engine.ts at the same level, whose ratings
+are the "measured" column of `LEVEL_SETTINGS` (Maia-1900 = 1755):
+
+    bun extra/tools/match.js L5 prev:L5 400 \
+      --engine path\to\pnew.ts --previous-engine engine.ts \
+      --concurrency 14 --tag pencil-L5-v90-a
+
+- Count wins, draws and losses from the PGN: the JSON summary swaps
+  the draws and second-player wins.
+- rating = engine.ts's rating + 400 log10(score / (1 - score)).
+- A level passes within 30 Elo of its target. Otherwise change its
+  vision by (target - rating) / slope and play again. The slope is
+  about 12-19 Elo per 97th of vision (try 14 of
+  `engine-simplehuman/README.md`: 1.1-1.8 Elo per 1024th), steepest
+  at depth 5. Three rounds at most; pool a level's games once its
+  vision stops changing.
+- match.js cannot resume. To make a long run safe to stop, play it
+  in 100-game tags (`-a`, `-b`, ... each with its own `--seed`) and
+  pool them; a stop loses one tag at most.
+- Level 1 (random) is never placed. Levels 2 and 10 are at full
+  vision, where captures see everything whatever the formula, so
+  they need only a confirming match (level 10 against `maia-1900`,
+  depth 6, the slowest of all).
+
+### 4. Gates again
+
+Repeat step 2 with the placed settings. Lowering a vision to lose
+strength brings blunders back, so a level can pass step 3 and fail
+here. If it does, note it rather than trade strength for mistakes:
+both are goals, and which wins is the user's call.
+
+### 5. Write the table
+
+Put the visions and measured ratings into `LEVEL_SETTINGS` and its
+comment (the "measured" column becomes Pencil's own).
+
+### 6. The course
+
+The course pins numbers that follow from the table:
+
+- `extra/course/tests/step-18.test.js`: mate in one at depth 3, at
+  the default level (10 from step 24), whose check vision may now
+  overlook it at seed 1.
+- `extra/course/tests/step-24.test.js`: `skillFor`'s result, each
+  level's depth and move, and the level 8 search (nodes, move).
+- `extra/course/tests/step-25.test.js`: `bench 3`'s node count.
+- `docs/course/README.md`: the same numbers in the hints (steps 16
+  and 25).
+
+Then:
+
+    bun extra/course/key.js --accept
+    bun extra/course/run.js --key
+    bun extra/course/run.js 25 extra/variants/engine-pencil/engine-pencil.ts
+
+## Decisions so far
+
+### Looks fix (2026-12-10)
+
+Before: each move got one look, `glance(handKey(after), seed)`, and
+a capture a second, `glance(firstLook, seed)`.
+
+- The second look was a function of the first, so at seed 1 (the
+  default) captures had no second chance, and over the seeds the
+  chance of noticing a capture ran from v/97 to 100 %.
+- Every one-step pawn push changes the key by the same amount, so
+  all of a position's pushes shared one look: seen or missed
+  together.
+- Seeds above 96 were clamped to 96, so the web app's and tools'
+  large seeds all played one opponent.
+
+Now:
+
+- **One look per move**: glance(handKey(after) + f x f, seed),
+  where f is the from-square's number (a1 = 1 ... h8 = 64). A
+  second independent look would double the hand work.
+- **f x f, not f**: with f, neighbouring squares get neighbouring
+  looks at seeds 1 and 2, so pushes were still seen or missed
+  together (67 % of positions at seed 1; 34 % if independent). Any
+  multiple of f has a seed like that. With f x f the worst seed is
+  40 %.
+- **captureVision = v x (2 - v/97)**, rounded: the chance of
+  noticing with either of two independent looks, as one number.
+  Try 15 found that less than a full second look makes every level
+  hang far more material.
+- **Checks unchanged**: one look against `checkVision`.
+- **Seeds wrap** into 1..96 instead of clamping; 1..96 are
+  unchanged.
+
+Measured (step 2, 100 games, old -> new, times people's rate):
+
+- level 3: blunders 2.29 -> 1.65, hangs 6.0 -> 3.0,
+  times off people 1.94 -> 1.41, matching 23.9 -> 28.4 %
+- level 5: blunders 1.96 -> 1.54, hangs 5.5 -> 2.7,
+  times off people 2.00 -> 1.54, matching 28.3 -> 30.6 %
+- level 8: blunders 1.56 -> 1.15, hangs 2.9 -> 1.35,
+  times off people 1.59 -> 1.25, matching 29.8 -> 31.1 %
+- mates in one missed and allowed: 0.69-1.0 at all three
+
+The levels now blunder less, so levels 3-9 are probably stronger
+than their targets: step 3 is next.
+
+### Retune (not started)
+
+- Knob: vision only, check share kept (step 3).
+- Opponent: engine.ts at the same level, for its measured ratings.
+- Tolerance 30 Elo, 400 games, three rounds at most.

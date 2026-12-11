@@ -1,33 +1,33 @@
 import { expect, test } from "bun:test";
-import { engine, KIWIPETE, searched } from "./course.js";
+import { engine, ENGINE, START } from "./course.js";
 
-test("isCapture(): takes, en passant and promotions; not castling", () => {
+test("bench prints each position's nodes, then the total", () => {
   const e = engine();
-  const capture = (fen, uci) => e.read(`((pos) => isCapture(pos, legalMoves(pos)
-    .find((m) => moveToUci(m, false) === "${uci}")))(parseFen("${fen}"))`);
-  expect(capture(KIWIPETE, "e5f7")).toBe(true);
-  expect(capture(KIWIPETE, "a2a3")).toBe(false);
-  expect(capture(KIWIPETE, "e1g1")).toBe(false);
-  expect(capture("7k/8/8/3pP3/8/8/8/K7 w - d6 0 1", "e5d6")).toBe(true);
-  expect(capture("7k/P7/8/8/8/8/8/K7 w - - 0 1", "a7a8n")).toBe(true);
+  const lines = e.uci("bench 2");
+  expect(lines).toHaveLength(e.read("BENCH_FENS.length") + 1);
+  expect(lines[0]).toMatch(/^info string \d+ nodes  rnbqkbnr/);
+  expect(lines.at(-1)).toMatch(/^1975 nodes \d+ nps$/);
 });
 
-test("orderMoves(): captures first, each group in board order", () => {
+test("bench 3 has pencil's signature, 25841 nodes", () => {
   const e = engine();
-  e.run(`globalThis.pos = parseFen("${KIWIPETE}");
-    globalThis.moves = generateMoves(pos); globalThis.ordered = orderMoves(pos, moves)`);
-  expect(e.json("[...ordered].sort()")).toEqual(e.json("[...moves].sort()"));
-  expect(e.read("ordered === moves")).toBe(false);
-  const flags = e.json("ordered.map((m) => isCapture(pos, m))");
-  expect(flags).toEqual([...flags].sort((a, b) => b - a));
-  const index = (sq) => (sq.charCodeAt(0) - 97) + 8 * (Number(sq[1]) - 1);
-  const keys = e.json("ordered.map((m) => moveToUci(m, true))").map((uci, i) =>
-    [flags[i] ? 0 : 1, index(uci.slice(0, 2)), index(uci.slice(2, 4)), -"nbrq".indexOf(uci[4] ?? "")]);
-  const sorted = [...keys].sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]);
-  expect(keys).toEqual(sorted);
+  expect(e.uci("bench 3").at(-1)).toMatch(/^25841 nodes /);
+}, 60000);
+
+test("eval and key show what the engine sees", () => {
+  const e = engine();
+  expect(e.uci("position startpos", "eval", "key"))
+    .toEqual(["eval 0 (side to move)", "key 35"]);
+  expect(e.uci("position fen 4k3/8/8/8/8/8/8/3QK3 b - - 0 1", "eval")[0])
+    .toMatch(/^eval -\d+ \(side to move\)$/);
+  expect(e.uci("d").at(-1)).toStartWith("fen ");
+  expect(e.uci(`position fen ${START}`, "key")).toEqual(["key 35"]);
 });
 
-test("captures first cut kiwipete's depth 3 to under 6000 nodes", () => {
-  const e = engine();
-  expect(searched(e.uci(`position fen ${KIWIPETE}`, "go depth 3")).last.nodes).toBeLessThan(6000);
+// Pencil is read on phones, so no line may be wider than 80 columns.
+test("the engine's lines fit in 80 columns", async () => {
+  const lines = (await Bun.file(ENGINE).text()).split(/\r?\n/);
+  const wide = lines.map((line, i) => ({ line: i + 1, width: line.length }))
+    .filter(({ width }) => width > 80);
+  expect(wide).toEqual([]);
 });

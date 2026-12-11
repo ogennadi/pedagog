@@ -1,32 +1,28 @@
 import { expect, test } from "bun:test";
-import { engine, searched } from "./course.js";
+import { engine, START } from "./course.js";
 
-test("it finds a mate in one and calls it mate 1", () => {
+test("handKey(): each piece's code times its square's number, mod 97", () => {
   const e = engine();
-  const { bestmove, last } = searched(
-    e.uci("position fen 6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1", "go depth 3"));
-  expect(bestmove).toBe("d1d8");
-  expect(last.score).toBe("mate 1");
+  expect(e.read(`handKey(parseFen("${START}"))`)).toBe(35);
+  expect(e.read(`handKey(parseFen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"))`)).toBe(51);
+  // A lone white knight (code 2) on e4 (square 29): 58.
+  expect(e.read(`handKey(parseFen("8/8/8/8/4N3/8/8/8 w - - 0 1"))`)).toBe(58);
+  // A black king (code 14) on h8 (64): 896 mod 97 = 23.
+  expect(e.read(`handKey(parseFen("7k/8/8/8/8/8/8/8 w - - 0 1"))`)).toBe(23);
+  expect(e.read(`handKey(parseFen("8/8/8/8/8/8/8/8 w - - 0 1"))`)).toBe(0);
 });
 
-test("a sooner mate scores higher", () => {
+test("a move changes the key by code x (to - from)", () => {
   const e = engine();
-  expect(e.read("MATE - 1 > MATE - 3")).toBe(true);
-  const { last } = searched(
-    e.uci("position fen 7k/8/6K1/8/8/8/8/R7 w - - 0 1", "go depth 3"));
-  expect(last.score).toBe("mate 1");
+  // White pawn (1) e2 (13) to e4 (29): +16.
+  expect((e.read(`handKey(parseFen("${START}"))`) + 16) % 97).toBe(51);
 });
 
-test("a draw by the fifty-move rule scores 0, however far ahead", () => {
+test("glance(): key times seed, mod 97", () => {
   const e = engine();
-  const { last } = searched(e.uci("position fen 7k/8/8/8/8/8/8/KQ6 w - - 99 60", "go depth 1"));
-  expect(last.score).toBe("cp 0");
-});
-
-test("being mated scores mate -1", () => {
-  const e = engine();
-  // Black's only move, Kb8, walks into Rh8 mate: the third ply finds it.
-  const { last } = searched(
-    e.uci("position fen k7/8/1K6/8/8/8/8/7R b - - 0 1", "go depth 3"));
-  expect(last.score).toBe("mate -1");
+  expect(e.read("glance(75, 1)")).toBe(75);
+  expect(e.read("glance(75, 2)")).toBe(53);
+  expect(e.read("glance(2209, 1)")).toBe(75);
+  expect(e.read("LOOK_MOD")).toBe(97);
+  expect(e.read("SEED_MAX")).toBe(96);
 });

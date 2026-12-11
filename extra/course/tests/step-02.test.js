@@ -21,9 +21,15 @@ test("onBoard() spots the 64 squares among 128", () => {
 
 test("square names round-trip, a1 first", () => {
   const e = engine();
-  expect(e.read("SQUARES.every((sq) => parseSquare(squareName(sq)) === sq)")).toBe(true);
-  expect(e.read("squareName(SQUARES[0])")).toBe("a1");
-  expect(e.read("squareName(SQUARES[63])")).toBe("h8");
+  const names = Array.from({ length: 64 }, (_, i) => "abcdefgh"[i % 8] + (Math.floor(i / 8) + 1));
+  // Ranks 1 and 2 as "name square": a2 is 16, not 8, on the 0x88 board.
+  expect(e.json("SQUARES.slice(0, 16).map((sq) => squareName(sq) + ' ' + sq)"))
+    .toEqual(names.slice(0, 16).map((name, i) => `${name} ${i < 8 ? i : i + 8}`));
+  expect(e.json("SQUARES.map(squareName)")).toEqual(names);
+  // Each square whose name doesn't parse back to it: "sq name -> parsed".
+  expect(e.json(`SQUARES.filter((sq) => parseSquare(squareName(sq)) !== sq)
+    .map((sq) => sq + " " + squareName(sq) + " -> " + parseSquare(squareName(sq)))`))
+    .toEqual([]);
   expect(e.read("squareName(parseSquare('e4'))")).toBe("e4");
 });
 

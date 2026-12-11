@@ -1,32 +1,49 @@
 import { expect, test } from "bun:test";
-import { engine, KIWIPETE, START, searched, until } from "./course.js";
+import { engine, searched } from "./course.js";
 
-// Plain negamax, for checking alpha-beta's score: the same score, far
-// fewer nodes.
-const NEGAMAX = `globalThis.negamax = (pos, depth, ply) => {
-  if (ply > 0 && isDraw(pos)) return DRAW;
-  if (depth === 0) return evaluate(pos);
-  const moves = legalMoves(pos);
-  if (moves.length === 0) return inCheck(pos) ? -MATE + ply : DRAW;
-  return Math.max(...moves.map((m) => -negamax(makeLegalMove(pos, m), depth - 1, ply + 1)));
-}`;
-
-// Skill levels (step 31) overlook some checks even at the top level,
-// so from then on the score is no longer plain negamax's.
-test.if(until(30))("alpha-beta scores what negamax scores", () => {
+test("uci offers Skill_Level and Skill_Seed", () => {
   const e = engine();
-  e.run(NEGAMAX);
-  for (const [fen, depth] of [
-    [START, 3], [KIWIPETE, 2],
-    ["r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4", 3],
-    ["8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1", 4],
-  ]) {
-    const { last } = searched(e.uci(`position fen ${fen}`, `go depth ${depth}`));
-    expect([fen, last.score]).toEqual([fen, `cp ${e.read(`negamax(parseFen("${fen}"), ${depth}, 0)`)}`]);
+  const lines = e.uci("uci");
+  expect(lines).toContain("option name Skill_Level type spin default 10 min 1 max 10");
+  expect(lines).toContain("option name Skill_Seed type spin default 1 min 1 max 96");
+});
+
+test("skillFor() clamps the level and seed", () => {
+  const e = engine();
+  expect(e.json("skillFor(99, 500)"))
+    .toEqual({ depth: 6, vision: 97, checkVision: 80, level: 10, seed: 96 });
+  expect(e.json("skillFor(0, 0)"))
+    .toEqual({ depth: 0, vision: 0, checkVision: 0, level: 1, seed: 1 });
+});
+
+test("level 1 moves at random, the same way for the same seed", () => {
+  const e = engine();
+  for (const [seed, move] of [[1, "f2f4"], [2, "d2d3"], [3, "c2c3"], [7, "d2d4"]]) {
+    e.uci("setoption name Skill_Level value 1", `setoption name Skill_Seed value ${seed}`);
+    expect(searched(e.uci("position startpos", "go depth 3")).bestmove).toBe(move);
+    expect(searched(e.uci("position startpos", "go depth 3")).bestmove).toBe(move);
   }
 });
 
-test("alpha-beta searches depth 4 in a tenth of negamax's 206604 nodes", () => {
+test("level 1 still mates in one", () => {
   const e = engine();
-  expect(searched(e.uci("position startpos", "go depth 4")).last.nodes).toBeLessThan(20000);
+  e.uci("setoption name Skill_Level value 1");
+  expect(searched(e.uci("position fen 6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1", "go depth 3")).bestmove)
+    .toBe("d1d8");
 });
+
+test("each level searches to its own depth and ignores the clock", () => {
+  const e = engine();
+  for (const [level, depth, best] of [[2, 2, "b1c3"], [5, 3, "b1c3"]]) {
+    e.uci(`setoption name Skill_Level value ${level}`, "setoption name Skill_Seed value 1");
+    const { last, bestmove } = searched(e.uci("position startpos", "go wtime 10 btime 10"));
+    expect([level, last.depth, bestmove]).toEqual([level, depth, best]);
+  }
+});
+
+test("level 8, seed 1, plays e2e4 at depth 5 in 48935 nodes", () => {
+  const e = engine();
+  e.uci("setoption name Skill_Level value 8", "setoption name Skill_Seed value 1");
+  const { last, bestmove } = searched(e.uci("position startpos", "go"));
+  expect([last.depth, last.nodes, bestmove]).toEqual([5, 48935, "e2e4"]);
+}, 60000);
