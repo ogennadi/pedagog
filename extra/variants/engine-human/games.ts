@@ -21,7 +21,7 @@ const MIN_CLOCK = 30;
 const SLOW = new Set(["Blitz", "Rapid", "Classical", "Correspondence"]);
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
-const e = engine();
+const e = engine(resolve(import.meta.dir, "..", "engine-two-knob", "engine-two-knob.ts"));
 const chess = e.read(`({ parseFen, legalMoves, makeLegalMove, fromSq, toSq, promoType, moveType,
   typeOf, fileOf, rankOf, squareName, moveToUci, FLAG_CASTLE, PIECE_CHARS })`);
 

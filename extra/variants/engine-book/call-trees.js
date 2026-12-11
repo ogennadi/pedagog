@@ -145,4 +145,4 @@ export function withTrees(text) {
 }
 
 if (import.meta.main)
-  process.stdout.write(withTrees(readFileSync(resolve(dirname(import.meta.path), "..", "..", "..", "engine.ts"), "utf8")));
+  process.stdout.write(withTrees(readFileSync(resolve(dirname(import.meta.path), "..", "engine-two-knob", "engine-two-knob.ts"), "utf8")));

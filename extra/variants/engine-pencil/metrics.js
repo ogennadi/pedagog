@@ -13,8 +13,8 @@ const read = (path) => readFileSync(path, "utf8").replace(/\r\n/g, "\n");
 const parse = (name, text) => ts.createSourceFile(name, text, ts.ScriptTarget.ES2022, true);
 const lineCount = (text) => text.split("\n").length - 1;
 
-const pencil = read(resolve(here, "engine-pencil.ts"));
-const file = parse("engine-pencil.ts", pencil);
+const pencil = read(resolve(root, "engine.ts"));
+const file = parse("engine.ts", pencil);
 let constants = 0, numbers = 0;
 for (const statement of file.statements)
   if (ts.isVariableStatement(statement) && statement.declarationList.flags & ts.NodeFlags.Const)

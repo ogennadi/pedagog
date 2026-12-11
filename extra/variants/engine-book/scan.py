@@ -19,7 +19,7 @@ import pymupdf
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 UNSCAN = os.path.join(HERE, "unscan.js")
-ENGINE = os.path.join(ROOT, "engine.ts")
+ENGINE = os.path.join(ROOT, "extra", "variants", "engine-two-knob", "engine-two-knob.ts")
 FONT = "C:/Windows/Fonts/cambria.ttc"
 GREY = (0.33, 0.33, 0.33)
 MONO = 0.55  # a Consolas glyph's advance, in ems

@@ -1,5 +1,8 @@
 # Style ideas
 
+> engine.ts here means the engine before Pencil, kept as
+> `extra/variants/engine-two-knob/engine-two-knob.ts`.
+
 Working notes, 2026-11-17. Candidate playing styles for new Pedagog variants that a
 player can recognise from one game against an engine of about Maia-1900 strength (level 10).
 Already tried, so left out: Aggressive (checks, sacrifices, king tropism), Constrictor (space,

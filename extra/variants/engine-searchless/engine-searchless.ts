@@ -8,6 +8,9 @@
    the Zobrist keys (S3) and the UCI plumbing (S4) are engine.ts's;
    engine.ts's search, skill levels and evaluation are gone.
 
+   engine.ts here means the engine before Pencil, kept as
+   extra/variants/engine-two-knob/engine-two-knob.ts.
+
    Runs in Bun, which runs TypeScript directly
    (`bun extra/variants/engine-searchless/engine-searchless.ts`), or
    in a browser Web Worker, which gets this file with its types

@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 
 export const root = resolve(import.meta.dir, "..", "..", "..");
-export const enginePath = resolve(root, "engine.ts");
+export const enginePath = resolve(root, "extra", "variants", "engine-two-knob", "engine-two-knob.ts");
 export const engineLines = () => readFileSync(enginePath, "utf8").split(/\r?\n/);
 
 export const escape = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

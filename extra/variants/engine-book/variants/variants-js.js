@@ -20,7 +20,7 @@ export const VARIANT_FILES = {
 
 export function variantsJs() {
   const transpiler = new Bun.Transpiler({ loader: "ts", trimUnusedImports: false });
-  const files = [resolve(here, "..", "..", "..", "..", "engine.ts"),
+  const files = [resolve(here, "..", "..", "engine-two-knob", "engine-two-knob.ts"),
     ...Object.keys(VARIANT_FILES).map((file) => resolve(here, file))];
   const sources = files.map((file) => transpiler.transformSync(readFileSync(file, "utf8")));
   return [...sources, `addVariants([${Object.values(VARIANT_FILES).join(", ")}]);`].join("\n");

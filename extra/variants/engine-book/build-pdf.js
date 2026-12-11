@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 
 const here = import.meta.dir;
 const root = resolve(here, "..", "..", "..");
-const enginePath = resolve(root, "engine.ts");
+const enginePath = resolve(root, "extra", "variants", "engine-two-knob", "engine-two-knob.ts");
 const toolsDir = resolve(root, "extra", "tools");
 const notesPath = resolve(toolsDir, "print-notes.js");
 const printerPath = resolve(toolsDir, "print-engine.js");
@@ -327,7 +327,7 @@ function linkDefs(html, base = "") {`],
     + 'section.title h1.illum b { font: 148pt "Old English Text MT", serif; color: #000;\n'
     + "  border: 1.5pt solid #000; padding: 0 0.06em; margin-right: 0.04em; vertical-align: -0.1em; }"],
   // The edition on the title page: engine.ts's last commit, asked of the repo rather than the scratch tree.
-  ['"--", "engine.ts"], { cwd: root,', `"--", "engine.ts"], { cwd: ${JSON.stringify(root)},`],
+  ['"--", "extra/variants/engine-two-knob/engine-two-knob.ts"], { cwd: root,', `"--", "extra/variants/engine-two-knob/engine-two-knob.ts"], { cwd: ${JSON.stringify(root)},`],
   // think() and search() each start a page, so each is read whole.
   ['const long = group.length > PAGE_LINES', 'const solo = group.some((i) => /^(function think\\(|  search\\()/.test(lines[i]))\n'
     + '          ? " solo" : "";\n        const long = solo ? "" : group.length > PAGE_LINES'],
@@ -738,7 +738,7 @@ def main(`],
 ];
 
 // The data pages (data-sheets.js) read the tests; the variants' perft summary comes in with the noprose folder.
-const dataFiles = [["..", "..", "tests", "rules.test.js"]].map((p) => resolve(here, ...p));
+const dataFiles = [["..", "engine-two-knob", "rules.test.js"]].map((p) => resolve(here, ...p));
 
 buildBook({ notesPatches, printerPatches, notePagesPatches, dirs: dataFiles });
 

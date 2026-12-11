@@ -15,6 +15,9 @@
    as well as possible after that. See README.md beside this file
    for the design and the measurements.
 
+   engine.ts here means the engine before Pencil, kept as
+   extra/variants/engine-two-knob/engine-two-knob.ts.
+
    Based on engine-simplehuman-2knob.ts, itself based on engine.ts
    at commit 6ff3255 (2026-11-15, "Move code under src/; drop
    tsconfig.json").

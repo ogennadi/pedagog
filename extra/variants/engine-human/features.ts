@@ -28,11 +28,12 @@
 // are ignored). A move's score is the sum of its features' weights; a softmax over the legal
 // moves gives each one's probability.
 
+import { resolve } from "node:path";
 import { engine } from "../../tests/engine.js";
 import { lines } from "./testset.ts";
 import type { TestGame } from "./testset.ts";
 
-const e = engine();
+const e = engine(resolve(import.meta.dir, "..", "engine-two-knob", "engine-two-knob.ts"));
 export const chess = e.read(`({ parseFen, generateMoves, makeMove, legalMoves, makeLegalMove, fromSq, toSq,
   promoType, moveType, typeOf, index64, inCheck, parseSquare, moveToUci, FLAG_CASTLE, FLAG_EP,
   Search, skillFor, INF })`);

@@ -7,6 +7,9 @@
    The most interesting part, the search, comes first; the
    plumbing that makes it a program comes last.
 
+   engine.ts here means the engine before Pencil, kept as
+   extra/variants/engine-two-knob/engine-two-knob.ts.
+
    AGGRESSIVE VARIANT: engine.ts, the two-knob engine, with an
    attacking style and a quiescence search. Its pieces gather around
    the enemy king, middlegame material counts only a quarter, and at

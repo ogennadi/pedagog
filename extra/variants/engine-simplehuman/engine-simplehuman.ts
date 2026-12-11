@@ -7,6 +7,9 @@
    The most interesting part, the search, comes first; the
    plumbing that makes it a program comes last.
 
+   engine.ts here means the engine before Pencil, kept as
+   extra/variants/engine-two-knob/engine-two-knob.ts.
+
    SIMPLEHUMAN VARIANT: engine.ts with one skill knob instead of
    five. Every level searches the same depth and then plays out the
    captures (a quiescence search); a level only sets its vision, the

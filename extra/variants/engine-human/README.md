@@ -1,5 +1,8 @@
 # engine-human
 
+> engine.ts here means the engine before Pencil, kept as
+> `extra/variants/engine-two-knob/engine-two-knob.ts`.
+
 Work on a variant of Pedagog that plays the move a human of a given rating
 would play, with a hand-crafted evaluation (no neural network). Its data
 tools, training scripts and engine live here, together.

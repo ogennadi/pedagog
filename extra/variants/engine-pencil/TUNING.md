@@ -64,29 +64,40 @@ The knob is a level's `vision`; depth stays as it is. Its
 checkVision = round(vision x old checkVision / old vision).
 `captureVision` follows from `vision` in `skillFor`.
 
-Play each level against engine.ts at the same level, whose ratings
-are the "measured" column of `LEVEL_SETTINGS` (Maia-1900 = 1755):
+Maia-1900 (1755) is the only standard. Level 10 plays it; every
+other level plays the level above it, so the ratings hang from
+Maia in a chain. Work from the top down: a level placed against
+the one above must be replayed if that one's vision changes.
 
-    bun extra/tools/match.js L5 prev:L5 400 \
-      --engine path\to\pnew.ts --previous-engine engine.ts \
-      --concurrency 14 --tag pencil-L5-v90-a
+    bun extra/tools/match.js L10 maia-1900 400 \
+      --engine path\to\pnew.ts --concurrency 14 --tag pnew-L10-a
+    bun extra/tools/match.js L9 L10 400 \
+      --engine path\to\pnew.ts --concurrency 14 --tag pnew-L9-a
 
-- Count wins, draws and losses from the PGN: the JSON summary swaps
-  the draws and second-player wins.
-- rating = engine.ts's rating + 400 log10(score / (1 - score)).
-- A level passes within 30 Elo of its target. Otherwise change its
-  vision by (target - rating) / slope and play again. The slope is
-  about 12-19 Elo per 97th of vision (try 14 of
+Then fit every level at once from all the tags' PGNs (elo.js holds
+maia-1900 at 1755 by default):
+
+    bun extra/tools/elo.js --json extra\tools\out\pnew-elo.json \
+      extra\tools\out\pnew-L10-a.pgn extra\tools\out\pnew-L9-a.pgn ...
+
+- A level passes when its gap to the level above is within 30 Elo
+  of the targets' gap. Otherwise change its vision by
+  (target gap - gap) / slope and play again. The slope is about
+  12-19 Elo per 97th of vision (try 14 of
   `engine-simplehuman/README.md`: 1.1-1.8 Elo per 1024th), steepest
   at depth 5. Three rounds at most; pool a level's games once its
   vision stops changing.
+- Errors add down the chain: a 400-game link is about +-35 Elo
+  (95 %), so level 2's rating is about +-100. elo.js prints each
+  level's interval; report it with the rating. More games on a
+  link, or games two levels apart, narrow it.
 - match.js cannot resume. To make a long run safe to stop, play it
   in 100-game tags (`-a`, `-b`, ... each with its own `--seed`) and
   pool them; a stop loses one tag at most.
 - Level 1 (random) is never placed. Levels 2 and 10 are at full
   vision, where captures see everything whatever the formula, so
-  they need only a confirming match (level 10 against `maia-1900`,
-  depth 6, the slowest of all).
+  they need only a confirming match. Level 10's games (depth 6
+  against Maia) are the slowest of all.
 
 ### 4. Gates again
 
@@ -117,7 +128,7 @@ Then:
 
     bun extra/course/key.js --accept
     bun extra/course/run.js --key
-    bun extra/course/run.js 25 extra/variants/engine-pencil/engine-pencil.ts
+    bun extra/course/run.js 25 engine.ts
 
 ## Decisions so far
 
@@ -170,7 +181,8 @@ than their targets: step 3 is next.
 
 - Knob: vision only, check share kept (step 3); whole numbers out
   of 97, not multiples of 5, so a step is about 14 Elo, not 70.
-- Opponent: engine.ts at the same level, for its measured ratings;
+- Opponent: engine.ts (now engine-two-knob.ts) at the same level,
+  for its measured ratings;
   level 10 against maia-1900. 400 games each (100-game tags, seeds
   1-4), driven by `extra/tools/out/pencil-tune/tune.mjs` (not kept
   in git; it resumes from the tags' PGNs).
@@ -199,3 +211,11 @@ Gates (step 4) at the changed levels:
   less than people is the safe side. Fixing it would need depth 7
   (about 7 times slower) with lower visions.
 - L2, L4, L6 and L9 have not been scored against people.
+
+### Maia-1900 only (2026-12-11)
+
+Pencil became engine.ts; the old engine is
+`extra/variants/engine-two-knob/`. It is no longer a standard:
+step 3 now rates the levels in a chain from Maia-1900. The ratings
+in `LEVEL_SETTINGS` were measured the old way (above) and stand
+until the next retune.

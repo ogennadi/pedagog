@@ -1,4 +1,4 @@
-/// <reference path="../../../../engine.ts" />
+/// <reference path="../../engine-two-knob/engine-two-knob.ts" />
 /* King of the hill: chess, but a king that reaches d4, e4, d5 or e5
    wins at once. */
 

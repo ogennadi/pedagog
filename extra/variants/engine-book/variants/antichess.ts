@@ -1,4 +1,4 @@
-/// <reference path="../../../../engine.ts" />
+/// <reference path="../../engine-two-knob/engine-two-knob.ts" />
 /* Antichess: lose all your pieces, or be stalemated, to win. Taking is
    compulsory; the king is an ordinary piece (no check, and a pawn may
    promote to one). */

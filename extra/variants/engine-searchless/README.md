@@ -1,7 +1,8 @@
 # engine-searchless
 
 A variant of Pedagog that plays without searching and tries to be strong, not
-human-like: the target is to beat Maia-1900. It depends only on `engine.ts`
+human-like: the target is to beat Maia-1900. It depends only on
+`extra/variants/engine-two-knob/engine-two-knob.ts` (the engine before Pencil)
 and `extra/tools/engine-js.js`; its tools and data are its own.
 
 "Searchless" means no game tree: every legal move is scored on its own with a
@@ -39,7 +40,7 @@ The move weights, in order:
   (full strength, fixed depth), in the same format.
 - `concepts.ts` (81 named move concepts) and `strength.ts` (10 static reply
   checks) define the `strength` feature set; `features.ts` samples positions
-  and loads them; `engine-vm.js` runs `engine.ts` for its rules.
+  and loads them; `engine-vm.js` runs `engine-two-knob.ts` for its rules.
 - `train.ts` fits the 91 weights (a softmax over the legal moves, Adam).
 - `prune.ts` refits with fewer features (the reply checks alone, plus the N
   most useful concepts, or the concepts alone) and writes

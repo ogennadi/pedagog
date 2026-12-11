@@ -1,5 +1,8 @@
 # Constrictor tuning log
 
+> engine.ts here means the engine before Pencil, kept as
+> `extra/variants/engine-two-knob/engine-two-knob.ts`.
+
 Goal: a variant of Pedagog (`extra/variants/engine-constrictor/engine-constrictor.ts`) whose space-taking,
 constricting style you can *feel within a single game*, as with the Aggressive
 campaign (COLOPHON, Part III). `engine.ts` stays untouched.

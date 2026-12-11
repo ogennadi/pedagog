@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { engine } from "./engine.js";
+import { resolve } from "node:path";
+import { engine as engineAt } from "../../tests/engine.js";
+
+// The engine.ts before Pencil, which the engine book and search-think still read.
+const engine = () => engineAt(resolve(import.meta.dir, "engine-two-knob.ts"));
 
 // Each test loads its own position into `globalThis.pos` and passes it to
 // the engine's functions explicitly.
@@ -224,9 +228,9 @@ test("the engine plays one plain style with no Aggressive option", () => {
   expect(e.output.at(-1)).toBe("bestmove d1d8");
 });
 
-// engine.ts is read on phones, so no line may be wider than 80 columns.
-test("engine.ts lines fit in 80 columns", async () => {
-  const path = new URL("../../engine.ts", import.meta.url);
+// engine-two-knob.ts is read on phones, so no line may be wider than 80 columns.
+test("engine-two-knob.ts lines fit in 80 columns", async () => {
+  const path = new URL("./engine-two-knob.ts", import.meta.url);
   const lines = (await Bun.file(path).text()).split(/\r?\n/);
   const wide = lines
     .map((line, i) => ({ line: i + 1, width: line.length }))

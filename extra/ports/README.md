@@ -1,5 +1,9 @@
 # Porting Pedagog to another language
 
+> This brief was written for the engine before Pencil, kept as
+> `extra/variants/engine-two-knob/engine-two-knob.ts`: port that file (and compare with
+> it), or revise the brief for the new engine.ts.
+
 The brief given to each port. Ports live in `extra\ports\<lang>\`, which Git ignores
 (all but this file and the report template): they are exercises, not part of the
 engine.

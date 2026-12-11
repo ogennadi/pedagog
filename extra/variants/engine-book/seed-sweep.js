@@ -26,7 +26,7 @@ const openings = [sweep[0], ...[7, 61, 101].map((o) => run(`L3-skill0-open${o}`)
 const { createContext, runInContext } = await import("node:vm");
 const { engineJs } = await import(resolve(here, "..", "..", "tools", "engine-js.js"));
 const context = createContext({ performance: { now: () => 0 }, console: { log() {} } });
-runInContext(engineJs(resolve(here, "..", "..", "..", "engine.ts")), context);
+runInContext(engineJs(resolve(here, "..", "engine-two-knob", "engine-two-knob.ts")), context);
 const c = runInContext("({ parseFen, think, skillFor, limitsFor, BENCH_FENS, moveToUci })", context);
 const moves = (level, seed) => c.BENCH_FENS.map((fen) => {
   const pos = c.parseFen(fen);

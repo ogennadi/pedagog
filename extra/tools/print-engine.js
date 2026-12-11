@@ -17,7 +17,7 @@ import { notes } from "./print-notes.js";
 
 const root = resolve(import.meta.dir, "..", "..");
 const outDir = resolve(root, "print");
-const source = readFileSync(resolve(root, "engine.ts"), "utf8").replace(/\r\n/g, "\n");
+const source = readFileSync(resolve(root, "extra", "variants", "engine-two-knob", "engine-two-knob.ts"), "utf8").replace(/\r\n/g, "\n");
 const lines = source.replace(/\n$/, "").split("\n");
 
 // The page: Letter, or a book page with smaller code (80 columns must fit) and the note pages scaled down to keep
@@ -375,7 +375,7 @@ function titlePage() {
     i > 0 && /^\/\* =+/.test(lines[i - 1]));
   const rows = toc.map((t) => `<tr><td class="sid">${t.id}</td><td><a href="#${t.id}">${escape(t.name)}</a></td>` +
     `<td class="about"><a href="#${t.id}">${escape(t.about)}</a></td><td class="at"><a href="#${t.id}">${startLine(t.id)}</a></td></tr>`).join("\n");
-  const commit = spawnSync("git", ["log", "-1", "--format=%h %cs", "--", "engine.ts"], { cwd: root, encoding: "utf8" })
+  const commit = spawnSync("git", ["log", "-1", "--format=%h %cs", "--", "extra/variants/engine-two-knob/engine-two-knob.ts"], { cwd: root, encoding: "utf8" })
     .stdout.trim();
   const [hash, day] = commit.split(" ");
   const monthYear = new Date(`${day}T12:00:00`).toLocaleString("en-US", { month: "long", year: "numeric" });

@@ -1,5 +1,8 @@
 # engine-habits
 
+> engine.ts here means the engine before Pencil, kept as
+> `extra/variants/engine-two-knob/engine-two-knob.ts`.
+
 A style variant that plays like **VBKN**, GM Aman Hambleton's account in ChessBrah's "Building
 Habits" speedrun (chess.com, about 400 to 1900). First, what his games show; then the engine,
 `engine-habits.ts` (based on `engine-simplehuman-2knob.ts`), its tuning, and its strength. So

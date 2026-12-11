@@ -1,4 +1,4 @@
-/// <reference path="../../../../engine.ts" />
+/// <reference path="../../engine-two-knob/engine-two-knob.ts" />
 /* Horde: white's 36 pawns, and no king, against black's army. A side
    with no pieces left loses. White's pawns on the first rank may also
    step two squares (with no en passant after it). */

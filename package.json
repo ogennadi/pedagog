@@ -10,7 +10,7 @@
     "check": "tsc --noEmit --strict --target ES2022 --lib ES2022 --erasableSyntaxOnly --noUnusedLocals --noUnusedParameters engine.ts",
     "web": "bun extra/tools/serve.js",
     "build": "bun extra/tools/build.js",
-    "test": "bun test extra/tests/rules.test.js extra/tests/book.test.js",
+    "test": "bun test extra/tests/book.test.js extra/variants/engine-two-knob/rules.test.js && bun extra/course/run.js 25 engine.ts",
     "course": "bun extra/course/run.js",
     "match": "bun extra/tools/match.js",
     "elo": "bun extra/tools/elo.js",

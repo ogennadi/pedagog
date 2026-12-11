@@ -179,7 +179,7 @@ openings (${ref("seeds")} plays four orders). <code>--book none</code> starts ev
 
   // ---- The perft suites: what checks the move generator, and against whose counts.
   function perftSuites() {
-    const tests = [...read("extra", "tests", "rules.test.js").matchAll(/\["([^"]+)", (\d+), (\d+)\],/g)]
+    const tests = [...read("extra", "variants", "engine-two-knob", "rules.test.js").matchAll(/\["([^"]+)", (\d+), (\d+)\],/g)]
       .map((m) => ({ fen: m[1], depth: Number(m[2]), nodes: Number(m[3]) }));
     const diff = read("extra", "tools", "uci-diff.js");
     const diffPerfts = (diff.match(/"perft \d+"/g) ?? []).length;

@@ -7,6 +7,9 @@
    The most interesting part, the search, comes first; the
    plumbing that makes it a program comes last.
 
+   engine.ts here means the engine before Pencil, kept as
+   extra/variants/engine-two-knob/engine-two-knob.ts.
+
    CONSTRICTOR VARIANT: engine.ts, the two-knob engine, with a
    constricting style and a quiescence search. It takes away the
    enemy pieces' safe squares, rolls safe pawns up the board, wedged

@@ -1,6 +1,6 @@
 // Builds the course's answer key, extra/course/key/step-NN.ts, and the
 // starters, extra/course/starter/step-NN.ts, from
-// engine-pencil.ts, the step manifest (steps.js) and the earlier versions
+// engine.ts (Pencil), the step manifest (steps.js) and the earlier versions
 // of declarations (overrides/step-NN.ts).
 //
 //   bun extra/course/key.js           build the key and starters, then check
@@ -22,7 +22,7 @@ import ts from "typescript";
 import { STEPS, TITLE } from "./steps.js";
 
 const here = dirname(import.meta.path);
-export const PENCIL = resolve(here, "..", "variants", "engine-pencil", "engine-pencil.ts");
+export const PENCIL = resolve(here, "..", "..", "engine.ts");
 const OVERRIDES = resolve(here, "overrides");
 const KEY = resolve(here, "key");
 const STARTER = resolve(here, "starter");
@@ -104,7 +104,7 @@ export function build() {
     .filter(({ id }) => addedAt.get(id) <= n)
     .map(({ id, text }) => textAt(id, text, n))
     .join("") + (n === STEPS.length ? pencil.tail : "\n"));
-  if (texts.at(-1) !== pencil.text) problems.push(`step ${STEPS.length} is not identical to engine-pencil.ts`);
+  if (texts.at(-1) !== pencil.text) problems.push(`step ${STEPS.length} is not identical to engine.ts`);
 
   const starters = new Map();
   for (const { n, adds = [], fills } of STEPS) {

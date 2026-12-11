@@ -1,5 +1,8 @@
 # engine-simplehuman
 
+> engine.ts here means the engine before Pencil, kept as
+> `extra/variants/engine-two-knob/engine-two-knob.ts`.
+
 engine.ts with one skill knob instead of five. The brief: fewer knobs to tune, all of them acting
 in one place, while level 10 keeps (or beats) engine.ts's move-matching score and stays about as
 strong as Maia-1900; levels 2-9 only roughly spaced.

@@ -13,7 +13,7 @@ const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").repla
 const thousands = (n) => n.toLocaleString("en-US");
 
 export function notes(root, lines) {
-  const enginePath = resolve(root, "engine.ts");
+  const enginePath = resolve(root, "extra", "variants", "engine-two-knob", "engine-two-knob.ts");
   const engineSource = readFileSync(enginePath, "utf8");
   const engine = (input, args = []) => cached("engine", [engineSource, args, input], () => {
     const run = spawnSync(process.execPath, [enginePath, ...args], { input, encoding: "utf8" });

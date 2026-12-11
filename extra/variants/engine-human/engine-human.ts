@@ -11,6 +11,9 @@
    are engine.ts's. Everything below is engine.ts but for section
    S2b and the call to it at the top of think().
 
+   engine.ts here means the engine before Pencil, kept as
+   extra/variants/engine-two-knob/engine-two-knob.ts.
+
    Runs in Bun, which runs TypeScript directly (`bun engine.ts`), or
    in a browser Web Worker. Browsers cannot run TypeScript, so the
    web app gets engine.js, this file with its types removed

@@ -85,6 +85,11 @@ played (and so needs a retune).
   top objective, for a gate the playtest says isn't needed. Watch
   mates in one in later games; if level 10 never misses or allows
   a simple one, revisit the hanging piece.
+- **2026-12-11, Pencil became engine.ts** (play: no; bench 5
+  unchanged, 1355538 nodes). The old engine.ts moved to
+  `extra/variants/engine-two-knob/`, its users with it.
+  `bun run test` now runs the course's 25 steps against engine.ts.
+  TUNING.md's step 3 now rates the levels from Maia-1900 alone.
 
 ## Still to try
 
@@ -177,11 +182,11 @@ Options that no other option beats on every objective:
 Refit, passed pawns and bishop pair are dominated: they cost
 numbers or lines and gain nothing measurable.
 
-## Before Pencil can replace engine.ts
+## Pencil is engine.ts
 
-Not part of stability, but listed so it isn't forgotten:
-
-- engine.ts's users of what Pencil dropped or changed: the Rules
-  layer and UCI_Variant (search-think's KOTH and Duck), mix32 and
-  positionKey, the tapered evaluation (engine-book, search-think,
-  extra/ports).
+Since 2026-12-11 Pencil is the root engine.ts. The engine before it
+is `extra/variants/engine-two-knob/engine-two-knob.ts`, unchanged,
+with its tests (`rules.test.js`). Everything that needs what Pencil
+dropped (the Rules layer and UCI_Variant, mix32 and positionKey,
+the tapered evaluation) reads that file: the engine book,
+search-think, engine-human, engine-searchless's VM and the ports.

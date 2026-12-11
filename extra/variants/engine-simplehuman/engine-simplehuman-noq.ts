@@ -7,6 +7,9 @@
    The most interesting part, the search, comes first; the
    plumbing that makes it a program comes last.
 
+   engine.ts here means the engine before Pencil, kept as
+   extra/variants/engine-two-knob/engine-two-knob.ts.
+
    SIMPLEHUMAN VARIANT, NO QUIESCENCE: engine-simplehuman.ts without
    its quiescence search, so its search is engine.ts's own: every
    level searches the same depth and judges each leaf as it stands. A

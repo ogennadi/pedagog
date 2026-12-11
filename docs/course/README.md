@@ -1,7 +1,7 @@
 # Build Pedagog Pencil in 25 steps
 
 A course that rebuilds
-[engine-pencil.ts](../../extra/variants/engine-pencil/engine-pencil.ts),
+[engine.ts](../../engine.ts) (Pedagog Pencil),
 the engine you can play by hand, from an empty file. It works like a
 Bible-in-a-year plan. Each step is small and has its own tests. When the
 tests pass you move on. After step 25 your file *is* Pedagog Pencil.
@@ -627,7 +627,7 @@ finish `uciCommand`.
   `eval N (side to move)` and `key` prints `key N`, the hand key.
 - Your file should now match Pencil exactly:
   `git diff --no-index extra/course/work/engine.ts
-  extra/variants/engine-pencil/engine-pencil.ts`.
+  engine.ts`.
 
 **From memory:** why a node count makes a better signature than a
 time.
