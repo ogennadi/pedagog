@@ -8,12 +8,12 @@ test("uci offers Skill_Level and Skill_Seed", () => {
   expect(lines).toContain("option name Skill_Seed type spin default 1 min 1 max 96");
 });
 
-test("skillFor() clamps the level and seed", () => {
+test("skillFor() clamps the level and wraps the seed", () => {
   const e = engine();
   expect(e.json("skillFor(99, 500)"))
-    .toEqual({ depth: 6, vision: 97, checkVision: 80, level: 10, seed: 96 });
+    .toEqual({ depth: 6, vision: 97, checkVision: 86, level: 10, captureVision: 97, seed: 20 });
   expect(e.json("skillFor(0, 0)"))
-    .toEqual({ depth: 0, vision: 0, checkVision: 0, level: 1, seed: 1 });
+    .toEqual({ depth: 0, vision: 0, checkVision: 0, level: 1, captureVision: 0, seed: 96 });
 });
 
 test("level 1 moves at random, the same way for the same seed", () => {
@@ -34,16 +34,16 @@ test("level 1 still mates in one", () => {
 
 test("each level searches to its own depth and ignores the clock", () => {
   const e = engine();
-  for (const [level, depth, best] of [[2, 2, "b1c3"], [5, 3, "b1c3"]]) {
+  for (const [level, depth, best] of [[2, 2, "b1c3"], [5, 3, "g1f3"]]) {
     e.uci(`setoption name Skill_Level value ${level}`, "setoption name Skill_Seed value 1");
     const { last, bestmove } = searched(e.uci("position startpos", "go wtime 10 btime 10"));
     expect([level, last.depth, bestmove]).toEqual([level, depth, best]);
   }
 });
 
-test("level 8, seed 1, plays e2e4 at depth 5 in 48935 nodes", () => {
+test("level 8, seed 1, plays b2b3 at depth 5 in 80596 nodes", () => {
   const e = engine();
   e.uci("setoption name Skill_Level value 8", "setoption name Skill_Seed value 1");
   const { last, bestmove } = searched(e.uci("position startpos", "go"));
-  expect([last.depth, last.nodes, bestmove]).toEqual([5, 48935, "e2e4"]);
+  expect([last.depth, last.nodes, bestmove]).toEqual([5, 80596, "b2b3"]);
 }, 60000);

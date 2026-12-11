@@ -564,10 +564,10 @@ repeatable.
   { depth: 3, vision: 80, checkVision: 50 },  //  4
   { depth: 3, vision: 90, checkVision: 60 },  //  5
   { depth: 3, vision: 95, checkVision: 65 },  //  6
-  { depth: 4, vision: 90, checkVision: 65 },  //  7
+  { depth: 4, vision: 93, checkVision: 67 },  //  7
   { depth: 5, vision: 90, checkVision: 70 },  //  8
   { depth: 5, vision: 95, checkVision: 75 },  //  9
-  { depth: 6, vision: 97, checkVision: 80 },  // 10
+  { depth: 6, vision: 97, checkVision: 86 },  // 10
   ```
 
 - `skillFor(level, seed)` clamps the level to 1..10 and wraps the
@@ -583,7 +583,7 @@ repeatable.
 - `overlookedRootMoves` returns the unseen root moves, or none if
   every move is unseen. The search skips those at the root.
 - Below the root, `seesMove` decides at every node, at every level.
-  Even level 10 misses some checks (its `checkVision` is 80). An
+  Even level 10 misses some checks (its `checkVision` is 86). An
   unseen move still counts as legal, so it is never mate. If every
   legal move goes unseen, the node scores `evaluate`.
 - Level 1 takes a mate in one if there is one. Otherwise it plays
@@ -620,8 +620,8 @@ finish `uciCommand`.
 - Search each position at full strength (level `SKILL_MAX`) to the
   given depth, `bench N`'s N or `BENCH_DEPTH`. For each, print
   `info string 1234 nodes  FEN` (two spaces). End with the total, as
-  `25841 nodes 51682 nps`.
-- `bench 3` should total 25841. If it doesn't, your search visits
+  `24609 nodes 49218 nps`.
+- `bench 3` should total 24609. If it doesn't, your search visits
   nodes in a different order from Pencil's.
 - Two last commands show what the engine sees: `eval` prints
   `eval N (side to move)` and `key` prints `key N`, the hand key.

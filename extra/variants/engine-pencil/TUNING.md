@@ -166,8 +166,35 @@ Measured (step 2, 100 games, old -> new, times people's rate):
 The levels now blunder less, so levels 3-9 are probably stronger
 than their targets: step 3 is next.
 
-### Retune (not started)
+### Retune (2026-12-10)
 
-- Knob: vision only, check share kept (step 3).
-- Opponent: engine.ts at the same level, for its measured ratings.
-- Tolerance 30 Elo, 400 games, three rounds at most.
+- Knob: vision only, check share kept (step 3); whole numbers out
+  of 97, not multiples of 5, so a step is about 14 Elo, not 70.
+- Opponent: engine.ts at the same level, for its measured ratings;
+  level 10 against maia-1900. 400 games each (100-game tags, seeds
+  1-4), driven by `extra/tools/out/pencil-tune/tune.mjs` (not kept
+  in git; it resumes from the tags' PGNs).
+- Tolerance 30 Elo, three rounds at most.
+
+Result (rating / target):
+
+- Unchanged and within 30: L2 949/945, L3 1068/1046, L4 1153/1148,
+  L5 1222/1249, L6 1329/1350, L8 1528/1553, L9 1654/1654.
+- L7: vision 90 -> 93 (check 65 -> 67): 1407 -> 1468/1451.
+- L10: full vision already, so its check vision was the knob:
+  80 -> 1695, 97 -> 1879, 86 -> 1765/1755. About 11 Elo per 97th,
+  steep because a missed check is often a missed mate.
+
+The looks fix made the levels blunder less but hardly changed
+their strength: only L7 and L10 moved.
+
+Gates (step 4) at the changed levels:
+
+- L7, bin 1500: blunders 1.29, mates in one allowed 0.97, missed
+  1.17. Passes.
+- L10, bin 1800: blunders 0.92, mates in one allowed 0.29, missed
+  0.50 (of 27). Fails low: it makes fewer mistakes than 1800-rated
+  people, and lowering check vision to add them costs strength
+  (80 was already 60 Elo short). Left as is, for the owner to
+  decide.
+- L2, L4, L6 and L9 have not been scored against people.

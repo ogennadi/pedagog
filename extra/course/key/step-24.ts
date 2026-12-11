@@ -315,22 +315,24 @@ const DEFAULT_SEED = 1;              // Skill_Seed's default: look = key
 
 /* Each level's depth, in plies, and its visions, out of 97: a move
    whose look (0..96) is below the vision is noticed, so 97 notices
-   everything. A check has its own vision. The visions are engine.ts's
-   (out of 1024) brought to 97ths and rounded to 5; the ratings are
-   engine.ts's target and measured (Maia-1900 = 1755). Level n is at
-   index n - 1; level 1, the random mover, ignores its settings. */
+   everything. A check has its own vision. The visions began as
+   engine.ts's (out of 1024) brought to 97ths and were then tuned
+   (TUNING.md). The ratings are the target and Pencil's measured
+   one: against engine.ts at the same level, level 10 against
+   Maia-1900 (1755). Level n is at index n - 1; level 1, the random
+   mover, ignores its settings. */
 const LEVEL_SETTINGS: readonly LevelSettings[] = [
   //                                        level  target  measured
   { depth: 0, vision:  0, checkVision:  0 },  //  1
   { depth: 2, vision: 97, checkVision: 50 },  //  2    945     949
-  { depth: 3, vision: 75, checkVision: 45 },  //  3   1046    1067
-  { depth: 3, vision: 80, checkVision: 50 },  //  4   1148    1134
-  { depth: 3, vision: 90, checkVision: 60 },  //  5   1249    1236
-  { depth: 3, vision: 95, checkVision: 65 },  //  6   1350    1338
-  { depth: 4, vision: 90, checkVision: 65 },  //  7   1451    1444
-  { depth: 5, vision: 90, checkVision: 70 },  //  8   1553    1548
-  { depth: 5, vision: 95, checkVision: 75 },  //  9   1654    1663
-  { depth: 6, vision: 97, checkVision: 80 },  // 10   1755    1735
+  { depth: 3, vision: 75, checkVision: 45 },  //  3   1046    1068
+  { depth: 3, vision: 80, checkVision: 50 },  //  4   1148    1153
+  { depth: 3, vision: 90, checkVision: 60 },  //  5   1249    1222
+  { depth: 3, vision: 95, checkVision: 65 },  //  6   1350    1329
+  { depth: 4, vision: 93, checkVision: 67 },  //  7   1451    1468
+  { depth: 5, vision: 90, checkVision: 70 },  //  8   1553    1528
+  { depth: 5, vision: 95, checkVision: 75 },  //  9   1654    1654
+  { depth: 6, vision: 97, checkVision: 86 },  // 10   1755    1765
 ];
 
 /** A level's three knobs. */

@@ -25,8 +25,8 @@ test.if(until(18))("negamax visits every node: 1 + 20 + 400 to depth 2", () => {
 test("it finds a mate in one and calls it mate 1", () => {
   const e = engine();
   const { bestmove, last } = searched(
-    e.uci("position fen 6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1", "go depth 3"));
-  expect(bestmove).toBe("d1d8");
+    e.uci("position fen 6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1", "go depth 3"));
+  expect(bestmove).toBe("a1a8");
   expect(last.score).toBe("mate 1");
 });
 

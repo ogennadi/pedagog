@@ -1,10 +1,8 @@
 # Is Pencil's design stable?
 
-**Status: candidate, awaiting the owner's go-ahead. Don't tune
-yet.** Every candidate below is done; tune once no new one turns
-up. Tuning (TUNING.md) costs
-hours of games and is undone by any later change to how Pencil
-plays, so it waits until this file says the design is stable.
+**Status: stable, tuned 2026-12-10.** Change Pencil only for bugs:
+a change to how it plays undoes the tuning (TUNING.md), which costs
+hours of games. A new candidate below reopens the design.
 
 ## What stable means
 
@@ -78,6 +76,9 @@ played (and so needs a retune).
   (the split). pencil 1507, declarations 156, named constants 48,
   numbers 173, 25 steps, 10 override files, 20 earlier versions,
   584 override lines, 2091 learner lines.
+- **2026-12-10, tuned** (play: yes). L7 vision 93 (check 67), L10
+  check vision 86; every level within 30 Elo (TUNING.md). L10 makes
+  fewer mistakes than people (the gates' low side).
 
 ## Still to try
 
@@ -90,7 +91,6 @@ tests; "play: yes" must come before tuning.
 
 Not part of stability, but listed so it isn't forgotten:
 
-- Levels tuned (TUNING.md), with the course numbers updated.
 - engine.ts's users of what Pencil dropped or changed: the Rules
   layer and UCI_Variant (search-think's KOTH and Duck), mix32 and
   positionKey, the tapered evaluation (engine-book, search-think,
