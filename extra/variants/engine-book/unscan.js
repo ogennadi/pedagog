@@ -40,10 +40,13 @@ export function readPage(text) {
 }
 
 // The gutter holds a line number or nothing. With the columns kept, it is the first six; where the scan lost
-// them, a number that starts the line (no line of the engine starts with one) and the space after it.
+// them, a number that starts the line (no line of the engine starts with one) and the space after it. On Letter
+// the number is printed again at the right margin; it goes too (no line of the engine ends with its own number).
 function ungutter(line) {
-  if (/^[ \d]*$/.test(line.slice(0, GUTTER))) return line.slice(GUTTER);
-  return line.replace(/^\s*\d{1,4}\s+/, "");
+  const kept = /^[ \d]*$/.test(line.slice(0, GUTTER));
+  const number = kept ? line.slice(0, GUTTER).trim() : /^\s*(\d{1,4})\s/.exec(line)?.[1] ?? "";
+  const code = kept ? line.slice(GUTTER) : line.replace(/^\s*\d{1,4}\s+/, "");
+  return number === "" ? code : code.replace(new RegExp(`(^|\\s+)${number}$`), "");
 }
 
 const trimBlank = (lines) => {

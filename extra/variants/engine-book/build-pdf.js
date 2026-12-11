@@ -309,11 +309,15 @@ function linkDefs(html, base = "") {`],
   ['import { callTreeCss, callTreeHtml } from "../variants/engine-book/call-tree-html.js";',
     'import { callTreeCss, callTreeHtml } from "../variants/engine-book/call-tree-html.js";\n'
     + 'import { engineAppendix } from "../variants/engine-book/appendix/engines-appendix.js";\n'
-    + "const appendix = engineAppendix();"],
-  ["<style>${CSS}</style></head><body>", "<style>${CSS}${appendix.css}</style></head><body>"],
-  ["${withNotes ? listingsIndex(pages)", "${appendix.html}\n${withNotes ? listingsIndex(pages)"],
+    + "const appendix = engineAppendix();\n"
+    + 'import { studyAppendix } from "../variants/engine-book/appendix/study-appendix.js";\n'
+    + "const study = studyAppendix();"],
+  ["<style>${CSS}</style></head><body>", "<style>${CSS}${appendix.css}${study.css}</style></head><body>"],
+  ["${withNotes ? listingsIndex(pages)", "${appendix.html}\n${study.html}\n${withNotes ? listingsIndex(pages)"],
   ['<tr><td></td><td><a href="#listings">Listings</a>', '<tr><td></td><td><a href="#appendix">Appendix</a></td>'
     + '<td class="about"><a href="#appendix">Chal, Gaia, Lc0/Maia, Patricia, Sapeli, Stockfish</a></td><td></td></tr>\n'
+    + '<tr><td class="sid"><a href="#worked-examples">E</a></td><td><a href="#worked-examples">Worked Examples</a></td>'
+    + '<td class="about"><a href="#worked-examples">search() and think() traced on real positions; evaluate() by hand</a></td><td></td></tr>\n'
     + '<tr><td></td><td><a href="#listings">Listings</a>'],
   // The sideways draft's illuminated title: a boxed blackletter P, then "edagog" in Centaur.
   ['"<h1>P&#8202;E&#8202;D&#8202;A&#8202;G&#8202;O&#8202;G</h1>"', '`<h1 class="illum"><b>P</b>edagog</h1>`'],
@@ -324,6 +328,40 @@ function linkDefs(html, base = "") {`],
     + "  border: 1.5pt solid #000; padding: 0 0.06em; margin-right: 0.04em; vertical-align: -0.1em; }"],
   // The edition on the title page: engine.ts's last commit, asked of the repo rather than the scratch tree.
   ['"--", "engine.ts"], { cwd: root,', `"--", "engine.ts"], { cwd: ${JSON.stringify(root)},`],
+  // think() and search() each start a page, so each is read whole.
+  ['const long = group.length > PAGE_LINES', 'const solo = group.some((i) => /^(function think\\(|  search\\()/.test(lines[i]))\n'
+    + '          ? " solo" : "";\n        const long = solo ? "" : group.length > PAGE_LINES'],
+  ['parts.push(`<pre class="code${long}">', 'parts.push(`<pre class="code${long}${solo}">'],
+  // A Step comment ("// Step N." and the // lines under it) in black, "Step N." bold, a rule above it from its
+  // indent to the right edge (on Letter, to just short of the right-hand line number): no fill, so the grey boxes
+  // of defined names stay the only highlight.
+  // On Letter, every line is numbered, in the gutter and again right-aligned at the right margin, so a line's
+  // number is in reach from either end. The page holds 104 Consolas columns (7.2in at 9pt); the right number takes
+  // columns 100-103. Reading a page back, unscan.js and note-pages.py drop it.
+  ...(LETTER ? [['  const gutter = number % 5 === 0 ? String(number).padStart(4) : "    ";',
+    "  const gutter = String(number).padStart(4);"]] : []),
+  ['  return `<span class="ln" id="L${index + 1}">${gutter}</span>  ${html}`;',
+    '  const used = STEP.test(text) ? RIGHT - 2 : 6 + text.length;\n'
+    + '  const right = RIGHT ? `${" ".repeat(RIGHT - used)}<span class="ln">${String(number).padStart(4)}</span>` : "";\n'
+    + '  return `<span class="ln" id="L${index + 1}">${gutter}</span>  ${stepComment(index, html)}${right}`;'],
+  ["function codeLine(index) {", `const STEP = /^\\s*\\/\\/ Step \\d+\\./;
+const RIGHT = ${LETTER ? 100 : 0};
+function stepComment(index, html) {
+  let k = index;
+  while (k >= 0 && /^\\s*\\/\\//.test(lines[k]) && !STEP.test(lines[k])) k--;
+  if (k < 0 || !STEP.test(lines[k]) || !/^\\s*\\/\\//.test(lines[index])) return html;
+  const first = k === index, indent = lines[index].length - lines[index].trimStart().length;
+  const rule = RIGHT ? (RIGHT - 2 - indent - 6) + "ch" : "calc(100% - " + (indent + 6) + "ch)";
+  return html.replace(/<span class="cm">(\\/\\/ (Step \\d+\\.)?)/, (m, mark, step) =>
+    \`<span class="cm step\${first ? " first" : ""}"\${first ? \` style="width: \${rule}"\` : ""}>\`
+    + (step ? \`// <b>\${step}</b>\` : mark));
+}
+function codeLine(index) {`],
+  ["pre.code.two { break-before: page; }", `pre.code.two { break-before: page; }
+pre.code.solo { break-before: page; break-inside: avoid; }
+.cm.step { color: #000; }
+.cm.step b { font-weight: bold; font-style: normal; }
+.cm.step.first { display: inline-block; border-top: 0.6pt solid #000; }`],
 ];
 // And for note-pages.py: a link lands about an inch above its line, so the viewer's toolbar does not hide it.
 const NOTE_PAGES_PATCHES = [
@@ -335,6 +373,17 @@ const NOTE_PAGES_PATCHES = [
   ['        if order[p][0] != "blank":\n            number(target[p], p + 1, font)',
     '        if order[p][0] == "note" or order[p][0] == "code" and is_index(source[order[p][1]]):\n'
     + "            number(target[p], p + 1, font)"],
+  // A line's number at the right margin (Letter) is not text after the code: a page's last line is still
+  // found in the source, and the page still ends in code.
+  ["                (rows if code else other).append((y, text))",
+    '                if line["spans"][0]["font"].startswith("Consolas") and line["bbox"][0] >= 60 and text.strip().isdigit():\n'
+    + "                    continue\n"
+    + "                (rows if code else other).append((y, text))"],
+  ["if 0 < m <= len(lines) and lines[m - 1].strip() in shown]",
+    'if 0 < m <= len(lines)\n'
+    + '                   and lines[m - 1].strip() in shown | {re.sub(rf"\\s+{m}$", "", s) for s in shown}]'],
+  ['        code = lambda x, span: span["font"].startswith("Consolas") and x < left + 3',
+    '        code = lambda x, span: span["font"].startswith("Consolas") and (x < left + 3 or span["text"].strip().isdigit())'],
 ];
 // Multi-line patches are written with \n; they match a CRLF file with its own line endings.
 const patched = (text, patches) => patches.reduce((t, [rawFrom, to]) => {
@@ -365,7 +414,7 @@ export function buildBook({
     copyIn(resolve(root, "extra", "web", "vendor", "pieces"));
     copyIn(resolve(root, "extra", "web", "vendor", "chess.mjs"));
     copyIn(resolve(root, "extra", "variants", "engine-classic", "engine-classic.ts"));
-    [here, ...dirs].forEach((dir) => copyIn(dir, (path) => !path.endsWith(".pdf")));
+    [here, resolve(here, "..", "search-think"), ...dirs].forEach((dir) => copyIn(dir, (path) => !path.endsWith(".pdf")));
     copyFileSync(enginePath, staged(enginePath));
     const notes = readFileSync(notesPath, "utf8");
     const anchored = Object.entries(ANCHORS).reduce((text, [from, to]) => text.split(from).join(to), notes);
@@ -608,7 +657,8 @@ def run_on_spans(notes, count):
 def book_outline(target, order, info, at):
     """The bookmarks: the contents and the quick start; each section of the code, its subsections, then its notes
     with their figures by number (each named as in the Figures index, the boards' FENs left out, and opening at its
-    caption); Appendices A-C; the engines' appendix (D), one engine under it each; and the indexes."""
+    caption); Appendices A-C; the engines' appendix (D), one engine under it each; the worked examples (E), each
+    page's title under them; and the indexes."""
     LABEL = r"(?:Fig\\.|Table) [0-9A-Z]+(?:\\.\\d+)?[a-z]?"
     clean = lambda title: re.sub(r"^/\\*\\s*|\\s*\\*/$", "", title)
     names, n, parts = {}, None, []
@@ -636,6 +686,7 @@ def book_outline(target, order, info, at):
     firsts = {p: key for (kind, key), p in at.items() if kind == "note"}
     entries = {e["k"]: e for e in info.get("entries", [])}
     toc, heads, figs, engines = [[1, "Contents", 1]], set(), set(), False
+    studied = set()
     add = lambda level, title, p: toc.append([level, clean(title), p + 1]) if clean(title) != toc[-1][1] else None
     for p, (kind, key, _) in enumerate(order):
         if p == 0 or kind == "blank":
@@ -657,7 +708,18 @@ def book_outline(target, order, info, at):
                                         {"kind": pymupdf.LINK_GOTO, "page": p, "to": pymupdf.Point(0, max(0, line["bbox"][1] - 6)), "zoom": 0}])
             continue
         page = target[p]
-        engine = "Appendix" in page.get_text("text", clip=pymupdf.Rect(0, 0, page.rect.width, TOP_MARGIN - 4)).split()
+        head = " ".join(page.get_text("text", clip=pymupdf.Rect(0, 0, page.rect.width, TOP_MARGIN - 4)).split())
+        # Appendix E (appendix/study-appendix.js): each page's title (its doc's h1, zoomed to about 14pt).
+        study = next((t for t in ("Appendix E  Worked Examples",)
+                      if t.replace("  ", " ") in head), None)
+        if study:
+            if study not in studied:
+                studied.add(study)
+                add(1, study, p)
+            for title in headings(page, 13.5, 14.9):
+                add(2, title, p)
+            continue
+        engine = "Appendix" in head.split()
         for title in headings(page, 15, 30):
             if engine and not engines:
                 engines = True
