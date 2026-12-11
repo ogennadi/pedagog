@@ -195,6 +195,7 @@ Gates (step 4) at the changed levels:
 - L10, bin 1800: blunders 0.92, mates in one allowed 0.29, missed
   0.50 (of 27). Fails low: it makes fewer mistakes than 1800-rated
   people, and lowering check vision to add them costs strength
-  (80 was already 60 Elo short). Left as is, for the owner to
-  decide.
+  (80 was already 60 Elo short). Accepted: the top level erring
+  less than people is the safe side. Fixing it would need depth 7
+  (about 7 times slower) with lower visions.
 - L2, L4, L6 and L9 have not been scored against people.
