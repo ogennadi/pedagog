@@ -540,6 +540,193 @@ changes its rank&rsquo;s number, and <code>mix32()</code> spreads that over all 
     };
   }
 
+  // ---- mix32() against Pencil's glance(): one look at 1. e4 worked both ways, then what the hand-worked look costs,
+  // measured on the bench positions. Pencil is the repo's engine.ts; this book's engine is engine-two-knob.ts.
+  function glanceVsMix32() {
+    const repo = process.env.PEDAGOG_REPO_ROOT ?? resolve(import.meta.dir, "../../..");
+    const load = (path, names) => {
+      const context = createContext({ performance: { now: () => 0 }, console: { log() {} } });
+      runInContext(engineJs(path), context);
+      return runInContext(`({ ${names} })`, context);
+    };
+    const t = load(enginePath, "parseFen, positionKey, mix32, seesMove, legalMoves, makeLegalMove, moveToUci, skillFor, "
+      + "GOLDEN, BENCH_FENS, STANDARD_START_FEN");
+    const p = load(resolve(repo, "engine.ts"), "parseFen, handKey, glance, legalMoves, makeLegalMove, moveToUci, index64, "
+      + "fromSq, skillFor, LOOK_MOD, SEED_MAX, SKILL_MAX, DEFAULT_SEED, BENCH_FENS, STANDARD_START_FEN");
+    const M = p.LOOK_MOD, fail = (why) => { throw new Error(`glance figure: ${why}`); };
+    const hex = (v) => (v >>> 0).toString(16).toUpperCase().padStart(8, "0");
+    const pad = (html, width) => html + " ".repeat(Math.max(1, width - html.replace(/&[^;]+;/g, "x").length));
+    const moveOf = (e, pos, u) => e.legalMoves(pos).find((m) => e.moveToUci(m, false) === u);
+    // A move's value in Pencil: the key after it plus its from-square's number squared. Its look is value x seed mod 97.
+    const valued = (pos, m) => {
+      const key = p.handKey(p.makeLegalMove(pos, m)), f = p.index64(p.fromSq(m)) + 1;
+      return { u: p.moveToUci(m, false), key, f, value: key + f * f };
+    };
+    // Mod 97 as Pencil's comment does it by hand: abcd becomes 3 x ab + cd until under 97.
+    const byHand = (n) => n < 100 ? (n < M ? [] : [`${n} &#8722; 97 = ${n - M}`])
+      : [`${n} &rarr; 3 &times; ${Math.floor(n / 100)} + ${n % 100} = ${3 * Math.floor(n / 100) + n % 100}`,
+        ...byHand(3 * Math.floor(n / 100) + n % 100)];
+
+    // 1. e4 in this book's engine, Skill_Seed 0.
+    const tStart = t.parseFen(t.STANDARD_START_FEN), e4 = moveOf(t, tStart, "e2e4"), tAfter = t.makeLegalMove(tStart, e4);
+    const skill = t.skillFor(5, 0), key = t.positionKey(tAfter), moved = Math.imul(e4, t.GOLDEN);
+    const hash = t.mix32(key ^ moved ^ skill.seedKey), looks = [(hash >>> 20) & 1023, (hash >>> 8) & 1023];
+    if (t.seesMove(tAfter, skill, e4) !== looks[0] < skill.vision) fail("seesMove() does not read the first look");
+    const left = [
+      ["positionKey(after)", hex(key)], ["imul(move, GOLDEN)", hex(moved)], ["seedKey, seed 0", hex(skill.seedKey)],
+      ["XOR of the three", hex(key ^ moved ^ skill.seedKey)], ["mix32() of that", hex(hash)],
+      ["bits 29&ndash;20: look", `${looks[0]} /1024`], ["bits 17&ndash;8: look", `${looks[1]} /1024`],
+    ].map(([k, v]) => `${pad(k, 20)}${v}`);
+
+    // 1. e4 in Pencil, at its default seed.
+    const pStart = p.parseFen(p.STANDARD_START_FEN), seed = p.DEFAULT_SEED, startKey = p.handKey(pStart);
+    const ve4 = valued(pStart, moveOf(p, pStart, "e2e4")), vd4 = valued(pStart, moveOf(p, pStart, "d2d4"));
+    if (ve4.key !== startKey + 1 * (29 - 13) || ve4.f !== 13) fail("e4 no longer adds 1 x (29 - 13) from square 13");
+    if (vd4.key !== ve4.key) fail("d4 and e4 no longer share a key");
+    const steps = byHand(ve4.value * seed), look = p.glance(ve4.value, seed);
+    if (Number(steps.at(-1)?.split("= ").at(-1) ?? ve4.value * seed) !== look) fail("the hand rule disagrees with glance()");
+    const right = [
+      ["handKey(start)", startKey], ["+ pawn 1 &times; (29 &#8722; 13)", ve4.key],
+      ["+ from e2: 13 &times; 13", ve4.value], [`&times; seed ${seed}`, ve4.value * seed],
+    ].map(([k, v]) => `${pad(k, 22)}${String(v).padStart(4)}`)
+      .concat(steps.map((s) => `mod 97: ${s}`), [`${pad("look", 22)}${String(look).padStart(4)} /97`]);
+
+    // Seeds just multiply: four opening moves' looks at a few seeds.
+    const SEEDS = [1, 2, 3, 4, 95, 96];
+    const seedRows = ["e2e4", "d2d4", "g1f3", "b1c3"].map((u) => {
+      const v = valued(pStart, moveOf(p, pStart, u)), ls = SEEDS.map((s) => p.glance(v.value, s));
+      if (ls.some((l, i) => l !== (p.glance(v.value, 1) * SEEDS[i]) % M)) fail(`${u}'s looks are not seed 1's multiplied`);
+      return `<tr><td>${u}</td><td>${v.key}</td><td>${v.f}</td><td>${v.value % M}</td>${ls.map((l) => `<td>${l}</td>`).join("")}</tr>`;
+    });
+    if (vd4.value % M !== 1) fail("d4's value is no longer 1, so its look is not the seed");
+
+    // Over the bench positions: moves tied (the same value, so the same look at every seed), mirrored (values
+    // summing to 97: looks l and 97 - l) and always seen (value 0: look 0); and pairs that agree, seen or missed
+    // together, at every seed 1..96 at level 5's vision, in both engines.
+    const bench = p.BENCH_FENS.map((fen) => { const pos = p.parseFen(fen); return p.legalMoves(pos).map((m) => valued(pos, m)); });
+    const pairsOf = (xs) => xs.flatMap((x, i) => xs.slice(i + 1).map((y) => [x, y]));
+    const pairs = bench.flatMap(pairsOf), r = (x) => x.value % M;
+    const tied = pairs.filter(([x, y]) => r(x) === r(y)).length;
+    const mirrored = pairs.filter(([x, y]) => r(x) !== 0 && (r(x) + r(y)) % M === 0).length;
+    const moves = bench.flat(), zeros = moves.filter((x) => r(x) === 0);
+    if (zeros.some((x) => Array.from({ length: p.SEED_MAX }, (_, s) => p.glance(x.value, s + 1)).some((l) => l !== 0)))
+      fail("a value-0 move has a nonzero look");
+    const zeroAt = bench.findIndex((xs) => xs.includes(zeros[0]));
+    const SEEDS96 = Array.from({ length: 96 }, (_, s) => s + 1);
+    const pVision = p.skillFor(5, 1).vision, tVision = t.skillFor(5, 0).vision;
+    const pAgree = bench.flatMap((xs) => pairsOf(xs.map((x) => SEEDS96.map((s) => p.glance(x.value, s) < pVision))))
+      .filter(([a, b]) => a.every((v, i) => v === b[i])).length;
+    const tAgree = t.BENCH_FENS.flatMap((fen) => {
+      const pos = t.parseFen(fen);
+      return pairsOf(t.legalMoves(pos).map((m) => {
+        const k = t.positionKey(t.makeLegalMove(pos, m)) ^ Math.imul(m, t.GOLDEN);
+        return SEEDS96.map((s) => ((t.mix32(k ^ t.skillFor(5, s).seedKey) >>> 20) & 1023) < tVision);
+      }));
+    }).filter(([a, b]) => a.every((v, i) => v === b[i])).length;
+    if (pAgree !== tied) fail(`${pAgree} pairs agree at every seed, but ${tied} are tied`);
+
+    // One look for a capture: its vision is two looks' chance as one number, per level.
+    const levels = Array.from({ length: p.SKILL_MAX - 1 }, (_, i) => p.skillFor(i + 2, 1));
+    const capRows = levels.map((s) => {
+      const two = M * (1 - (1 - s.vision / M) ** 2);
+      if (Math.abs(two - s.captureVision) > 0.5) fail(`level ${s.level}'s capture vision is not two looks' chance`);
+      return `<tr><td>${s.level}</td><td>${s.vision}</td><td>${s.captureVision}</td><td>${two.toFixed(1)}</td></tr>`;
+    });
+    // Mirrored moves can both be overlooked only where two of a level's visions add to 97 or less.
+    const lowPairs = levels.filter((s) => 2 * Math.min(s.vision, s.captureVision, s.checkVision) <= M);
+    if (lowPairs.some((s) => s.checkVision !== Math.min(s.vision, s.captureVision, s.checkVision))) fail("a low pair is not two checks");
+    const except = lowPairs.length === 0 ? ""
+      : ` (all of Pencil&rsquo;s do, but two checks at level${lowPairs.length > 1 ? "s" : ""} ${lowPairs.map((s) => s.level).join(", ")})`;
+    const pct = (n, d) => `${(100 * n / d).toFixed(1)}%`;
+    return {
+      anchor: "function positionKey(",
+      html: `<style>
+div.looks2 { display: flex; gap: 1em; margin: 0.5em 0 0.2em; }
+div.looks2 > div { flex: 1; }
+div.looks2 p.lh { font-size: 9pt; margin: 0 0 0.25em; }
+div.looks2 pre { font: 7.8pt/1.35 Consolas, monospace; margin: 0; background: #f4f4f4; padding: 0.4em 0.6em; }
+table.measure.seedlooks td:nth-child(n+5) { color: #000; }
+</style>
+<h2>Two ways to draw a look: ${code("mix32()")} and Pencil&rsquo;s <code>glance()</code></h2>
+<p>Pencil, the <code>engine.ts</code> that followed this one, is built to be worked through with a pencil. It drops
+${code("mix32()")} and ${code("positionKey()")} for two functions done in the head. <code>handKey()</code> adds up each
+piece&rsquo;s code (P&ndash;K 1&ndash;6, p&ndash;k 9&ndash;14) times its square&rsquo;s number (a1&nbsp;=&nbsp;1 &hellip;
+h8&nbsp;=&nbsp;64), mod&nbsp;97. <code>glance(key, seed)</code> is <code>key &times; seed</code> mod&nbsp;97. A move&rsquo;s
+<i>value</i> is the key after it plus its from-square&rsquo;s number squared; its look is the value glanced at, 0&ndash;96,
+and it is noticed if the look is under the level&rsquo;s vision, out of 97. Below, 1.&nbsp;e4 both ways.</p>
+<div class="looks2">
+<div><p class="lh">This book, Skill_Seed 0</p><pre>${left.join("\n")}</pre></div>
+<div><p class="lh">Pencil, Skill_Seed ${seed} (its default)</p><pre>${right.join("\n")}</pre></div>
+</div>
+${figcap("glancetrace", `One look at 1.&nbsp;e4, both ways. Left: three 32-bit numbers XORed and mixed; the looks are two
+bit fields of the hash (${ref("twolooks")}), each out of 1024. Right: a move changes Pencil&rsquo;s key by the piece&rsquo;s
+code times its step, here 1&nbsp;&times;&nbsp;(29&nbsp;&#8722;&nbsp;13). 1.&nbsp;d4 changes it alike; the from-square&rsquo;s
+number squared keeps their looks apart. Mod&nbsp;97 by hand: 100&nbsp;=&nbsp;97&nbsp;+&nbsp;3, so the hundreds count three each.`)}
+<h3>What <code>glance()</code> gains</h3>
+<ul>
+<li><b>It can be done by hand.</b> One addition and two multiplications a move, all small. A move changes the key by its
+piece&rsquo;s code &times; (to&nbsp;&#8722;&nbsp;from), less a captured piece&rsquo;s code &times; its square, so the key is
+kept from move to move, not recomputed.</li>
+<li><b>A blind spot can be explained.</b> &ldquo;e4&rsquo;s look is ${look}, and the vision is ${pVision}&rdquo; is something a
+reader can check on paper. Here, a missed move is only what the hash said.</li>
+<li><b>No bit operations.</b> No <code>Math.imul</code>, <code>&gt;&gt;&gt;</code> or signedness to learn first.</li>
+</ul>
+<h3>What it costs</h3>
+<p class="lead"><b>One look, not two.</b> Here a capture gets two looks, two 10-bit fields of one hash, independent of each
+other and of every other move&rsquo;s, and is noticed if either is under the vision: a second chance. Pencil gives every
+move one look. To keep captures as easy to notice, it raises their bar instead: <code>captureVision</code>
+=&nbsp;<i>v</i>&nbsp;&times;&nbsp;(2&nbsp;&#8722;&nbsp;<i>v</i>/97), rounded, the chance of either of two looks as one number
+(${ref("capturevision")}).</p>
+<table class="measure"><tr><th>level</th><th>vision</th><th>capture vision</th><th>two looks&rsquo; chance &times; 97</th></tr>
+${capRows.join("\n")}</table>
+${figcap("capturevision", "Pencil&rsquo;s visions, out of 97. A capture&rsquo;s one look is held to the chance of two.")}
+<p>On average nothing changes. What goes is the independence. A capture is now seen or missed by the same single look that
+decides a quiet move, so it is caught up in the ties and mirrors below, with no second look outside them. The chance is
+matched only to the nearest 97th. A real second look would mean a second multiplication mod&nbsp;97 for every capture,
+twice the hand work; and less than a full second chance (Pencil&rsquo;s <code>TUNING.md</code>, try&nbsp;15) made every
+level give away far more material.</p>
+<p class="lead"><b>Seeds just multiply.</b> <code>glance(value, s)</code> is <code>value &times; s</code> mod&nbsp;97, so a
+move&rsquo;s look under seed <i>s</i> is <i>s</i> times its look under seed&nbsp;1, mod&nbsp;97. The ${p.SEED_MAX} seeds are
+not ${p.SEED_MAX} opponents drawn at random but one opponent&rsquo;s looks, multiplied. From the start, d4&rsquo;s value is
+1, so its look is the seed itself; seed&nbsp;96, which is &#8722;1 mod&nbsp;97, turns every seed-1 look <i>l</i> but 0
+into 97&nbsp;&#8722;&nbsp;<i>l</i>. Seeds past ${p.SEED_MAX} wrap: Skill_Seed ${p.SEED_MAX + 1} is seed&nbsp;1.</p>
+<table class="measure seedlooks"><tr><th>move</th><th>key after</th><th>from</th><th>value mod 97</th>
+${SEEDS.map((s) => `<th>seed ${s}</th>`).join("")}</tr>
+${seedRows.join("\n")}</table>
+${figcap("seedlooks", "Four first moves&rsquo; looks in Pencil. Each column is the first times its seed, mod&nbsp;97.")}
+<p>So two moves&rsquo; looks keep the ratio of their values under every seed. Two cases matter most:</p>
+<ul>
+<li><b>Tied</b>: equal values mod&nbsp;97. The two moves have the same look under every seed, so at every level they are
+seen together or missed together. In the ${bench.length} bench positions, ${tied} of ${thousands(pairs.length)} pairs of
+moves are tied (${pct(tied, pairs.length)}), about ${Math.round(tied / bench.length)} a position. At level&nbsp;5&rsquo;s
+vision, ${pAgree} pairs agree under all 96 seeds in Pencil; in this book&rsquo;s engine, ${tAgree}.</li>
+<li><b>Mirrored</b>: values adding to 97. Their looks are <i>l</i> and 97&nbsp;&#8722;&nbsp;<i>l</i> under every seed. A move
+is overlooked when its look is at or above the vision, so when the two moves&rsquo; visions add to more than
+97${except}, they are never overlooked together, under any seed. Another ${mirrored} pairs.</li>
+</ul>
+<p class="lead"><b>Some moves are always seen.</b> When a move&rsquo;s value is a multiple of 97 its look is 0 under every
+seed, and 0 is under every vision: no seed at any level overlooks it, whether it is quiet, a capture or a check. That is
+about one move in 97: ${zeros.length} of the ${moves.length} moves in the bench positions, such as ${zeros[0].u} in bench
+position ${zeroAt + 1}, where the key after it is ${zeros[0].key} and its from-square is ${zeros[0].f}:
+${zeros[0].key}&nbsp;+&nbsp;${zeros[0].f}&nbsp;&times;&nbsp;${zeros[0].f} =&nbsp;${zeros[0].value}
+=&nbsp;${zeros[0].value / M}&nbsp;&times;&nbsp;97. Level&nbsp;1 has a like flaw: it plays the move at its look, counting
+round the moves, so in a position whose key is 0 every seed plays the same move, the first. Here the seed is XORed into
+the hash before ${code("mix32()")}, which never maps two inputs to one output, so no move&rsquo;s hash is the same under
+two seeds.</p>
+<p class="lead"><b>Smaller costs.</b></p>
+<ul>
+<li><b>Coarser knobs.</b> Visions run in 97ths, not 1024ths; one step of vision is about 14&nbsp;Elo in Pencil
+(<code>TUNING.md</code>).</li>
+<li><b>A thinner key.</b> <code>handKey()</code> leaves out the side to move, the castling rights and the en passant
+square, which ${code("positionKey()")} folds in. It is a sum, so moves that change it alike, as every one-step pawn push
+does, start with the same key; the from-square term pulls them apart, but at its worst seed Pencil still sees or misses a
+position&rsquo;s pushes together in 40% of positions, against 34% by chance (<code>TUNING.md</code>).</li>
+</ul>
+<p>${code("mix32()")} buys independence, between a move&rsquo;s looks, between moves and between seeds. <code>glance()</code>
+buys a look anyone can check. Pencil takes the trade because its course has the reader work looks out on paper.</p>`,
+    };
+  }
+
   // ---- A short UCI session as cutechess-cli runs it, in its -debug log style; replies come from the engine.
   function cutechessSession() {
     const context = createContext({ performance: { now: () => 0 }, console: { log() {} } });
@@ -1220,6 +1407,6 @@ ${names.map((n) => figure(byName[n])).join("\n")}`,
     }));
   }
 
-  return [glossary(), parseFenTrace(), positionKeyTrace(), iterativeDeepening(), repetitionWalk(), cutechessSession(), timeLimits(), makingX88(), searchWindow(), measurements(),
+  return [glossary(), parseFenTrace(), positionKeyTrace(), glanceVsMix32(), iterativeDeepening(), repetitionWalk(), cutechessSession(), timeLimits(), makingX88(), searchWindow(), measurements(),
     choosingKnobs(), ladderCost(), seedSweep(), ...devTools()];
 }

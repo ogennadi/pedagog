@@ -1,9 +1,10 @@
 // The book's own pages around its notes (print-notes.js, as patched by build-pdf.js). manualBook(codeOrder,
 // helpers) takes the notes sorted by their code and returns every note page in order: the quick start, the notes
-// on each section of the code (placed after it by note-pages.py), then Appendices A–C, each with an opener.
+// on each section of the code (placed after it by note-pages.py), then Appendices A–D, each with an opener.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { EXTENSIONS } from "./extensions.js";
+import { jsSheetPages } from "./js-sheet.js";
 
 const here = import.meta.dir;
 const ANCHOR = '"use strict";';
@@ -196,7 +197,8 @@ bun run web                         # the web app on localhost:8080`)}
 <p>The code follows, in three sections: S1 Search, S2 Chess Rules and S3 UCI. Each opens on a right-hand page with
 its call tree and a list of its figures; the notes on a section come after its code. A note&rsquo;s
 &ldquo;line N&rdquo; is a link to that line, and a section heading&rsquo;s &ldquo;notes p. N&rdquo; to its first
-note. The appendices cover using the engine (Appendix A), the development tools (B), and features it leaves out (C).</p>`);
+note. The appendices cover using the engine (Appendix A), the development tools (B), features it leaves out (C), and the
+JavaScript and TypeScript it is written in (D).</p>`);
 }
 
 // The sections of the code, from the title comment's table of contents and the banners: [{ id, name, at }].
@@ -211,7 +213,7 @@ function codeSections(lines) {
 
 // Every page of the book besides the code, in order, each with
 //   place: "front" (after the title page), "back" (after the code), or none: after its anchor's section;
-//   head: its running head; chapter: what its figures and tables are numbered by (1-3 for S1-S3, A-C);
+//   head: its running head; chapter: what its figures and tables are numbered by (1-3 for S1-S3, A-D);
 //   and, for a contents entry, entry: { number, title, about }.
 export function manualBook(codeOrder, { engine, escape, lines, figcap }) {
   const sections = codeSections(lines);
@@ -237,5 +239,7 @@ export function manualBook(codeOrder, { engine, escape, lines, figcap }) {
       devEnv(), ...developing]),
     ...back("Appendix C  Extending", [appendix("C", "Extending", "Popular features Pedagog leaves out, and how each could be added.", "Features left out, and how to add them"),
       extendingIntro(), ...EXTENSIONS.map((x) => extension(x, escape)), newVariant({ escape, figcap, lines })]),
+    ...back("Appendix D  JavaScript", [appendix("D", "JavaScript", "Every feature of JavaScript and TypeScript the engine uses, with the line where it first appears.", "A refresher on the language"),
+      ...jsSheetPages(lines).map(page)]),
   ];
 }

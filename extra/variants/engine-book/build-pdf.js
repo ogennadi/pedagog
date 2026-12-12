@@ -40,6 +40,8 @@ const PATCHES = [
     `import { engineJs } from "./engine-js.js";\nimport { noproseSheets, edgeSamples } from "../variants/engine-book/notes-book.js";`],
   ["const sheets = [boardLayout(),", "const sheets = [...noproseSheets({ lines, figcap, ref, escape, thousands, enginePath, "
     + "engineJs, createContext, runInContext }), boardLayout(),"],
+  // The glance figure's two tables (notes-book.js) are captioned as tables.
+  ['"psqterms", "fork", "zobsum"]', '"psqterms", "fork", "zobsum", "capturevision", "seedlooks"]'],
   // Steps from the edge of the board, under the 0x88 board figure.
   ["<p>Tables that should not depend on the layout", "${edgeSamples({ pieceImg, figcap, enginePath, engineJs, createContext, "
     + "runInContext })}\n<p>Tables that should not depend on the layout"],
@@ -316,7 +318,7 @@ function linkDefs(html, base = "") {`],
   ["${withNotes ? listingsIndex(pages)", "${appendix.html}\n${study.html}\n${withNotes ? listingsIndex(pages)"],
   ['<tr><td></td><td><a href="#listings">Listings</a>', '<tr><td></td><td><a href="#appendix">Appendix</a></td>'
     + '<td class="about"><a href="#appendix">Chal, Gaia, Lc0/Maia, Patricia, Sapeli, Stockfish</a></td><td></td></tr>\n'
-    + '<tr><td class="sid"><a href="#worked-examples">E</a></td><td><a href="#worked-examples">Worked Examples</a></td>'
+    + '<tr><td class="sid"><a href="#worked-examples">F</a></td><td><a href="#worked-examples">Worked Examples</a></td>'
     + '<td class="about"><a href="#worked-examples">search() and think() traced on real positions; evaluate() by hand</a></td><td></td></tr>\n'
     + '<tr><td></td><td><a href="#listings">Listings</a>'],
   // The sideways draft's illuminated title: a boxed blackletter P, then "edagog" in Centaur.
@@ -514,8 +516,8 @@ const printerPatches = [
   // The code's rows stand out: the front entry, the code, then the back matter, apart and smaller.
   ['const rows = toc.map((t) => `<tr><td class="sid">${t.id}</td>', 'const rows = toc.map((t) => `<tr class="code"><td class="sid"><a href="#${t.id}">${t.id}</a></td>'],
   ['<a href="#${t.id}">${startLine(t.id)}</a>', '<a href="#${t.id}">line&nbsp;${startLine(t.id)}</a>'],
-  // The engines' appendix follows Appendices A-C.
-  ['<tr><td></td><td><a href="#appendix">Appendix</a></td>', '<tr><td class="sid"><a href="#appendix">D</a></td><td><a href="#appendix">Other Engines</a></td>'],
+  // The engines' appendix follows Appendices A-D.
+  ['<tr><td></td><td><a href="#appendix">Appendix</a></td>', '<tr><td class="sid"><a href="#appendix">E</a></td><td><a href="#appendix">Other Engines</a></td>'],
   ['@top-right { content: "Notes";', '@top-right { content: "Manual";'],
   // Running heads by part (parts.js), and cross-references: a sheet's "line N" links to the code, and each code
   // section's heading gives the page of its first note.
@@ -657,7 +659,7 @@ def run_on_spans(notes, count):
 def book_outline(target, order, info, at):
     """The bookmarks: the contents and the quick start; each section of the code, its subsections, then its notes
     with their figures by number (each named as in the Figures index, the boards' FENs left out, and opening at its
-    caption); Appendices A-C; the engines' appendix (D), one engine under it each; the worked examples (E), each
+    caption); Appendices A-D; the engines' appendix (E), one engine under it each; the worked examples (F), each
     page's title under them; and the indexes."""
     LABEL = r"(?:Fig\\.|Table) [0-9A-Z]+(?:\\.\\d+)?[a-z]?"
     clean = lambda title: re.sub(r"^/\\*\\s*|\\s*\\*/$", "", title)
@@ -709,8 +711,8 @@ def book_outline(target, order, info, at):
             continue
         page = target[p]
         head = " ".join(page.get_text("text", clip=pymupdf.Rect(0, 0, page.rect.width, TOP_MARGIN - 4)).split())
-        # Appendix E (appendix/study-appendix.js): each page's title (its doc's h1, zoomed to about 14pt).
-        study = next((t for t in ("Appendix E  Worked Examples",)
+        # Appendix F (appendix/study-appendix.js): each page's title (its doc's h1, zoomed to about 14pt).
+        study = next((t for t in ("Appendix F  Worked Examples",)
                       if t.replace("  ", " ") in head), None)
         if study:
             if study not in studied:
@@ -723,7 +725,7 @@ def book_outline(target, order, info, at):
         for title in headings(page, 15, 30):
             if engine and not engines:
                 engines = True
-                add(1, "Appendix D  Other Engines", p)
+                add(1, "Appendix E  Other Engines", p)
             add(2 if engine else 1, title, p)
         # Code subheads: 10.2pt in the 6x9 book (shrunk to fit), 11.5pt on Letter, above its 10pt panel captions.
         subhead = (10.5, 12.5) if page.rect.width > 7 * 72 else (10, 11)

@@ -1,4 +1,4 @@
-// Appendix E: the worked examples (search-think/examples-doc.js), each page as in its own PDF, shrunk to the
+// Appendix F: the worked examples (search-think/examples-doc.js), each page as in its own PDF, shrunk to the
 // book's text block. Each doc's CSS is scoped to its section, so the book's styles and the doc's do not meet.
 import { examplesDoc } from "../../search-think/examples-doc.js";
 
@@ -6,7 +6,7 @@ import { examplesDoc } from "../../search-think/examples-doc.js";
 // each is zoomed to fit its height, a little under (the examples' first page is full to its last line, and wraps
 // a little differently in the book).
 const DOCS = [
-  { id: "worked-examples", letter: "E", title: "Worked Examples", doc: examplesDoc, zoom: 0.92 },
+  { id: "worked-examples", letter: "F", title: "Worked Examples", doc: examplesDoc, zoom: 0.92 },
 ];
 
 // Each selector in `css` under `scope`; the doc's body is the section itself, and its @page rules go.
