@@ -65,6 +65,6 @@ test("an interrupted search still finishes depth one", () => {
       : think(pos, limits, io)`);
   expect(e.read("result.depth")).toBeGreaterThanOrEqual(1);
   expect(e.read("result.depth")).toBeLessThan(5);
-  expect(e.read("legalMoves(pos).includes(result.bestMove)")).toBe(true);
+  expect(e.read("legalMoves(pos).includes(result.pv[0])")).toBe(true);
   expect(e.read("toFen(pos, false)")).toBe(START);
 });

@@ -344,10 +344,10 @@ not exact, but enough to rank the move.`)}`,
       const infos = [];
       const r = c.think(pos, c.limitsFor(go, pos.sideToMove, c.SKILL_MAX), c.skillFor(c.SKILL_MAX, 1),
         { now: () => 0, shouldStop: () => false, onInfo: (x) => infos.push(x) });
-      return { infos, total: r.nodes, move: c.moveToUci(r.bestMove, false) };
+      return { infos, total: r.nodes, move: c.moveToUci(r.pv[0], false) };
     };
     const run = thinkTo({ nodes: LIMIT });
-    const done = run.infos.map((x) => ({ depth: x.depth, nodes: x.nodes, score: x.score, move: c.moveToUci(x.bestMove, false) }));
+    const done = run.infos.map((x) => ({ depth: x.depth, nodes: x.nodes, score: x.score, move: c.moveToUci(x.pv[0], false) }));
     const last = done[done.length - 1];
     const cut = { depth: last.depth + 1, nodes: run.total };
     const full = thinkTo({ depth: cut.depth }).infos.at(-1);
@@ -426,7 +426,7 @@ invariant of Step&nbsp;4: it is always the deepest finished depth, so it changes
 a depth cut off. Depth ${cut.depth} reaches the limit after
 ${thousands(cut.nodes - last.nodes)} of the ${thousands(full.nodes - last.nodes)} nodes it needs, so the engine plays
 depth ${last.depth}&rsquo;s move, ${last.move}. (Finished, depth ${cut.depth} would have chosen
-${c.moveToUci(full.bestMove, false)}.)`)}
+${c.moveToUci(full.pv[0], false)}.)`)}
 <pre class="out">${escape(shown.join("\n"))}</pre>
 <p>The output of that <code>go</code>, without <code>multipv</code>, <code>nps</code> and <code>time</code>: one
 <code>info</code> line per finished depth, none for the depth cut off. Each depth costs more than all before it

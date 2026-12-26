@@ -17,8 +17,8 @@ export const STEPS = [
   // ---- Part 1. The board
   {
     n: 1, title: "Pieces",
-    adds: ['"use strict"', "PieceType", "Piece", "Colour", "WHITE,BLACK",
-      "EMPTY,PAWN,KNIGHT,BISHOP", "ROOK,QUEEN,KING", "PIECE_CHARS",
+    adds: ['"use strict"', "PAWN,KNIGHT,BISHOP,ROOK,QUEEN,KING", "PieceType", "EMPTY", "Piece", "WHITE,BLACK", "Colour",
+      "PIECE_CHARS",
       "opponent", "typeOf", "colourOf", "makePiece"],
     fills: ["PIECE_CHARS", "opponent", "typeOf", "colourOf", "makePiece"],
   },
@@ -107,8 +107,8 @@ export const STEPS = [
   // ---- Part 5. Searching
   {
     n: 17, title: "One move ahead",
-    adds: ["Pv", "MAX_PLY", "INF", "MATE", "NO_LINE", "Limits", "Result",
-      "Line", "SearchIo", "think", "NO_TIME_LIMIT", "GO_NUMBERS",
+    adds: ["Pv", "MAX_PLY", "INF", "MATE", "NO_LINE", "Limits", "Line",
+      "Result", "SearchIo", "think", "NO_TIME_LIMIT", "GO_NUMBERS",
       "GoNumber", "Go", "isGoNumber", "parseGo", "isMateScore", "infoLine"],
   },
   {

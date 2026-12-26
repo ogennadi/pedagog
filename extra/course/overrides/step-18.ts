@@ -1,23 +1,22 @@
 
 /* Choose a move for `pos`: search it `limits.depth` plies deep. `io`
    supplies the clock and `onInfo(result)`, called with the result.
-   Ensures: bestMove is NO_MOVE when there is no legal move, else a
-   legal move. */
+   Ensures: pv is empty when there is no legal move, else starts with
+   a legal move. */
 function think(pos: Position, limits: Limits, io: SearchIo): Result {
   const startTime = io.now();
   // Step 1. No legal move: nothing to search.
   const rootMoves = legalMoves(pos);
   if (rootMoves.length === 0)
     return {
-      bestMove: NO_MOVE, depth: 0, score: 0, nodes: 0, elapsed: 0,
-      pv: NO_LINE,
+      depth: 0, score: 0, nodes: 0, elapsed: 0, pv: NO_LINE,
     };
 
   // Step 2. Search to the depth.
   const search = new Search();
   const { score, pv } = search.root(pos, limits.depth);
   const result = {
-    bestMove: pv[0], depth: limits.depth, score, nodes: search.nodes,
+    depth: limits.depth, score, nodes: search.nodes,
     elapsed: Math.round(io.now() - startTime), pv,
   };
   io.onInfo(result);

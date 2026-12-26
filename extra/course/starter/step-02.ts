@@ -1,10 +1,5 @@
 
-/** A 0x88 square, rank * 16 + file: a1 0, b1 1 .. h1 7, a2 16 ..
-    h8 119; or NO_SQUARE, -1. */
-type Square = number;
-/** A square from 0 (a1) to 63 (h8), rank * 8 + file, whatever the
-    board layout. */
-type Index64 = number;
+
 /** A square's file or rank, 0..7: file a is 0, rank 1 is 0.
     file: a column; a letter; a to h; the x coordinate; first, the
           "e" of e4; the run; soldiers in single file, one behind
@@ -15,9 +10,15 @@ type Index64 = number;
     makeSquare(file, rank) takes them in that order, x then y. */
 type File = number;
 type Rank = number;
-const FILE_NAMES = "abcdefgh";
-const RANK_NAMES = "12345678";
+/** A 0x88 square, rank * 16 + file: a1 0, b1 1 .. h1 7, a2 16 ..
+    h8 119; or NO_SQUARE. */
+type Square = number;
 const NO_SQUARE: Square = -1;
+/** A square from 0 (a1) to 63 (h8), rank * 8 + file, whatever the
+    board layout. */
+type Index64 = number;
+const FILE_NAMES = "abcdefgh";
+const RANK_NAMES = "12345678";              // longest line the search will follow
 
 // ---- The board layout.
 const BOARD_SIZE = 128;

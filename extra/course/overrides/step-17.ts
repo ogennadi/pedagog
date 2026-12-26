@@ -2,16 +2,15 @@
 /* Choose a move for `pos`: for now, the one that leaves the best
    evaluation for us, one move ahead (`limits` waits for step 18). `io`
    supplies the clock and `onInfo(result)`, called with the result.
-   Ensures: bestMove is NO_MOVE when there is no legal move, else a
-   legal move. */
+   Ensures: pv is empty when there is no legal move, else starts with
+   a legal move. */
 function think(pos: Position, limits: Limits, io: SearchIo): Result {
   const startTime = io.now();
   // Step 1. No legal move: nothing to search.
   const rootMoves = legalMoves(pos);
   if (rootMoves.length === 0)
     return {
-      bestMove: NO_MOVE, depth: 0, score: 0, nodes: 0, elapsed: 0,
-      pv: NO_LINE,
+      depth: 0, score: 0, nodes: 0, elapsed: 0, pv: NO_LINE,
     };
 
   // Step 2. A move scores minus the evaluation after it, which is the
@@ -25,7 +24,7 @@ function think(pos: Position, limits: Limits, io: SearchIo): Result {
     }
   }
   const result = {
-    bestMove, depth: 1, score: bestScore, nodes: rootMoves.length,
+    depth: 1, score: bestScore, nodes: rootMoves.length,
     elapsed: Math.round(io.now() - startTime), pv: [bestMove],
   };
   io.onInfo(result);
@@ -47,7 +46,7 @@ function go(session: Session, tokens: readonly string[], io: Io): void {
     shouldStop: io.shouldStop,
     onInfo: (info) => io.out(infoLine(info, chess960)),
   });
-  const best = result.bestMove !== NO_MOVE
-    ? moveToUci(result.bestMove, chess960) : "0000";
+  const best = result.pv.length > 0
+    ? moveToUci(result.pv[0], chess960) : "0000";
   io.out("bestmove " + best);
 }

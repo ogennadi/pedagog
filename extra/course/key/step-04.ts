@@ -13,12 +13,7 @@
 /* ---- Constants --------------------------------------------------- */
 
 "use strict";
-/** A 0x88 square, rank * 16 + file: a1 0, b1 1 .. h1 7, a2 16 ..
-    h8 119; or NO_SQUARE, -1. */
-type Square = number;
-/** A square from 0 (a1) to 63 (h8), rank * 8 + file, whatever the
-    board layout. */
-type Index64 = number;
+
 /** A square's file or rank, 0..7: file a is 0, rank 1 is 0.
     file: a column; a letter; a to h; the x coordinate; first, the
           "e" of e4; the run; soldiers in single file, one behind
@@ -29,22 +24,25 @@ type Index64 = number;
     makeSquare(file, rank) takes them in that order, x then y. */
 type File = number;
 type Rank = number;
-/** PAWN 1, KNIGHT 2, BISHOP 3, ROOK 4, QUEEN 5, KING 6. */
+/** A 0x88 square, rank * 16 + file: a1 0, b1 1 .. h1 7, a2 16 ..
+    h8 119; or NO_SQUARE. */
+type Square = number;
+const NO_SQUARE: Square = -1;
+/** A square from 0 (a1) to 63 (h8), rank * 8 + file, whatever the
+    board layout. */
+type Index64 = number;
+const PAWN = 1, KNIGHT = 2, BISHOP = 3, ROOK = 4, QUEEN = 5, KING = 6;
 type PieceType = number;
+const EMPTY = 0;
 /** A piece type plus colour << 3: white 1..6, black 9..14 (PAWN + 8
-    is a black pawn); or EMPTY, 0. */
+    is a black pawn); or EMPTY. */
 type Piece = number;
-/** WHITE 0, BLACK 1. */
+const WHITE = 0, BLACK = 1;
 type Colour = typeof WHITE | typeof BLACK;
 
-
-const WHITE = 0, BLACK = 1;
-const EMPTY = 0, PAWN = 1, KNIGHT = 2, BISHOP = 3;
-const ROOK = 4, QUEEN = 5, KING = 6;
 const PIECE_CHARS = ".PNBRQK..pnbrqk";
 const FILE_NAMES = "abcdefgh";
-const RANK_NAMES = "12345678";
-const NO_SQUARE: Square = -1;
+const RANK_NAMES = "12345678";              // longest line the search will follow
 
 // ---- The board layout.
 const BOARD_SIZE = 128;

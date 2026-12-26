@@ -3,23 +3,22 @@
    supplies the clock, `now()`; a stop request, `shouldStop()`; and
    `onInfo(result)`, called after every finished depth. Returns the
    last finished depth's Result (a depth cut short by a stop is thrown
-   away). Ensures: bestMove is NO_MOVE when there is no legal move,
-   else a legal move from depth 1 or more. */
+   away). Ensures: pv is empty when there is no legal move, else
+   starts with a legal move from depth 1 or more. */
 function think(pos: Position, limits: Limits, io: SearchIo): Result {
   const startTime = io.now();
   // Step 1. No legal move: nothing to search.
   const rootMoves = legalMoves(pos);
   if (rootMoves.length === 0)
     return {
-      bestMove: NO_MOVE, depth: 0, score: 0, nodes: 0, elapsed: 0,
-      pv: NO_LINE,
+      depth: 0, score: 0, nodes: 0, elapsed: 0, pv: NO_LINE,
     };
 
   // Step 2. How a finished depth is reported.
   const search = new Search(limits, io, startTime);
   const report = (depth: number, { score, pv }: Line): Result => {
     const result = {
-      bestMove: pv[0], depth, score, nodes: search.nodes,
+      depth, score, nodes: search.nodes,
       elapsed: Math.round(io.now() - startTime), pv,
     };
     io.onInfo(result);
@@ -141,7 +140,7 @@ function go(session: Session, tokens: readonly string[], io: Io): void {
     shouldStop: io.shouldStop,
     onInfo: (info) => io.out(infoLine(info, chess960)),
   });
-  const best = result.bestMove !== NO_MOVE
-    ? moveToUci(result.bestMove, chess960) : "0000";
+  const best = result.pv.length > 0
+    ? moveToUci(result.pv[0], chess960) : "0000";
   io.out("bestmove " + best);
 }
