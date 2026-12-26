@@ -1,6 +1,6 @@
 // The manual's pages on the project's data: OpenBench's opening book, the rating ladder's
 // matches, the perft suites, and where the piece-square numbers come from. Every number is read from the files
-// at build time; `root` is the staged copy of the repository (engine-book/build-pdf.js copies in what is read).
+// at build time; `root` is the staged copy of the repository (book/build-pdf.js copies in what is read).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -65,7 +65,7 @@ export function dataSheets({ root, lines, figcap, ref, escape, thousands, board 
 
   // ---- The rating ladder: every level rated at once from games against Maia and other levels (pencil-ladder.json).
   function ladder() {
-    const data = json("extra", "variants", "engine-book", "pencil-ladder.json");
+    const data = json("extra", "book", "pencil-ladder.json");
     const table = Object.fromEntries(lines.flatMap((l) => {
       const m = l.match(/depth:\s*(\d+),\s*vision:\s*(\d+),\s*checkVision:\s*(\d+)\s*\},\s*\/\/\s*(\d+)\s+(\d+)\s*$/);
       return m ? [[Number(m[4]), { depth: Number(m[1]), vision: Number(m[2]), check: Number(m[3]), target: Number(m[5]) }]] : [];

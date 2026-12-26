@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
-import { cached } from "../../tools/figure-cache.js";
+import { cached } from "../tools/figure-cache.js";
 
 export const noproseCss = `
 table.gloss { border-collapse: collapse; margin: 0.2em 0 0.4em; font-size: 0.9em; line-height: 1.25; }
@@ -92,7 +92,7 @@ eight steps from h1, each placed in the direction it moves: up, down, left, or r
 <div class="compass">${arithmetic}</div>`;
 }
 
-// A sheet's part, if any, is for the manual (engine-book), which sorts sheets into parts; this book ignores it.
+// A sheet's part, if any, is for the manual (extra/book), which sorts sheets into parts; this book ignores it.
 // A small run of each dev tool, in order (elo.js and blunders.py read the match's games; plot.py draws the
 // project's ladder, as two levels from a 20-game match make no curve), made when
 // the book is built and kept in the figure cache until a tool, the engine, or a command changes. They run from
@@ -112,7 +112,7 @@ const DEVTOOL_SAMPLES = {
 };
 
 function devToolSamples() {
-  const repo = process.env.PEDAGOG_REPO_ROOT ?? resolve(import.meta.dir, "../../..");
+  const repo = process.env.PEDAGOG_REPO_ROOT ?? resolve(import.meta.dir, "../..");
   const files = ["engine.ts", "package.json", "extra/web/book.js", "extra/web/books.js", "extra/variants/engine-classic/engine-classic.ts",
     "extra/tools/cli.js", "docs/skill-curve.json", "docs/style.json", ...Object.keys(DEVTOOL_SAMPLES).map((name) => `extra/tools/${name}`)];
   const inputs = [DEVTOOL_SAMPLES, files.map((f) => readFileSync(resolve(repo, f), "utf8"))];

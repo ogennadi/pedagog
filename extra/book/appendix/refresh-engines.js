@@ -1,19 +1,19 @@
-// Snapshot the engines of the appendix:  bun extra/variants/engine-book/appendix/refresh-engines.js
+// Snapshot the engines of the appendix:  bun extra/book/appendix/refresh-engines.js
 // Writes engines.json and logos/ beside this file, so the book builds without the engines or their sources.
 // Each engine's source is a git checkout (default ../engine-list/.cache/src/<dir>, or ENGINE_SRC=<dir of checkouts>).
 // Its UCI output is what its binary prints for "uci" (STOCKFISH, GAIA, LC0 with MAIA_WEIGHTS), or, with no
-// binary, the lines its source prints. ONLY=<names> refreshes just those (see below). The extras, a source
-// listing (Chal, Gaia, Sapeli, Patricia) and Maia-1900's Lichess rating history (Lc0), are refreshed for every engine.
+// binary, the lines its source prints; an engine with uci: null has none. ONLY=<names> refreshes just those (see below). The extras, a source
+// listing (Chal, Chess Coding Challenge, Gaia, Sapeli, Patricia) and Maia-1900's Lichess rating history (Lc0), are refreshed for every engine.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
 const here = import.meta.dir;
-const root = resolve(here, "..", "..", "..", "..");
+const root = resolve(here, "..", "..", "..");
 const sources = process.env.ENGINE_SRC ?? resolve(root, "..", "engine-list", ".cache", "src");
 const logos = resolve(root, "..", "engine-list", ".cache", "logos");
 
-const sourceLines = (src, file) => readFileSync(join(src, file), "utf8").split(/\r?\n/);
+const sourceLines = (src, file) => readFileSync(join(src, file), "utf8").replace(/^\uFEFF/, "").split(/\r?\n/);
 
 // The lines from the first matching start to the first matching end after it, numbered from 1.
 function cut(src, file, isStart, isEnd, dedent = 0) {
@@ -55,6 +55,19 @@ const ENGINES = [
       return { from: "printed by src/chal.c (no binary)",
         text: printed.replace('" CHAL_VERSION "', version).replace(/\\n/g, "\n") };
     } },
+  { name: "Chess Coding Challenge", dir: "Chess-Challenge", author: "Sebastian Lague", license: "MIT",
+    expand: ["Chess-Challenge/src", "Chess-Challenge/src/API", "Chess-Challenge/src/My Bot", "Chess-Challenge/src/Evil Bot",
+      "Chess-Challenge/src/Framework", "Chess-Challenge/src/Framework/Application", "Chess-Challenge/src/Framework/Chess",
+      "Chess-Challenge/src/Framework/Chess/Board",
+      "Chess-Challenge/src/Framework/Chess/Helpers", "Chess-Challenge/src/Framework/Chess/Move Generation",
+      "Chess-Challenge/src/Framework/Chess/Result"],
+    runtime: "A bot class inside the challenge's app (C#, .NET 6), not a UCI engine.",
+    use: "One of the five naming sources (Appendix B): its API's names, such as SquareIsAttackedByOpponent.",
+    note: "The framework of the Tiny Chess Bot Challenge (2023): each entry is MyBot.cs, written against this API "
+      + "in at most 1024 tokens.",
+    listing: (src) => ({ title: "MyBot.cs, the starting bot: Think() gets the board and a timer, and returns a move",
+      ...cut(src, "Chess-Challenge/src/My Bot/MyBot.cs", (l) => l.startsWith("using"), (l) => l === "}") }),
+    uci: () => null },
   { name: "Gaia", dir: "Gaia", author: "Jean-François Romang, David Rabel", license: "GPL-3.0-or-later",
     use: "The model for the skill levels (depth, blunders, vision) and the Skill_Seed option.",
     listing: (src) => ({ title: "Gaia's ladder: Pedagog's levels keep its depth and vision columns",
@@ -105,7 +118,7 @@ const ENGINES = [
 ];
 
 const LANGUAGES = { ".c": "C", ".cpp": "C++", ".cc": "C++", ".hpp": "C++", ".rs": "Rust", ".py": "Python",
-  ".js": "JavaScript", ".ts": "TypeScript", ".sh": "Shell", ".go": "Go", ".java": "Java" };
+  ".js": "JavaScript", ".ts": "TypeScript", ".sh": "Shell", ".go": "Go", ".java": "Java", ".cs": "C#" };
 const hidden = (name) => name.startsWith(".");
 
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).filter((e) => !hidden(e.name))
@@ -150,6 +163,7 @@ function tree(src, depth = 2, expand = [], rel = "", prefix = "") {
 
 function uciOf(engine, src) {
   if (engine.uci) return engine.uci(src);
+  if (engine.uci === null) return null;
   if (!engine.binary || !existsSync(engine.binary)) throw new Error(`${engine.name}: set the binary's path (see ENGINES)`);
   const run = spawnSync(engine.binary, engine.args, { input: "uci\nquit\n", encoding: "utf8", timeout: 30000 });
   const text = run.stdout.replace(/\r\n/g, "\n").split("\n").filter((l) => l.trim() && !l.startsWith("info string"))
@@ -187,8 +201,8 @@ const engines = await Promise.all(ENGINES.map(async (engine) => {
   return { name: engine.name, author: engine.author, license: engine.license, use: engine.use,
     runtime: engine.runtime ?? null, note: engine.note ?? null, url: git("remote", "get-url", "origin").replace(/\.git$/, ""),
     commit, logo, languages: languages(src), tree: tree(src, 2, engine.expand),
-    uciFrom: uci.from, uci: uci.text, ...(await extras(engine, src, commit)) };
+    uciFrom: uci?.from ?? null, uci: uci?.text ?? null, ...(await extras(engine, src, commit)) };
 }));
 writeFileSync(join(here, "engines.json"), JSON.stringify(engines.toSorted((a, b) => a.name.localeCompare(b.name)), null, 1) + "\n");
-console.log(engines.map((e) => `${e.name}: ${e.uci.split("\n")[0]}; logo ${e.logo ?? "none"}; ` +
+console.log(engines.map((e) => `${e.name}: ${(e.uci ?? "no UCI").split("\n")[0]}; logo ${e.logo ?? "none"}; ` +
   `${e.languages.slice(0, 2).map((l) => l.language).join(", ")}; ${e.tree.length} tree lines`).join("\n"));

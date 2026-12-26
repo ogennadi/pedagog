@@ -129,7 +129,7 @@ The course pins numbers that follow from the table:
 - `extra/course/tests/step-24.test.js`: `skillFor`'s result, each
   level's depth and move, and the level 8 search (nodes, move).
 - `extra/course/tests/step-25.test.js`: `bench 3`'s node count.
-- `docs/course/README.md`: the same numbers in the hints (steps 16
+- `extra/course/README.md`: the same numbers in the hints (steps 16
   and 25).
 
 Then:
@@ -259,4 +259,4 @@ Maia-1900 is held at 1755.
   Visions 91–97 with check visions 78–86 rate near 1650–1700.
 - The tuner played 18,488 games in about 3.2h of match time.
   It also reused the 400 L10 games from the earlier tune.
-  Data: `extra/variants/engine-book/pencil-ladder.json`.
+  Data: `extra/book/pencil-ladder.json`.

@@ -1,7 +1,7 @@
 // The call tree at the start of each section of the book, made from the code so it cannot go stale. The trees are
 // not in engine.ts: build-pdf.js has print-engine.js add each to its section's banner (treeBlocks), so the
 // book's line numbers are the file's.
-//   bun extra/variants/engine-book/call-trees.js   print engine.ts with its trees
+//   bun extra/book/call-trees.js   print engine.ts with its trees
 // A tree holds every function and method of its section. Its roots, in alphabetical order, are those nothing else
 // in the section calls (a callee stays in the order it is first called);
 // "<-" names their callers in other sections. A function already shown is listed again without its calls; recursion is marked (recursive).
@@ -139,4 +139,4 @@ export function withTrees(text) {
 }
 
 if (import.meta.main)
-  process.stdout.write(withTrees(readFileSync(resolve(dirname(import.meta.path), "..", "..", "..", "engine.ts"), "utf8")));
+  process.stdout.write(withTrees(readFileSync(resolve(dirname(import.meta.path), "..", "..", "engine.ts"), "utf8")));

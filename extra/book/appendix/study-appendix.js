@@ -1,6 +1,6 @@
 // Appendix F: the worked examples (search-think/examples-doc.js), each page as in its own PDF, shrunk to the
 // book's text block. Each doc's CSS is scoped to its section, so the book's styles and the doc's do not meet.
-import { examplesDoc } from "../../search-think/examples-doc.js";
+import { examplesDoc } from "../../variants/search-think/examples-doc.js";
 
 // The book's text block on Letter is 7.2in x 9.65in; the docs' are 7.5in wide, and 10.28in (examples) tall, so
 // each is zoomed to fit its height, a little under (the examples' first page is full to its last line, and wraps

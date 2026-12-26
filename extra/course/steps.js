@@ -1,7 +1,7 @@
 // The course's steps: which of engine.ts's (Pencil's) declarations each step
 // adds, and which it completes (switches from an earlier version in
 // overrides/step-NN.ts to pencil's own text). key.js builds the answer
-// key from this; docs/course/README.md has a "### Step N. Title" per step.
+// key from this; README.md has a "### Step N. Title" per step.
 //
 // When pencil gains a declaration, add its id (bun extra/course/key.js
 // --ids) to the adds of the step that should teach it.

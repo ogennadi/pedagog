@@ -1,17 +1,17 @@
-// The book of engine.ts:  bun extra/variants/engine-book/build-pdf.js [--letter] [--preview]
+// The book of engine.ts:  bun extra/book/build-pdf.js [--letter] [--preview]
 // Writes engine-book-6x9.pdf beside this file, on portrait 6x9 pages (print-engine.js --6x9); --letter writes
 // engine-book-letter.pdf instead, on Letter pages for a home printer (print-engine.js's default page).
 // print-engine.js typesets the engine.ts beside its tools, so this copies the tools and engine.ts into a
 // scratch tree and patches the tools there (the notes re-anchored on code, as
 // their prose anchors are gone). Nothing in the repo is modified but the PDF written here.
 // Its own note pages (glossary, measurements) are in notes-book.js. Other books build on this one through
-// buildBook() (engine-book/build-pdf.js), with patches of their own applied after these.
+// buildBook() (book/build-pdf.js), with patches of their own applied after these.
 import { copyFileSync, cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
 const here = import.meta.dir;
-const root = resolve(here, "..", "..", "..");
+const root = resolve(here, "..", "..");
 const enginePath = resolve(root, "engine.ts");
 const toolsDir = resolve(root, "extra", "tools");
 const notesPath = resolve(toolsDir, "print-notes.js");
@@ -37,7 +37,7 @@ const ANCHORS = {
 const PATCHES = [
   // This book's own notes: glossary and measurements (notes-book.js).
   [`import { engineJs } from "./engine-js.js";`,
-    `import { engineJs } from "./engine-js.js";\nimport { noproseSheets, edgeSamples } from "../variants/engine-book/notes-book.js";`],
+    `import { engineJs } from "./engine-js.js";\nimport { noproseSheets, edgeSamples } from "../book/notes-book.js";`],
   ["const sheets = [boardLayout(),", "const sheets = [...noproseSheets({ lines, figcap, ref, escape, thousands, enginePath, "
     + "engineJs, createContext, runInContext }), boardLayout(),"],
   // The glance figure's two tables (notes-book.js) are captioned as tables.
@@ -85,8 +85,8 @@ const PRINTER_PATCHES = [
   // Each section's call tree typeset like a table of contents (call-tree-html.js). The trees are made from the code
   // (call-trees.js) and added to the banner's lines here, so engine.ts, and its line numbers, are as printed.
   ['import { notes } from "./print-notes.js";', 'import { notes } from "./print-notes.js";\n'
-    + 'import { callTreeCss, callTreeHtml } from "../variants/engine-book/call-tree-html.js";\n'
-    + 'import { treeBlocks } from "../variants/engine-book/call-trees.js";\n'
+    + 'import { callTreeCss, callTreeHtml } from "../book/call-tree-html.js";\n'
+    + 'import { treeBlocks } from "../book/call-trees.js";\n'
     + 'let trees;\nconst treeOf = (id) => (trees ??= treeBlocks(source))[id] ?? [];'],
   ['parts.push(`<div class="prose">${proseHtml(s.rest)}</div>`);',
     'parts.push(`<div class="prose">${callTreeHtml([...s.rest, ...treeOf(s.id)], { proseHtml, escape, indentOf, declarationLine })}</div>`);'],
@@ -228,9 +228,9 @@ function identifierUses() {
 function linkDefs(html, base = "") {`],
   // The appendix (appendix/engines-appendix.js): a page or more per engine, before the indexes. Appendix F, the worked
   // examples (appendix/study-appendix.js), traces another engine's search, so this book leaves it out.
-  ['import { callTreeCss, callTreeHtml } from "../variants/engine-book/call-tree-html.js";',
-    'import { callTreeCss, callTreeHtml } from "../variants/engine-book/call-tree-html.js";\n'
-    + 'import { engineAppendix } from "../variants/engine-book/appendix/engines-appendix.js";\n'
+  ['import { callTreeCss, callTreeHtml } from "../book/call-tree-html.js";',
+    'import { callTreeCss, callTreeHtml } from "../book/call-tree-html.js";\n'
+    + 'import { engineAppendix } from "../book/appendix/engines-appendix.js";\n'
     + "const appendix = engineAppendix();"],
   ["<style>${CSS}</style></head><body>", "<style>${CSS}${appendix.css}</style></head><body>"],
   ["${withNotes ? figuresIndex(pages)", "${appendix.html}\n${withNotes ? figuresIndex(pages)"],
@@ -400,10 +400,10 @@ export function buildBook({
 
 // print-notes.js: the notes in the manual's order, and where each part opens.
 const notesPatches = [
-  ['import { noproseSheets, edgeSamples } from "../variants/engine-book/notes-book.js";',
-    'import { noproseSheets, edgeSamples } from "../variants/engine-book/notes-book.js";\n'
-    + 'import { manualBook } from "../variants/engine-book/manual-sheets.js";\n'
-    + 'import { dataSheets, centreRings, psqEquations } from "../variants/engine-book/data-sheets.js";'],
+  ['import { noproseSheets, edgeSamples } from "../book/notes-book.js";',
+    'import { noproseSheets, edgeSamples } from "../book/notes-book.js";\n'
+    + 'import { manualBook } from "../book/manual-sheets.js";\n'
+    + 'import { dataSheets, centreRings, psqEquations } from "../book/data-sheets.js";'],
   // The centre rings (data-sheets.js) first, then each piece's heatmaps with its equations.
   ['${heat(type, 1, scale)}</div></div>`;',
     '${heat(type, 1, scale)}</div>${psqEquations(lines)[type]}</div>`;'],
@@ -481,7 +481,7 @@ const printerPatches = [
   // section's heading gives the page of its first note.
   ['import { notes } from "./print-notes.js";',
     'import { notes } from "./print-notes.js";\nimport { partPages, linkLines, lineTargets, codeIds, sectionNotes, noteLink, sectionNoteList, SECTION_NOTES_CSS }'
-    + ' from "../variants/engine-book/parts.js";'],
+    + ' from "../book/parts.js";'],
   ["function render() {", "function render(pages = []) {\n"
     + "  const noted = sectionNotes({ toc, lines, section: SECTION, anchors: notesData.anchors, code: notesData.code, pages });\n"
     + "  const notesOf = sectionNoteList({ toc, lines, section: SECTION, notesData, pages });"],
@@ -620,7 +620,7 @@ def run_on_spans(notes, count):
 def book_outline(target, order, info, at):
     """The bookmarks: the contents and the quick start; each section of the code, its subsections, then its notes
     with their figures by number (each named as in the Figures index, the boards' FENs left out, and opening at its
-    caption); Appendices A-D; the engines' appendix (E), one engine under it each; and the indexes."""
+    caption); Appendices A-D, each with its pages' headings; the engines' appendix (E), one engine under it each; and the indexes."""
     LABEL = r"(?:Fig\\.|Table) [0-9A-Z]+(?:\\.\\d+)?[a-z]?"
     clean = lambda title: re.sub(r"^/\\*\\s*|\\s*\\*/$", "", title)
     names, n, parts = {}, None, []
@@ -659,6 +659,9 @@ def book_outline(target, order, info, at):
             elif p in firsts and info["place"][key] is None and info["heads"][key] not in heads:
                 heads.add(info["heads"][key])
                 add(2, "Notes", p)
+            if info["place"][key] is not None:
+                for title in headings(target[p], 14.5, 16):
+                    add(2, title, p)
             if info["place"][key] is None:
                 for block in target[p].get_text("dict")["blocks"]:
                     for line in block.get("lines", []):
@@ -689,7 +692,7 @@ def main(`],
 ];
 
 // The data pages (data-sheets.js) read the tests: the course's perft tests (perftSuites()).
-const dataFiles = [["..", "..", "course", "tests", "step-12.test.js"], ["..", "..", "course", "tests", "course.js"]]
+const dataFiles = [["..", "course", "tests", "step-12.test.js"], ["..", "course", "tests", "course.js"]]
   .map((p) => resolve(here, ...p));
 
 buildBook({ notesPatches, printerPatches, notePagesPatches, dirs: dataFiles });

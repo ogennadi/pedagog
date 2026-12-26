@@ -60,8 +60,9 @@ The file translates line by line into most languages:
   explanatory block comments (this is a pedagogical engine: adapt the prose, do not drop it),
   and its domain names (Square, Piece, Move, Pv, Position, Scratch, Search, Skill, Style, LevelSettings,
   Limits, ...), adjusted only to the language's casing conventions.
-- `docs\naming.md` - why the engine's names are what they are, and which reference
-  engines share them. Keep these names in the port.
+- The book's Appendix B, "Where the names come from" (`extra\book\manual-sheets.js`) - why
+  the engine's names are what they are, and which reference engines share them. Keep these
+  names in the port.
 - `extra\ports\report-template.html` - THE REPORT TEMPLATE (the TypeScript report).
   Copy its CSS and structure.
 

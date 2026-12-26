@@ -11,6 +11,6 @@ test("pencil-ladder.json rates the settings that engine.ts plays", () => {
     const m = l.match(/\{\s*depth:\s*(\d+),\s*vision:\s*(\d+),\s*checkVision:\s*(\d+)\s*\},\s*\/\/\s*(\d+)/);
     return m && m[4] !== "1" ? [[`L${m[4]}`, `${m[1]}-${m[2]}-${m[3]}`]] : [];
   }));
-  const ladder = JSON.parse(readFileSync(resolve(root, "extra/variants/engine-book/pencil-ladder.json"), "utf8"));
+  const ladder = JSON.parse(readFileSync(resolve(root, "extra/book/pencil-ladder.json"), "utf8"));
   expect(ladder.settings, "retune: run extra/tools/tune-pencil.js --write, or pencil-ladder.js").toEqual(rows);
 });

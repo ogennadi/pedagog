@@ -112,10 +112,10 @@ function engineSection(e, first) {
 <h2>${escape(e.name)}<span class="at">${escape(e.commit).replace(" ", " &middot; ")}</span></h2>
 <div class="head"><table>${rows.map(([k, v]) => `<tr><th>${k}</th><td${k === "Source" ? ' class="url"' : ""}>${v}</td></tr>`).join("")}</table>${logo}</div>
 ${e.listing ? listingOf(e.listing) : ""}${e.ratings ? ratingsOf(e.ratings) : ""}
-<h3>UCI output</h3>
+${e.uci ? `<h3>UCI output</h3>
 <p class="from">Answer to <code>uci</code>, ${escape(e.uciFrom)}</p>
 <div class="uci">${e.uci.trimEnd().split("\n").map((l) => `<div>${escape(l) || "&nbsp;"}</div>`).join("")}</div>
-<h3>Source tree</h3>
+` : ""}<h3>Source tree</h3>
 <pre class="tree">${escape(e.tree.join("\n"))}</pre>
 </section>`;
 }

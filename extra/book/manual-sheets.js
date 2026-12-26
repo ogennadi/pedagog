@@ -19,6 +19,7 @@ const CSS = `<style>
 .manual table.kv { border-collapse: collapse; width: 100%; margin: 0.3em 0 0.8em; }
 .manual table.kv td { padding: 0.2em 0.6em 0.2em 0; vertical-align: top; border-bottom: 0.4pt solid #ddd; }
 .manual table.kv td:first-child { font: 0.92em Consolas, monospace; white-space: nowrap; }
+.manual table.names td:first-child { width: 16em; }
 .manual img.shot { width: 100%; border: 0.5pt solid #999; margin: 0.4em 0; }
 .manual .caveat { font-style: italic; color: #444; }
 .opener { text-align: center; padding-top: 38%; }
@@ -97,7 +98,8 @@ function devEnv() {
 <tr><td>extra/tests/</td><td>The tests <code>bun test</code> runs.</td></tr>
 <tr><td>extra/tools/</td><td>Match runner, Elo fit, UCI diff, server, build, and this book&rsquo;s printer.</td></tr>
 <tr><td>extra/web/</td><td>The web app.</td></tr>
-<tr><td>extra/variants/</td><td>Other engines and books built from engine.ts.</td></tr>
+<tr><td>extra/book/</td><td>This book&rsquo;s pages, data, and build.</td></tr>
+<tr><td>extra/variants/</td><td>Other engines built from engine.ts.</td></tr>
 </table>
 <p>The scripts in <code>package.json</code>:</p>
 ${sh(`bun run check     # type-check engine.ts, strict
@@ -110,6 +112,89 @@ bun run elo       # ratings from those games
 bun run diff      # another engine's UCI output beside ours`)}
 <p>A change to the search should leave <code>bun test</code> passing. If it should not change what the engine
 plays, the bench node count stays the same; if it should, measure it with <code>match</code> and <code>elo</code>.</p>`);
+}
+
+// Where engine.ts's names come from, checked against the five engines' sources.
+function naming() {
+  const kv = (rows) => `<table class="kv names">${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("")}</table>`;
+  return [page(`<h2>Where the names come from</h2>
+<p>Most names in <code>engine.ts</code> come from five open-source engines: Stockfish (SF), Chal, Gaia, Patricia
+(Pat), and Tiny Chess Bot (TCB, the API of Sebastian Lague&rsquo;s Chess Coding Challenge). Appendix E has a page for each. A reader who goes on to one of
+them meets the same names. Pedagog takes a name when two or more of the five agree. When they disagree, Pedagog keeps
+its own name.</p>
+<p>Each engine spells names in its own style (<code>side_to_move</code>, <code>SideToMove</code>);
+<code>engine.ts</code> uses camelCase. A port keeps the names and changes only their case.</p>
+<h3>Types</h3>
+${kv([
+    ["Move", "SF <code>Move</code>; Chal and Pat <code>typedef uint16_t Move</code>; Gaia <code>struct Move(u16)</code>; TCB <code>struct Move</code>."],
+    ["Piece, PieceType", "SF, Gaia, and TCB keep the coloured piece apart from its type (pawn to king)."],
+    ["Square", "SF <code>enum Square</code>; Gaia and TCB <code>Square</code>."],
+    ["Score", "Pedagog&rsquo;s own word (<code>bestScore</code>, <code>Line.score</code>). SF uses <code>Value</code>; the others use a plain <code>int</code>."],
+    ["Colour", "All five spell it <code>Color</code>. Pedagog keeps the British spelling."],
+    ["Pv", "The line of best play, <code>readonly Move[]</code>. A port uses a list or array of its own move type."],
+  ])}
+<p><code>MoveType</code>, <code>Index64</code>, <code>File</code>, <code>Rank</code>, and <code>Millis</code> are
+numbers too. Their names say what the number means.</p>
+<h3>Functions taken from the five</h3>
+${kv([
+    ["parseFen", "Chal <code>parse_fen</code>. It also matches <code>parseMove</code> and <code>parseGo</code>."],
+    ["parsePosition", "Chal and Gaia <code>parse_position</code>."],
+    ["fromSq, toSq", "SF and Gaia <code>from_sq</code>, <code>to_sq</code>."],
+    ["promoType", "Gaia <code>promo_type</code>; SF <code>promotion_type</code>."],
+    ["moveType", "Gaia <code>move_type</code>; SF <code>type_of(Move)</code>; Pat <code>extract_type</code>."],
+    ["pieceSquareTables, psqBonus", "The usual &ldquo;PST&rdquo; or &ldquo;psq&rdquo; term (SF, Gaia, and TCB)."],
+    ["isSquareAttacked", "Chal <code>is_square_attacked</code>; TCB <code>SquareIsAttackedByOpponent</code>."],
+    ["printBoard", "Pat and Gaia <code>print_board</code>."],
+    ["outermostRook", "Gaia <code>outermost_rook</code>."],
+  ])}
+<p>Most of the five already share these: <code>think</code>, <code>search</code>, <code>evaluate</code>,
+<code>makeMove</code>, <code>inCheck</code>, <code>isDraw</code>, <code>isCapture</code>, <code>generateMoves</code>,
+<code>legalMoves</code>, <code>parseMove</code>, <code>toFen</code>, <code>parseGo</code>, <code>perft</code>,
+<code>perftDivide</code>, and <code>bench</code>.</p>`),
+  page(`<h2>Helpers, fields, and constants</h2>
+<p>Named helpers hide the bit operations, as SF <code>types.h</code>, Gaia <code>types.rs</code>, and Pat
+<code>defs.h</code> do:</p>
+${kv([
+    ["typeOf, colourOf, makePiece", "SF <code>type_of</code>, <code>color_of</code>, <code>make_piece</code>."],
+    ["fileOf, rankOf, flipRank", "SF and Gaia."],
+    ["onBoard", "The 0x88 test. The nearest is SF <code>is_ok</code>."],
+    ["opponent, hasRight, isKingside", "Pedagog&rsquo;s own."],
+  ])}
+<p>Only the geometry block knows the 0x88 layout: <code>makeSquare</code>, <code>index64</code>,
+<code>BOARD_SIZE</code>, <code>SQUARES</code>, and <code>PAWN_STEP</code>. The piece-square tables and the skill&rsquo;s
+looks use <code>index64</code>. A port can thus use another board layout, and its output stays the same.</p>
+<h3>Pedagog&rsquo;s own names</h3>
+${kv([
+    ["limitReached", "SF and Chal <code>check_time</code> return nothing; Pat has <code>out_of_time</code>."],
+    ["skillFor, seesMove, glance", "The skill code. Only Gaia&rsquo;s <code>skill.rs</code> is close; it has <code>sees_move</code>."],
+  ])}
+<p>The five disagree on these, so Pedagog names them: <code>orderMoves</code>, <code>infoLine</code>,
+<code>uciCommand</code>, <code>newSession</code>, <code>moveToUci</code>, and <code>encodeMove</code>.</p>
+<h3>Position fields</h3>
+${kv([
+    ["sideToMove, capturedPiece", "SF."],
+    ["castlingRightsMask", "SF."],
+    ["castlingRookSquare", "SF."],
+    ["castlingRights", "SF and Gaia."],
+    ["epSquare", "SF, Gaia, and Pat."],
+    ["halfmoveClock", "The FEN field&rsquo;s name; Gaia."],
+    ["gamePly", "SF and Pat."],
+    ["previous", "SF <code>StateInfo.previous</code>."],
+    ["board, pieceCount, kingSq", "Most of the five."],
+  ])}
+<h3>Search and constants</h3>
+${kv([
+    ["alpha, beta, depth, ply", "The usual words."],
+    ["us, them, from, to", "The usual words."],
+    ["softMs, hardMs", "Gaia&rsquo;s soft and hard limits."],
+    ["Line", "Chal <code>PVLine</code>, plus the score."],
+    ["Result", "Its fields follow SF <code>RootMove</code> and UCI&rsquo;s words."],
+    ["MATE, INF, DRAW", "SF <code>VALUE_MATE</code>, <code>VALUE_INFINITE</code>, <code>VALUE_DRAW</code>."],
+    ["MAX_PLY", "SF."],
+    ["EMPTY", "The usual mailbox word; SF <code>NO_PIECE</code>."],
+    ["FLAG_EP, FLAG_CASTLE", "Chal."],
+    ["PIECE_CHARS", "SF <code>PieceToChar</code>."],
+  ])}`)];
 }
 
 function extendingIntro() {
@@ -167,7 +252,7 @@ bun run web                         # the web app on localhost:8080`)}
 <p>The code follows, in three sections: S1 Search, S2 Chess Rules, and S3 UCI. Each opens on a right-hand page with
 its call tree and a list of its figures; the notes on a section come after its code. A note&rsquo;s
 &ldquo;line N&rdquo; is a link to that line, and a section heading&rsquo;s &ldquo;notes p. N&rdquo; to its first
-note. The appendices cover using the engine (Appendix A), the development tools (B), features it leaves out (C), and the
+note. The appendices cover using the engine (Appendix A), the development tools and names (B), features it leaves out (C), and the
 JavaScript and TypeScript it is written in (D).</p>`);
 }
 
@@ -205,8 +290,8 @@ export function manualBook(codeOrder, { engine, escape, lines, figcap }) {
     ...works,
     ...back("Appendix A  Using", [appendix("A", "Using", "Installing Pedagog, running it in a terminal or a chess GUI, and the web app.", "Install, run, the web app"),
       install(), running({ engine, escape }), webApp(), readingCode()]),
-    ...back("Appendix B  Developing", [appendix("B", "Developing", "The tools for changing the engine and measuring what a change does.", "Tools, matches, and measurements"),
-      devEnv(), ...developing]),
+    ...back("Appendix B  Developing", [appendix("B", "Developing", "The tools for changing the engine and measuring what a change does, and where its names come from.", "Tools, matches, measurements, and names"),
+      devEnv(), ...developing, ...naming()]),
     ...back("Appendix C  Extending", [appendix("C", "Extending", "Popular features Pedagog leaves out, and how each could be added.", "Features left out, and how to add them"),
       extendingIntro(), ...EXTENSIONS.map((x) => extension(x, escape))]),
     ...back("Appendix D  JavaScript", [appendix("D", "JavaScript", "Every feature of JavaScript and TypeScript the engine uses, with the line where it first appears.", "A refresher on the language"),

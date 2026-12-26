@@ -12,3 +12,4 @@
 __pycache__/
 /extra/variants/*/*-6x9.pdf
 /extra/variants/*/*-letter.pdf
+/extra/book/*.pdf

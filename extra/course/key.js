@@ -27,7 +27,7 @@ const OVERRIDES = resolve(here, "overrides");
 const KEY = resolve(here, "key");
 const STARTER = resolve(here, "starter");
 const LOCK = resolve(here, "overrides.lock.json");
-const DOC = resolve(here, "..", "..", "docs", "course", "README.md");
+const DOC = resolve(here, "README.md");
 
 const pad = (n) => String(n).padStart(2, "0");
 export const keyPath = (step) => resolve(KEY, `step-${pad(step)}.ts`);
@@ -164,15 +164,15 @@ function checkDoc() {
   const doc = readFileSync(DOC, "utf8");
   const problems = [];
   if (!doc.includes(`${TITLE} in ${STEPS.length} steps`))
-    problems.push(`docs/course/README.md should say "${TITLE} in ${STEPS.length} steps"`);
+    problems.push(`extra/course/README.md should say "${TITLE} in ${STEPS.length} steps"`);
   const headings = [...doc.matchAll(/^### Step (\d+)\. (.+)$/gm)].map((m) => [Number(m[1]), m[2].trim()]);
   STEPS.forEach(({ n, title }) => {
     const heading = headings.find(([h]) => h === n);
-    if (!heading) problems.push(`docs/course/README.md has no "### Step ${n}. ${title}"`);
+    if (!heading) problems.push(`extra/course/README.md has no "### Step ${n}. ${title}"`);
     else if (heading[1] !== title) problems.push(`step ${n} is "${heading[1]}" in the doc, "${title}" in steps.js`);
   });
   for (const [h] of headings)
-    if (h > STEPS.length) problems.push(`docs/course/README.md has a step ${h}; steps.js ends at ${STEPS.length}`);
+    if (h > STEPS.length) problems.push(`extra/course/README.md has a step ${h}; steps.js ends at ${STEPS.length}`);
   return problems;
 }
 

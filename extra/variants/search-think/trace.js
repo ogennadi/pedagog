@@ -12,8 +12,8 @@ import { createContext, runInContext, Script } from "node:vm";
 import ts from "typescript";
 import { engineLines, root } from "./common.js";
 
-const KOTH = resolve(root, "extra", "variants", "engine-book", "variants", "king-of-the-hill.ts");
-const DUCK = resolve(root, "extra", "variants", "engine-book", "variants", "duck.ts");
+const KOTH = resolve(root, "extra", "variants", "engine-chess-variants", "king-of-the-hill.ts");
+const DUCK = resolve(root, "extra", "variants", "engine-chess-variants", "duck.ts");
 
 const strip = (text, fileName) => ts.transpileModule(text, {
   fileName, compilerOptions: { target: ts.ScriptTarget.ES2022, removeComments: true },

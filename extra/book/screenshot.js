@@ -1,4 +1,4 @@
-// The manual's one screenshot of the web app:  bun extra/variants/engine-book/screenshot.js [WIDTHxHEIGHT [OUT.png [URL]]]
+// The manual's one screenshot of the web app:  bun extra/book/screenshot.js [WIDTHxHEIGHT [OUT.png [URL]]]
 // Serves the app (extra/tools/serve.js) on a spare port, opens it in headless Edge or Chrome through the DevTools
 // protocol, waits for it to settle, and writes a picture of its first screen, at twice the size, to web-app.png
 // beside this file. The book uses the PNG as it is; run this again after the app changes.
@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 
 const here = import.meta.dir;
-const root = resolve(here, "..", "..", "..");
+const root = resolve(here, "..", "..");
 const PORT = 8093, DEBUG_PORT = 9333, SETTLE_MS = 3000;
 const [WIDTH, HEIGHT] = (process.argv[2] ?? "1100x700").split("x").map(Number);
 const out = resolve(process.argv[3] ?? resolve(here, "web-app.png"));

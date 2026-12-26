@@ -105,7 +105,7 @@ bun extra/tools/tune-pencil.js --write --gates    # also write engine.ts, the bo
 - Games run in 28-game chunks under `extra/tools/out/tune-pencil/<tag>/`.
   A stop loses one chunk at most; the same command resumes. `--hours H` stops
   starting chunks after H hours.
-- `--write` also runs `extra/variants/engine-book/pencil-ladder.js --dir` on the
+- `--write` also runs `extra/book/pencil-ladder.js --dir` on the
   last verification games. `extra/tests/ladder.test.js` fails while
   `pencil-ladder.json` rates other settings than `engine.ts` plays.
 

@@ -36,7 +36,7 @@ The repository is laid out as:
   worker, vendored libraries), the tests, engine variants, and the tools
   (match runner, Elo fit, style statistics, plots, server, build, UCI diff).
 - `docs/` — the COLOPHON (how it was made and measured), calibration data and
-  figures, [naming](docs/naming.md) and [porting](extra/ports/README.md) notes.
+  figures, and [porting](extra/ports/README.md) notes.
 
 `bun run web` serves the web app with the engine beside it as `engine.js`
 (`engine.ts` with its types removed, comments kept), the same layout

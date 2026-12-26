@@ -9,14 +9,14 @@
 // Level 10's runs against Maia-1900 come from extra/tools/out/pencil-tune (L10-c86-a..d).
 // This script names each config by its level, or by its settings if no level uses it. It fits every
 // game at once with elo.js, Maia-1900 held at 1755. The other configs' games tie the anchors together. Then:
-//   bun extra/variants/engine-book/pencil-ladder.js
+//   bun extra/book/pencil-ladder.js
 // After a retune by extra/tools/tune-pencil.js, which runs it itself with --write, the games are its
 // verification matches instead (match.js chunks, tag -c0, -c1, ... of one match):
-//   bun extra/variants/engine-book/pencil-ladder.js --dir extra/tools/out/tune-pencil/<tag>/verify
+//   bun extra/book/pencil-ladder.js --dir extra/tools/out/tune-pencil/<tag>/verify
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const root = resolve(import.meta.dir, "..", "..", "..");
+const root = resolve(import.meta.dir, "..", "..");
 const out = resolve(root, "extra", "tools", "out");
 const pm2 = resolve(out, "pm2");
 // Each level's { depth, vision, checkVision } as "d-v-c", by level, from a LEVEL_SETTINGS table.

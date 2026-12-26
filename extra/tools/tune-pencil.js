@@ -491,7 +491,7 @@ if (cli.values["--write"] && !simulate) {
   }
   writeFileSync(PROFILE.engine, out.join(source.includes("\r\n") ? "\r\n" : "\n"));
   console.log("Wrote engine.ts. Next, the book's ladder, the course key and the tests:");
-  const ladder = Bun.spawnSync(["bun", resolve(root, "extra/variants/engine-book/pencil-ladder.js"), "--dir", join(runDir, "verify")],
+  const ladder = Bun.spawnSync(["bun", resolve(root, "extra/book/pencil-ladder.js"), "--dir", join(runDir, "verify")],
     { stdout: "inherit", stderr: "inherit" });
   if (ladder.exitCode !== 0) console.log("pencil-ladder.js failed; the book will not build until pencil-ladder.json matches engine.ts.");
   Bun.spawnSync(["bun", resolve(root, "extra/course/key.js")], { stdout: "inherit", stderr: "inherit" });
