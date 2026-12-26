@@ -26,16 +26,16 @@ function think(pos: Position, limits: Limits, io: SearchIo): Result {
   };
 
   // Step 3. Iterative deepening: depth 1, 2, ... until a limit.
-  // Invariant: `best` is the deepest finished depth. Depth 1 always
+  // Invariant: `bestDepth` is the last finished depth. Depth 1 always
   // finishes (no limit is checked before depth 2).
-  let best = report(1, search.root(pos, 1));
+  let bestDepth = report(1, search.root(pos, 1));
   for (let depth = 2; depth <= limits.depth; depth++) {
-    if (best.elapsed > limits.softMs) break;
+    if (bestDepth.elapsed > limits.softMs) break;
     const line = search.root(pos, depth);
     if (search.stopped) break;
-    best = report(depth, line);
+    bestDepth = report(depth, line);
   }
-  return { ...best, nodes: search.nodes };
+  return { ...bestDepth, nodes: search.nodes };
 }
 
 /* The working state of one think() call. */
@@ -60,20 +60,21 @@ class Search {
     return this.search(pos, -INF, INF, depth, 0);
   }
 
-  /* Negamax, `draft` plies deep, in the window alpha..beta: the score
-     of `pos` for the side to move and the line of best play behind it.
-     The score is exact inside the window, a bound outside it.
-     Requires -INF <= alpha < beta <= INF and ply < MAX_PLY.
+  /* Find the score of `pos` for the side to move, and the line of
+     best play behind it, by negamax with alpha-beta. `draft` is the
+     depth left to search, in plies; `ply`, the distance from the
+     root. The score is exact inside the window alpha..beta, a bound
+     outside it. Requires -INF <= alpha < beta <= INF, ply < MAX_PLY.
      Ensures: a line, if any, starts with a legal move, and its score
-     beats alpha. Once stopped, STOPPED: throw it away. */
+     beats alpha. Once stopped, STOPPED: throw the line away. */
   search(
     pos: Position, alpha: Score, beta: Score, draft: number, ply: number,
   ): Line {
     // Step 1. Count the node; stop if a limit is reached.
     if (this.countNodeAndCheckStop()) return STOPPED;
-    // Step 2. Below the root, a drawn position scores a draw.
+    // Step 2. Except at the root, a drawn position gets the score DRAW.
     if (ply > 0 && isDraw(pos)) return { score: DRAW, pv: NO_LINE };
-    // Step 3. A leaf scores its static evaluation.
+    // Step 3. At a leaf, the score is the static evaluation.
     const atLeaf = draft === 0 || ply >= MAX_PLY - 1;
     if (atLeaf) return { score: evaluate(pos), pv: NO_LINE };
 

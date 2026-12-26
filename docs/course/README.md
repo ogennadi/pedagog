@@ -314,10 +314,10 @@ and finish `generateMoves`, `playMove` and `moveToUci`.
 
 **Hints:**
 - `perft` counts the leaf nodes at the given depth.
-- `perftDivide` prints the count under each move, then
+- `perftDivide` prints the count after each move, then
   `perft D nodes N time T nps X`.
 - Kiwipete at depth 3 should give 97862. When a count is wrong, the
-  divide shows which move it's under.
+  divide shows which move's count is wrong.
 
 **From memory:** perft's recursion.
 
@@ -582,10 +582,10 @@ repeatable.
   `vision`.
 - `overlookedRootMoves` returns the unseen root moves, or none if
   every move is unseen. The search skips those at the root.
-- Below the root, `seesMove` decides at every node, at every level.
+- At any other ply, `seesMove` decides at every node, at every level.
   Even level 10 misses some checks (its `checkVision` is 86). An
   unseen move still counts as legal, so it is never mate. If every
-  legal move goes unseen, the node scores `evaluate`.
+  legal move goes unseen, the node gets the score `evaluate`.
 - Level 1 takes a mate in one if there is one. Otherwise it plays
   `orderMoves(pos, moves)[glance(handKey(pos), seed) % moves.length]`.
 - The search goes to the smaller of `go depth` and the level's depth.

@@ -262,11 +262,11 @@ nodes and is kept for time control (${ref("deepening")}).</p>`,
     };
   }
 
-  // The invariant of think() Step 4 as a strip: `best` holds each finished depth from its end until the next one
+  // The invariant of think() Step 4 as a strip: `bestDepth` holds each finished depth from its end until the next one
   // ends, or until `end`. Nothing is drawn before depth 1 ends: no limit is checked until then.
   const BEST_CSS = `.tree rect.best-0 { fill: #e3d3a5; stroke: #8a7a4a; stroke-width: 0.5; }
 .tree rect.best-1 { fill: #f3ead0; stroke: #8a7a4a; stroke-width: 0.5; }`;
-  const bestTrack = (y, x, finished, end) => `<text x="8" y="${y + 3}" class="small-label">best =</text>` +
+  const bestTrack = (y, x, finished, end) => `<text x="${x(0) - 4}" y="${y + 3}" text-anchor="end" class="small-label">bestDepth</text>` +
     finished.map((d, i) => {
       const from = x(d.to), w = Math.max(0.8, x(i + 1 < finished.length ? finished[i + 1].to : end) - from);
       return `<rect x="${from}" y="${y - 5}" width="${w}" height="10" class="best-${(finished.length - 1 - i) % 2}"/>` +
@@ -421,8 +421,8 @@ ${plyLabels.join("")}${[1, 2, 3].map(panel).join("\n")}
       html: `<h2>Iterative deepening, as it runs</h2>
 ${svg}
 ${figcap("deepening", `<code>think()</code> Step&nbsp;4 from the start position, told <code>go nodes ${LIMIT}</code>. Each bar is one
-iteration, searched from scratch; its length is the nodes it took. The strip below is <code>best</code>, the
-invariant of Step&nbsp;4: it is always the deepest finished depth, so it changes only when a depth ends, and never to
+iteration, searched from scratch; its length is the nodes it took. The strip below is <code>bestDepth</code>, the
+invariant of Step&nbsp;4: it is always the last finished depth, so it changes only when a depth ends, and never to
 a depth cut off. Depth ${cut.depth} reaches the limit after
 ${thousands(cut.nodes - last.nodes)} of the ${thousands(full.nodes - last.nodes)} nodes it needs, so the engine plays
 depth ${last.depth}&rsquo;s move, ${last.move}. (Finished, depth ${cut.depth} would have chosen
@@ -774,7 +774,7 @@ is ${thousands(fewQuarter)}, so both limits are ${thousands(few.hardMs)}.</li>
 ${svg}
 ${figcap("timelimits", `The two limits on that clock, as computed by ${code("limitsFor()")}. The bars are a sketch, not a
 measured search: each depth takes three times as long as the one before. A triangle is the softMs check before the
-next depth (red: past it, so stop). Under each case, <code>best</code>: the deepest finished depth, the move
+next depth (red: past it, so stop). Under each case, <code>bestDepth</code>: the last finished depth, the move
 <code>think()</code> would play if stopped then. In case A depth 6 ends after softMs, so
 depth 7 is never started. In case B depth 6 ends before softMs, so depth 7 starts; it would need until the dotted
 end, is cut off at hardMs, and depth 6&rsquo;s move is played. With <code>go movetime</code> the two limits are

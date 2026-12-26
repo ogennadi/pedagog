@@ -50,7 +50,7 @@ type Piece = number;
 const WHITE = 0, BLACK = 1;
 type Colour = typeof WHITE | typeof BLACK;
 /** Centipawns, for the side to move: -INF..INF. Mate in N plies
-    scores MATE - N, so beyond plus or minus (MATE - MAX_PLY). */
+    has the score MATE - N, beyond plus or minus (MATE - MAX_PLY). */
 type Score = number;
 const INF = 32500;
 const MATE = 32000;
@@ -690,7 +690,7 @@ function perft(pos: Position, depth: number): number {
   return count;
 }
 
-/* Print the perft count under each legal move of `pos` to `depth`,
+/* Print the perft count to `depth` after each legal move of `pos`,
    then the total, the time and the speed. */
 function perftDivide(
   pos: Position, depth: number, chess960: boolean, io: Io,

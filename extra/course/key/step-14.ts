@@ -532,7 +532,7 @@ function perft(pos: Position, depth: number): number {
   return count;
 }
 
-/* Print the perft count under each legal move of `pos` to `depth`,
+/* Print the perft count to `depth` after each legal move of `pos`,
    then the total, the time and the speed. */
 function perftDivide(
   pos: Position, depth: number, chess960: boolean, io: Io,

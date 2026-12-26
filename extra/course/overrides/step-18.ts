@@ -32,16 +32,17 @@ class Search {
     return this.search(pos, depth, 0);
   }
 
-  /* Negamax, `draft` plies deep: the score of `pos` for the side to
-     move and the line of best play behind it. A move's score is minus
-     the score of the position it leads to, for the opponent.
-     Requires ply < MAX_PLY. */
+  /* Find the score of `pos` for the side to move, and the line of
+     best play behind it, by negamax. `draft` is the depth left to
+     search, in plies; `ply`, the distance from the root. A move's
+     score is minus the score of the position it leads to, for the
+     opponent. Requires ply < MAX_PLY. */
   search(pos: Position, draft: number, ply: number): Line {
     // Step 1. Count the node.
     this.nodes++;
-    // Step 2. Below the root, a drawn position scores a draw.
+    // Step 2. Except at the root, a drawn position gets the score DRAW.
     if (ply > 0 && isDraw(pos)) return { score: DRAW, pv: NO_LINE };
-    // Step 3. A leaf scores its static evaluation.
+    // Step 3. At a leaf, the score is the static evaluation.
     const atLeaf = draft === 0 || ply >= MAX_PLY - 1;
     if (atLeaf) return { score: evaluate(pos), pv: NO_LINE };
 
