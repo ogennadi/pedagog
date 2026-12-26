@@ -292,16 +292,29 @@ function declarations() {
   const file = ts.createSourceFile("engine.ts", source, ts.ScriptTarget.Latest, true);
   const lineOf = (node) => file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
   const result = [];
-  const add = (name, node) => result.push({ name, line: lineOf(node) });
+  const add = (name, node, within) => result.push({ name, line: lineOf(node), within });
+  // A function named inside another (`const report = (...) => ...` in think) is listed with the one it is in.
+  const addLocals = (within, body) => {
+    const visit = (node) => {
+      const init = ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) ? node.initializer : undefined;
+      if (init !== undefined && (ts.isArrowFunction(init) || ts.isFunctionExpression(init))) add(node.name.text, node.name, within);
+      else if (ts.isFunctionDeclaration(node) && node.name) add(node.name.text, node.name, within);
+      ts.forEachChild(node, visit);
+    };
+    if (body) ts.forEachChild(body, visit);
+  };
   for (const statement of file.statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name) add(statement.name.text, statement.name);
-    else if (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) {
+    if (ts.isFunctionDeclaration(statement) && statement.name) {
+      add(statement.name.text, statement.name);
+      addLocals(statement.name.text, statement.body);
+    } else if (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) {
       add(statement.name.text, statement.name);
     } else if (ts.isClassDeclaration(statement) && statement.name) {
       add(statement.name.text, statement.name);
       for (const member of statement.members) {
         if (ts.isMethodDeclaration(member) && ts.isIdentifier(member.name)) {
           add(`${statement.name.text}.${member.name.text}`, member.name);
+          addLocals(`${statement.name.text}.${member.name.text}`, member.body);
         }
       }
     }
@@ -429,7 +442,7 @@ function indexPage() {
   const initial = (d) => d.name[0].toUpperCase();
   const items = declarations().flatMap((d, i, all) => [
     ...(i === 0 || initial(all[i - 1]) !== initial(d) ? [`<li class="letter">${initial(d)}</li>`] : []),
-    `<li><a href="#L${d.line}"><span class="name">${escape(d.name)}</span><span class="dots"></span><span class="at">${d.line}</span></a></li>`]);
+    `<li><a href="#L${d.line}"><span class="name">${escape(d.name)}</span>${d.within ? `<span class="in">&nbsp;in ${escape(d.within)}()</span>` : ""}<span class="dots"></span><span class="at">${d.line}</span></a></li>`]);
   return `<section class="index" style="page: index">
 <h2 id="index">Index</h2>
 <p class="intro">Types, classes, methods and functions; numbers are lines of engine.ts.</p>
@@ -533,6 +546,7 @@ a.def { color: inherit; text-decoration: none; }
 .index li.letter:first-child { margin-top: 0; }
 .index li a { display: flex; color: inherit; text-decoration: none; }
 .index .name { font-family: Consolas, monospace; font-size: 8.2pt; }
+.index .in { font-style: italic; color: #777; }
 .index .dots { flex: 1; border-bottom: 0.5pt dotted #aaa; margin: 0 0.3em 0.3em; }
 .notes-index { break-before: page; }
 .notes-index table { border-collapse: collapse; width: 100%; font-size: 8.6pt; }

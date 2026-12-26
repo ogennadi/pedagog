@@ -259,9 +259,50 @@ function linkDefs(html, base = "") {`],
   ...(LETTER ? [['  const gutter = number % 5 === 0 ? String(number).padStart(4) : "    ";',
     "  const gutter = String(number).padStart(4);"]] : []),
   ['  return `<span class="ln" id="L${index + 1}">${gutter}</span>  ${html}`;',
-    '  const used = STEP.test(text) ? RIGHT - 2 : 6 + text.length;\n'
-    + '  const right = RIGHT ? `${" ".repeat(RIGHT - used)}<span class="ln">${String(number).padStart(4)}</span>` : "";\n'
+    '  const xref = RIGHT ? crossRef(index) : "";\n'
+    + '  const used = STEP.test(text) ? RIGHT - 2 : 6 + text.length + (xref ? xref.length + 2 : 0);\n'
+    + '  if (RIGHT && used >= RIGHT) console.error(`warning: line ${number}: no room for "${xref}"`);\n'
+    + '  const note = xref ? `<span class="xref">${xref}</span>  ` : "";\n'
+    + '  const right = RIGHT ? `${" ".repeat(Math.max(1, RIGHT - used))}${note}<span class="ln">${String(number).padStart(4)}</span>` : "";\n'
     + '  return `<span class="ln" id="L${index + 1}">${gutter}</span>  ${stepComment(index, html)}${right}`;'],
+  // On Letter, the first call in a function or method to a function in another section names that section and
+  // the line, "S2 l. 711", in the margin just left of the line's number.
+  ["function codeLine(index) {", `let CROSS = null;
+function crossRef(index) {
+  if (CROSS === null) {
+    CROSS = new Map();
+    const file = ts.createSourceFile("engine.ts", source, ts.ScriptTarget.Latest, true);
+    const lineOf = (node) => file.getLineAndCharacterOfPosition(node.getStart()).line;
+    const sectionAt = [];
+    let id = "";
+    for (const line of lines) {
+      const match = line.match(SECTION);
+      if (match) id = match[1];
+      sectionAt.push(id);
+    }
+    const defs = new Map();
+    for (const st of file.statements) if (ts.isFunctionDeclaration(st) && st.name) defs.set(st.name.text, lineOf(st.name));
+    const seen = new Set();
+    const visit = (node, owner) => {
+      if (ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node) || ts.isConstructorDeclaration(node)) owner = node.pos;
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && defs.has(node.expression.text)) {
+        const at = defs.get(node.expression.text), i = lineOf(node), key = owner + " " + at;
+        if (sectionAt[at] !== sectionAt[i] && !seen.has(key)) {
+          seen.add(key);
+          CROSS.set(i, [...(CROSS.get(i) || []), at]);
+        }
+      }
+      ts.forEachChild(node, (child) => visit(child, owner));
+    };
+    visit(file, -1);
+    for (const [i, ats] of CROSS) {
+      const ids = [...new Set(ats.map((at) => sectionAt[at]))];
+      CROSS.set(i, ids.map((s) => s + " l. " + ats.filter((at) => sectionAt[at] === s).map((at) => at + 1).join(", ")).join("; "));
+    }
+  }
+  return CROSS.get(index) || "";
+}
+function codeLine(index) {`],
   ["function codeLine(index) {", `const STEP = /^\\s*\\/\\/ Step \\d+\\./;
 const RIGHT = ${LETTER ? 100 : 0};
 function stepComment(index, html) {
@@ -279,7 +320,8 @@ function codeLine(index) {`],
 pre.code.solo { break-before: page; break-inside: avoid; }
 .cm.step { color: #000; }
 .cm.step b { font-weight: bold; font-style: normal; }
-.cm.step.first { display: inline-block; border-top: 0.6pt solid #000; }`],
+.cm.step.first { display: inline-block; border-top: 0.6pt solid #000; }
+.xref { color: #777; }`],
 ];
 // And for note-pages.py: a link lands about an inch above its line, so the viewer's toolbar does not hide it.
 const NOTE_PAGES_PATCHES = [
@@ -287,17 +329,18 @@ const NOTE_PAGES_PATCHES = [
     'to = pymupdf.Point(0, max(0, source[link["page"]].rect.height + TOP_MARGIN - to.y - 2 - 72))'],
   // Appendix pages are framed like the indexes, and the tombstone stays on the last code page.
   ['return "Index" in head.split()', 'return bool({"Index", "Appendix"} & set(head.split()))'],
-  // A line's number at the right margin (Letter) is not text after the code: a page's last line is still
-  // found in the source, and the page still ends in code.
+  // A line's number at the right margin (Letter), and the cross-reference before it ("S2 l. 711"), are not
+  // text after the code: a page's last line is still found in the source, and the page still ends in code.
   ["                (rows if code else other).append((y, text))",
-    '                if line["spans"][0]["font"].startswith("Consolas") and line["bbox"][0] >= 60 and text.strip().isdigit():\n'
+    '                if line["spans"][0]["font"].startswith("Consolas") and line["bbox"][0] >= 60'
+    + ' and re.fullmatch(r"(?:S\\d l\\. \\d+(?:, \\d+)*(?:; )?)*\\s*\\d*", text.strip()):\n'
     + "                    continue\n"
     + "                (rows if code else other).append((y, text))"],
   ["if 0 < m <= len(lines) and lines[m - 1].strip() in shown]",
     'if 0 < m <= len(lines)\n'
-    + '                   and lines[m - 1].strip() in shown | {re.sub(rf"\\s+{m}$", "", s) for s in shown}]'],
+    + '                   and lines[m - 1].strip() in shown | {re.sub(rf"\\s+(?:S\\d l\\. \\d+(?:, \\d+)*(?:; )?)*\\s*{m}$", "", s) for s in shown}]'],
   ['        code = lambda x, span: span["font"].startswith("Consolas") and x < left + 3',
-    '        code = lambda x, span: span["font"].startswith("Consolas") and (x < left + 3 or span["text"].strip().isdigit())'],
+    '        code = lambda x, span: span["font"].startswith("Consolas") and (x < left + 3 or re.fullmatch(r"(?:S\\d l\\. \\d+(?:, \\d+)*(?:; )?)*\\s*\\d*", span["text"].strip()))'],
 ];
 // Multi-line patches are written with \n; they match a CRLF file with its own line endings.
 const patched = (text, patches) => patches.reduce((t, [rawFrom, to]) => {
@@ -398,7 +441,9 @@ const TOC_CSS = `.toc td { white-space: nowrap; }
 .toc tr.code td:nth-child(2) { font-weight: bold; }
 .toc tr.front td { padding-bottom: 0.9em; }
 .toc tr.code + tr:not(.code) td { padding-top: 0.9em; }
-.toc tr:not(.code) td.at { color: #888; }`;
+.toc tr:not(.code) td.at { color: #888; }
+.toc tr.code td:last-child { border-left: 0.6pt solid #999; padding-left: 0.8em; }
+.toc th:nth-child(4), .toc td:nth-child(4) { padding-right: 0.8em; }`;
 // The notes' prose a size up (11pt, 9.9pt after the zoom), its captions and tables as they were; the bench
 // positions six to a page, two across, so their boards are larger. A note runs on after the one before it
 // under the same running head (parts.js);
