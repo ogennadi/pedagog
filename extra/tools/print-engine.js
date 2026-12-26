@@ -378,10 +378,12 @@ function titlePage() {
   const commit = spawnSync("git", ["log", "-1", "--format=%h %cs", "--", "extra/variants/engine-two-knob/engine-two-knob.ts"], { cwd: root, encoding: "utf8" })
     .stdout.trim();
   const [hash, day] = commit.split(" ");
+  // The variant typeset here, named by its folder: extra/variants/engine-two-knob.
+  const variant = "two-knob";
   const monthYear = new Date(`${day}T12:00:00`).toLocaleString("en-US", { month: "long", year: "numeric" });
   return `<section class="title">
 ${PAGE.sideways ? `<h1 class="illum"><b>P</b>edagog</h1>` : "<h1>P&#8202;E&#8202;D&#8202;A&#8202;G&#8202;O&#8202;G</h1>"}
-<p class="edition">${escape(hash)} &middot; ${monthYear}</p>
+<p class="edition">${escape(hash)} &middot; &ldquo;${variant}&rdquo; &middot; ${monthYear}</p>
 <div class="prose">${proseHtml(intro.slice(from, to))}</div>
 <h2 class="contents">Contents</h2>
 <table class="toc"><tr><th></th><th></th><th></th><th>line</th></tr>
