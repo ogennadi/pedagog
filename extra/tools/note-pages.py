@@ -57,6 +57,43 @@ def is_index(page):
     return "Index" in head.split()
 
 
+def line_range(page):
+    """The first and last source lines on a code page, from its line numbers, or None if it has none. Where only
+    some lines are numbered (every fifth, in a book size), the ends are counted from the nearest number."""
+    rows, numbered = [], []
+    for block in page.get_text("dict")["blocks"]:
+        for line in block.get("lines", []):
+            text = "".join(span["text"] for span in line["spans"])
+            if line["spans"][0]["font"].startswith("Consolas") and line["bbox"][0] < 60 and line["bbox"][1] > TOP_MARGIN - 4:
+                rows.append(line["bbox"][1])
+                if text[:4].strip().isdigit():
+                    numbered.append((line["bbox"][1], int(text[:4])))
+    if not numbered:
+        return None
+    rows.sort()
+    numbered.sort()
+    first = numbered[0][1] - round((numbered[0][0] - rows[0]) / LINE_HEIGHT)
+    last = numbered[-1][1] + round((rows[-1] - numbered[-1][0]) / LINE_HEIGHT)
+    return first, last
+
+
+def head_range(page, lines, font):
+    """Writes "lines first–last" in the running head, just before the section's name, like a dictionary's guide
+    words: a reader looking up a line number can flip by the heads."""
+    head = [span for block in page.get_text("dict", clip=pymupdf.Rect(page.rect.width / 2, 0, page.rect.width, TOP_MARGIN - 4))["blocks"]
+            for line in block.get("lines", []) for span in line["spans"] if span["text"].strip()]
+    text = f"lines {lines[0]}\u2013{lines[1]}" if lines[0] != lines[1] else f"line {lines[0]}"
+    size = head[0]["size"] if head else 9
+    if head:
+        text += "  \u00b7  "
+    end = min(span["bbox"][0] for span in head) if head else page.rect.width - RIGHT_MARGIN
+    y = head[0]["origin"][1] if head else TOP_MARGIN / 2
+    page.wrap_contents()
+    writer = pymupdf.TextWriter(page.rect, color=GREY)
+    writer.append((end - font.text_length(text, fontsize=size), y), text, font=font, fontsize=size)
+    writer.write_text(page)
+
+
 def frame(page, outer_right):
     """A note or index page's mark: a hairline on three sides, open at the spine, and a short grey tab on the
     outer edge, seen when the book is flipped through. Laid out on the page as seen (after any rotation), then
@@ -269,6 +306,11 @@ def main(source_path, target_path, notes_path, anchors_path, pages_path=None):
     for p in range(1, target.page_count):
         if order[p][0] != "blank":
             number(target[p], p + 1, font)
+    # Code pages (their running head starts "//") give their lines in the head.
+    for p, (kind, key, _) in enumerate(order):
+        if p > 0 and kind == "code" and source[key].get_text("text", clip=pymupdf.Rect(0, 0, source[key].rect.width / 2, TOP_MARGIN - 4)).strip().startswith("//"):
+            if (lines := line_range(source[key])) is not None:
+                head_range(target[p], lines, font)
     placed = [f"{anchors[k]!r} p{note_at[k] + 1}" for i in sorted(after) for k in after[i]]
     last = max(p for p, (kind, key, _) in enumerate(order) if kind == "code" and p > 0 and not is_index(source[key]))
     tombstone(target[last], (TOP_MARGIN, RIGHT_MARGIN, anchors_file.get("bottom", TOP_MARGIN),

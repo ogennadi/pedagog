@@ -33,6 +33,11 @@ table.edge td.off { background: #fff; border-style: dashed; }
 table.edge td b { display: block; font: bold 7pt Consolas, monospace; color: #111; }
 table.edge td.t { color: #111; }
 table.edge img { width: 16pt; height: 16pt; display: block; margin: auto; }
+div.compass { display: grid; grid-template-columns: repeat(5, auto); justify-content: center; align-items: center;
+  gap: 4pt 10pt; margin: 0.4em 0 0; break-inside: avoid; }
+div.compass pre.ops { margin: 0; justify-self: center; }
+div.compass div.from { text-align: center; font: bold 7pt Consolas, monospace; }
+div.compass div.from img { width: 18pt; height: 18pt; display: block; margin: auto; }
 `;
 
 // Steps from squares at the edge of the 0x88 board, for the board-layout note (patched in by build-pdf.js):
@@ -65,11 +70,15 @@ export function edgeSamples({ pieceImg, figcap, enginePath, engineJs, createCont
 
   const h1 = 0x07;
   const plain = (sq) => sq < 0 ? String(sq) : hex(sq);
-  const arithmetic = [...c.KNIGHT_OFFSETS].sort((a, b) => b - a).map((off) => {
-    const sq = h1 + off;
-    return [`h1 ${off > 0 ? "+" : "-"} ${String(Math.abs(off)).padStart(2)} = ${plain(sq).padEnd(4)}`,
-      `${plain(sq).padStart(4)} & 0x88 = ${hex(sq & 0x88)}`, c.onBoard(sq) ? `on: ${name(sq)}` : why(sq)].join("   ");
-  }).join("\n").replace(/&/g, "&amp;").replace(/-/g, "&#8722;");
+  // Each step's arithmetic sits in a 5x5 grid at the cell the step lands on, the knight in the middle:
+  // the two steps up are on top, the two steps down at the bottom, and the left and right pairs at the sides.
+  const arithmetic = c.KNIGHT_OFFSETS.map((off) => {
+    const sq = h1 + off, dr = Math.round(off / 16), df = off - 16 * dr;
+    const text = [`h1 ${off > 0 ? "+" : "-"} ${Math.abs(off)} = ${plain(sq)}`,
+      `${plain(sq)} & 0x88 = ${hex(sq & 0x88)}`, c.onBoard(sq) ? `on: ${name(sq)}` : why(sq)]
+      .join("\n").replace(/&/g, "&amp;").replace(/-/g, "&#8722;");
+    return `<pre class="ops" style="grid-row: ${3 - dr}; grid-column: ${3 + df}">${text}</pre>`;
+  }).join("\n") + `\n<div class="from" style="grid-row: 3; grid-column: 3">${pieceImg("N")}h1</div>`;
   return `<style>${edgeCss}</style><div class="edges">
 ${sample("N", h1, c.KNIGHT_OFFSETS, "Knight on h1")}
 ${sample("R", 0x77, c.ROOK_OFFSETS, "Rook on h8")}
@@ -79,8 +88,8 @@ ${figcap("edges", `Steps from the edge. Each grid is the 0x88 board around the p
 labelled with the number a step lands on. Bold cells are one step away: on the board they show the square, off it
 the nonzero <code>sq &amp; 0x88</code> that <code>onBoard()</code> rejects. A step left from file a wraps into the
 row below (a1 + 15 = 0x0F, right half); a step below rank 1 is negative, so bit 7 is set. Below, the knight&rsquo;s
-eight steps from h1.`)}
-<pre class="ops">${arithmetic}</pre>`;
+eight steps from h1, each placed in the direction it moves: up, down, left or right.`)}
+<div class="compass">${arithmetic}</div>`;
 }
 
 // A sheet's part, if any, is for the manual (engine-book), which sorts sheets into parts; this book ignores it.

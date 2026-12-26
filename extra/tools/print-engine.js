@@ -421,6 +421,7 @@ function indexPage() {
   return `<section class="index" style="page: index">
 <h2 id="index">Index</h2>
 <p class="intro">Types, classes, methods and functions; numbers are lines of engine.ts.</p>
+<div class="cols">${"<span>line</span>".repeat(3)}</div>
 <ul>${items.join("\n")}</ul>
 </section>`;
 }
@@ -515,6 +516,7 @@ a.def { color: inherit; text-decoration: none; }
 .index .intro { font-size: 9pt; color: #555; }
 .index ul { columns: 3; column-gap: 2em; list-style: none; padding: 0; margin: 0; font-size: 8.6pt; line-height: 1.3; }
 .index li { break-inside: avoid; }
+.index div.cols { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 2em; font-size: 8pt; color: #555; font-style: italic; text-align: right; margin-bottom: 0.2em; }
 .index li.letter { font-weight: bold; font-size: 10pt; margin: 0.5em 0 0.15em; break-after: avoid; }
 .index li.letter:first-child { margin-top: 0; }
 .index li a { display: flex; color: inherit; text-decoration: none; }
