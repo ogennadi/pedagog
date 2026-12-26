@@ -373,8 +373,18 @@ function titlePage() {
   const to = intro.findIndex((line) => /TABLE OF CONTENTS/.test(line));
   const startLine = (id) => lines.findIndex((line, i) => SECTION.test(line) && line.trim().startsWith(id) &&
     i > 0 && /^\/\* =+/.test(lines[i - 1]));
+  // The section's first line of code, past its heading and any comments.
+  const firstCode = (id) => {
+    let inComment = true;
+    for (let i = startLine(id); i < lines.length; i++) {
+      const t = lines[i].trim();
+      if (inComment) inComment = !t.includes("*/");
+      else if (t.startsWith("/*")) inComment = !t.includes("*/");
+      else if (t !== "" && !t.startsWith("//")) return i + 1;
+    }
+  };
   const rows = toc.map((t) => `<tr><td class="sid">${t.id}</td><td><a href="#${t.id}">${escape(t.name)}</a></td>` +
-    `<td class="about"><a href="#${t.id}">${escape(t.about)}</a></td><td class="at"><a href="#${t.id}">${startLine(t.id)}</a></td></tr>`).join("\n");
+    `<td class="about"><a href="#${t.id}">${escape(t.about)}</a></td><td class="at"><a href="#${t.id}">${firstCode(t.id)}</a></td></tr>`).join("\n");
   const commit = spawnSync("git", ["log", "-1", "--format=%h %cs", "--", "engine.ts"], { cwd: root, encoding: "utf8" })
     .stdout.trim();
   const [hash, day] = commit.split(" ");

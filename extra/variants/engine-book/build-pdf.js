@@ -90,9 +90,8 @@ const PRINTER_PATCHES = [
     + 'let trees;\nconst treeOf = (id) => (trees ??= treeBlocks(source))[id] ?? [];'],
   ['parts.push(`<div class="prose">${proseHtml(s.rest)}</div>`);',
     'parts.push(`<div class="prose">${callTreeHtml([...s.rest, ...treeOf(s.id)], { proseHtml, escape, indentOf, declarationLine })}</div>`);'],
-  // Scannable code pages (scan.py, unscan.js): every printed line is TypeScript. A comment set as prose opens with a
-  // pale "/*" hanging in the line-number gutter and closes with "*/" after its last word; the running head is a
-  // // comment (scan.py prints each code page's folio as one, with the page's checksum).
+  // Code pages read as TypeScript: a comment set as prose opens with a pale "/*" hanging in the line-number gutter
+  // and closes with "*/" after its last word; the running head is a // comment.
   // A section's comment closes after its call tree, or after its heading if it has none.
   ['      parts.push(`<h2 id="${s.id}"><span class="sid">${s.id}</span> ${escape(s.name)}<span class="at">line ${seg.start + 1}</span></h2>`);\n'
     + '      parts.push(`<div class="prose">${callTreeHtml([...s.rest, ...treeOf(s.id)], { proseHtml, escape, indentOf, declarationLine })}</div>`);',
@@ -256,7 +255,7 @@ function linkDefs(html, base = "") {`],
   // of defined names stay the only highlight.
   // On Letter, every line is numbered, in the gutter and again right-aligned at the right margin, so a line's
   // number is in reach from either end. The page holds 104 Consolas columns (7.2in at 9pt); the right number takes
-  // columns 100-103. Reading a page back, unscan.js and note-pages.py drop it.
+  // columns 100-103. note-pages.py drops it when it reads a page.
   ...(LETTER ? [['  const gutter = number % 5 === 0 ? String(number).padStart(4) : "    ";',
     "  const gutter = String(number).padStart(4);"]] : []),
   ['  return `<span class="ln" id="L${index + 1}">${gutter}</span>  ${html}`;',
@@ -288,10 +287,6 @@ const NOTE_PAGES_PATCHES = [
     'to = pymupdf.Point(0, max(0, source[link["page"]].rect.height + TOP_MARGIN - to.y - 2 - 72))'],
   // Appendix pages are framed like the indexes, and the tombstone stays on the last code page.
   ['return "Index" in head.split()', 'return bool({"Index", "Appendix"} & set(head.split()))'],
-  // Code pages are numbered by scan.py, as "// 36 · 3f1a".
-  ['        if order[p][0] != "blank":\n            number(target[p], p + 1, font)',
-    '        if order[p][0] == "note" or order[p][0] == "code" and is_index(source[order[p][1]]):\n'
-    + "            number(target[p], p + 1, font)"],
   // A line's number at the right margin (Letter) is not text after the code: a page's last line is still
   // found in the source, and the page still ends in code.
   ["                (rows if code else other).append((y, text))",
@@ -354,8 +349,6 @@ export function buildBook({
       return;
     }
     copyFileSync(staged(bookPath), outPath);
-    const stamp = spawnSync("python", [resolve(here, "scan.py"), "stamp", outPath], { encoding: "utf8" });
-    if (stamp.status !== 0) throw new Error(`scan.py stamp failed:\n${stamp.stderr.slice(-2000)}`);
     console.log((run.stdout.match(/\(\d+ pages\)/) ?? [""])[0], `wrote ${outPath}`);
   } finally {
     rmSync(stage, { recursive: true, force: true });
@@ -423,16 +416,18 @@ section.note > :is(h2, h3), section.note > p:has(+ :not(p, ul, ol, h2, h3)) { br
 const printerPatches = [
   // note-pages.py's pages file: each note's page, and each figure's, table's and listing's (pages.labels).
   ['pages: JSON.parse(readFileSync(pagesPath, "utf8")) };',
-    'pages: ((d) => Object.assign(d.notes, { labels: d.labels }))(JSON.parse(readFileSync(pagesPath, "utf8"))) };'],
+    'pages: ((d) => Object.assign(d.notes, { labels: d.labels, sections: d.sections }))(JSON.parse(readFileSync(pagesPath, "utf8"))) };'],
   ['<td class="at">${pages[l.k] ?? "00"}</td>', '<td class="at">${pages.labels?.[`Listing ${l.n}`] ?? pages[l.k] ?? "00"}</td>'],
   ["function titlePage() {", "const entryRows = (pages, place) => notesData.entries.filter((e) => e.place === place)\n"
     + "  .map((e) => `<tr class=\"${place}\"><td class=\"sid\">${noteLink(e.k, e.number)}</td><td>${noteLink(e.k, e.title)}</td><td class=\"about\">${noteLink(e.k, e.about)}</td>`\n"
-    + "    + `<td class=\"at\">${pages[e.k] ? noteLink(e.k, `p.&nbsp;${pages[e.k]}`) : \"\"}</td></tr>\\n`).join(\"\");\nfunction titlePage(pages = []) {"],
+    + "    + `<td class=\"at\">${pages[e.k] ? noteLink(e.k, pages[e.k]) : \"\"}</td><td></td></tr>\\n`).join(\"\");\nfunction titlePage(pages = []) {"],
   ["${titlePage()}", "${titlePage(pages)}"],
-  ["<th>line</th></tr>\n${rows}", "<th></th></tr>\n${entryRows(pages, \"front\")}${rows}${entryRows(pages, \"back\")}"],
+  // Two columns: the page each entry starts on, and for a code section the line its code starts on.
+  ["<th>line</th></tr>\n${rows}", "<th>page</th><th>line</th></tr>\n${entryRows(pages, \"front\")}${rows}${entryRows(pages, \"back\")}"],
   // The code's rows stand out: the front entry, the code, then the back matter, apart and smaller.
   ['const rows = toc.map((t) => `<tr><td class="sid">${t.id}</td>', 'const rows = toc.map((t) => `<tr class="code"><td class="sid"><a href="#${t.id}">${t.id}</a></td>'],
-  ['<a href="#${t.id}">${startLine(t.id)}</a>', '<a href="#${t.id}">line&nbsp;${startLine(t.id)}</a>'],
+  ['<td class="at"><a href="#${t.id}">${firstCode(t.id)}</a>',
+    '<td class="at"><a href="#${t.id}">${pages.sections?.[t.id] ?? "00"}</a></td><td class="at"><a href="#${t.id}">${firstCode(t.id)}</a>'],
   // The engines' appendix follows Appendices A-D.
   ['<tr><td></td><td><a href="#appendix">Appendix</a></td>', '<tr><td class="sid"><a href="#appendix">E</a></td><td><a href="#appendix">Other Engines</a></td>'],
   ['@top-right { content: "Notes";', '@top-right { content: "Manual";'],
@@ -448,7 +443,7 @@ const printerPatches = [
   ['parts.push(`<div class="prose">${closeComment(tree)}</div>`);', 'parts.push(`<div class="prose">${closeComment(tree + notesOf(s.id))}</div>`);'],
   ["a.def, a.use { color: inherit; text-decoration: none; }", "a.def, a.use { color: inherit; text-decoration: none; }\n${SECTION_NOTES_CSS}\n" + NOTES_CSS + "\n" + TOC_CSS],
   ['<span class="at">line ${seg.start + 1}</span></h2>',
-    '<span class="at">line ${seg.start + 1}${noted[s.id] ? ` &middot; ${noteLink(noted[s.id].k, `notes p.&nbsp;${noted[s.id].page}`)}` : ""}</span></h2>'],
+    '<span class="at">${noted[s.id] ? noteLink(noted[s.id].k, `notes p.&nbsp;${noted[s.id].page}`) : ""}</span></h2>'],
   ["${linkDefs(render())}", "${linkDefs(render(pages))}"],
   ['Types, classes and functions</a></td><td></td></tr></table>',
     'Types, classes and functions</a></td><td></td></tr></table>${lineTargets(notesData.html, codeIds(render()))}'],
@@ -500,7 +495,10 @@ const notePagesPatches = [
   ['"page": note_at[k], "to": pymupdf.Point(0, 0)})', '"page": label_at[label][0], "to": pymupdf.Point(0, label_at[label][1])})'],
   ['json.dump([note_at[k] + 1 if k in note_at else None for k in range(len(anchors))], out)',
     'json.dump({"notes": [note_at[k] + 1 if k in note_at else None for k in range(len(anchors))],\n'
-    + '                       "labels": {label: p + 1 for label, (p, _) in label_at.items()}}, out)'],
+    + '                       "labels": {label: p + 1 for label, (p, _) in label_at.items()},\n'
+    + '                       "sections": {span["text"].strip(): at[("code", i)] + 1 for i in section_starts(source)\n'
+    + '                                    for block in source[i].get_text("dict")["blocks"] for line in block.get("lines", [])\n'
+    + '                                    for span in line["spans"] if re.fullmatch(r"S\\d+", span["text"].strip()) and span["size"] >= 14}}, out)'],
   // The quick start after the title page; each section's notes after its last code page; the appendices after
   // the last page of code.
   ['after =  place_notes(source, anchors, anchors_file["lines"], anchors_file["clean"])', `texts = [squash(source[i].get_text()) for i in range(source.page_count)]

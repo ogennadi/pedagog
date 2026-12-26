@@ -147,22 +147,14 @@ function readingCode() {
 <p>The code is set in full, in the order of the file, in three sections; the notes on a section follow its code.
 Each section opens on a right-hand page with its call tree and a list of its figures and tables. The numbers in the margin are line numbers; the prose between <code>/*</code> and
 <code>*/</code> is the file&rsquo;s own comments. The index at the back lists every type, class and function, with its
-page.</p>
-<h3>Typing it back in</h3>
-<p>Every line on a code page, running head and folio included, is TypeScript. Scan the pages with an OCR program that
-keeps the layout, pages separated by form feeds, and read them back:</p>
-${sh(`bun extra/variants/engine-book/unscan.js scan.txt --out engine.ts`)}
-<p>The four hex digits after &ldquo;checksum&rdquo; at the foot of each code page are a checksum of that page&rsquo;s
-code; <code>unscan.js</code> names any page that reads differently, so only that page needs checking.</p>`);
+page.</p>`);
 }
 
 function quickStart() {
   return page(`<h2>Quick start</h2>
-<p>Pedagog is a chess engine in one TypeScript file, <code>engine.ts</code>, that runs under Bun. Install Bun, fetch
-the repository and run the tests:</p>
-${sh(`powershell -c "irm bun.sh/install.ps1 | iex"   # Windows
-curl -fsSL https://bun.sh/install | bash        # macOS, Linux
-git clone https://github.com/ogennadi/pedagog
+<p>Pedagog is a chess engine in one TypeScript file, <code>engine.ts</code>, that runs under Bun. It needs Bun and
+Git. Fetch the repository and run the tests:</p>
+${sh(`git clone https://github.com/ogennadi/pedagog
 cd pedagog
 bun install
 bun test`)}
