@@ -59,12 +59,6 @@ export function callTrees(text) {
     if (!declaration) return undefined;
     if (ts.isClassDeclaration(declaration))
       return ts.isNewExpression(id.parent) && id.parent.expression === id ? `${declaration.name.text}.constructor` : undefined;
-    // rules.evaluate(pos) calls whichever Rules the position has; in chess, the function of that name.
-    if (ts.isMethodSignature(declaration) && ts.isInterfaceDeclaration(declaration.parent)
-      && declaration.parent.name.text === "Rules") {
-      const name = declaration.name.getText(source);
-      return byKey.has(name) ? name : undefined;
-    }
     return byDeclaration.get(declaration);
   };
   // What each entity calls or passes as a value, in order of first use.
@@ -145,4 +139,4 @@ export function withTrees(text) {
 }
 
 if (import.meta.main)
-  process.stdout.write(withTrees(readFileSync(resolve(dirname(import.meta.path), "..", "engine-two-knob", "engine-two-knob.ts"), "utf8")));
+  process.stdout.write(withTrees(readFileSync(resolve(dirname(import.meta.path), "..", "..", "..", "engine.ts"), "utf8")));

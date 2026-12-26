@@ -24,29 +24,28 @@ export function psqEquations(lines) {
     return hits[0];
   };
   const v = (name) => `<i>${name}</i>`;
-  const [mg, eg, f, r, centre] = ["mg", "eg", "f", "r", "centre"].map(v);
+  const [mg, eg, f, r, c] = ["mg", "eg", "f", "r", "c"].map(v);
   const m = "&#8722;";
   const eq = (rows, at) => `<div class="eq">${rows.join("<br>")} <span class="srcln">line ${lineOf(at)}</span></div>`;
   return {
-    1: eq([`${mg} = 3(${r} ${m} 1) + (15 if ${f}, ${r} &isin; {3, 4}, else 0)`, `${eg} = 12(${r} ${m} 1)`],
-      "return [(r - 1) * 3 + (centrePawn ? 15 : 0), (r - 1) * 12]"),
-    2: eq([`${mg} = 12&thinsp;${centre} ${m} 24 + ${v("undeveloped")}`, `${eg} = 12&thinsp;${centre} ${m} 24`], "case KNIGHT:"),
-    3: eq([`${mg} = 6&thinsp;${centre} ${m} 12 + ${v("undeveloped")}`, `${eg} = 6&thinsp;${centre} ${m} 12`], "case BISHOP:"),
-    4: eq([`${mg} = (5 if ${f} &isin; {3, 4}, else 0) + ${v("seventh")}`, `${eg} = ${v("seventh")} = 15 if ${r} = 6, else 0`],
-      "return [(f === 3 || f === 4 ? 5 : 0) + seventh, seventh]"),
-    5: eq([`${mg} = 3&thinsp;${centre} ${m} 6`, `${eg} = 5&thinsp;${centre} ${m} 10`], "case QUEEN:"),
-    6: eq([`${mg} = ${m}25 min(${r}, 3) + ${v("shelter")}, ${v("shelter")} = 20 if ${f} &le; 2 or ${f} &ge; 5, else ${m}10`,
-      `${eg} = 15&thinsp;${centre} ${m} 30`], "return [-Math.min(r, 3) * 25 + shelter, centre * 15 - 30]"),
+    1: eq([`${mg} = 10 if ${f}, ${r} &isin; {3, 4}, else 0`, `${eg} = 10(${r} ${m} 1)`],
+      "return [centrePawn ? 10 : 0, (r - 1) * 10];"),
+    2: eq([`${mg} = 10&thinsp;${c} + ${v("undeveloped")}`, `${eg} = 10&thinsp;${c}`], "case KNIGHT:"),
+    3: eq([`${mg} = 10&thinsp;${c} + ${v("undeveloped")}`, `${eg} = 10&thinsp;${c}`], "case BISHOP:"),
+    4: eq([`${mg} = ${eg} = 20 if ${r} = 6, else 0`], "case ROOK:"),
+    5: eq([`${mg} = 0`, `${eg} = 10&thinsp;${c}`], "case QUEEN:"),
+    6: eq([`${mg} = ${v("wing")} ${m} 20 min(${r}, 2), ${v("wing")} = 20 if ${f} &le; 2 or ${f} &ge; 5, else 0`,
+      `${eg} = 20&thinsp;${c}`], "return [wing - Math.min(r, 2) * 20, c * 20];"),
   };
 }
 
-// `centre` in psqBonus(), per square: the rings every centre term multiplies. Drawn above the heatmaps
+// `c` in psqBonus(), per square: the rings every centre term multiplies. Drawn above the heatmaps
 // (build-pdf.js patches it into print-notes.js's psqTables()).
 export function centreRings() {
-  const centre = (f, r) => 3 - Math.floor((Math.max(Math.abs(2 * f - 7), Math.abs(2 * r - 7)) - 1) / 2);
+  const ring = (f, r) => 1 - Math.floor((Math.max(Math.abs(2 * f - 7), Math.abs(2 * r - 7)) - 1) / 2);
   const cells = Array.from({ length: 64 }, (_, i) => [i % 8, Math.floor(i / 8)]).map(([f, r]) => {
-    const c = centre(f, r), shade = ["#fff", "#e6e6e6", "#bdbdbd", "#8a8a8a"][c];
-    return `<rect x="${f}" y="${7 - r}" width="1" height="1" fill="${shade}"/><text x="${f + 0.5}" y="${7 - r + 0.68}" text-anchor="middle" font-size="0.55" font-family="Georgia, serif" fill="${c === 3 ? "#fff" : "#111"}">${c}</text>`;
+    const c = ring(f, r), shade = ["#fff", "#e6e6e6", "#bdbdbd", "#8a8a8a"][c + 2];
+    return `<rect x="${f}" y="${7 - r}" width="1" height="1" fill="${shade}"/><text x="${f + 0.5}" y="${7 - r + 0.68}" text-anchor="middle" font-size="0.55" font-family="Georgia, serif" fill="${c === 1 ? "#fff" : "#111"}">${c < 0 ? `&#8722;${-c}` : c}</text>`;
   }).join("");
   return `<svg viewBox="-0.05 -0.05 8.1 8.1" width="80pt" height="80pt" style="flex: none">${cells}
 <rect width="8" height="8" fill="none" stroke="#000" stroke-width="0.05"/></svg>`;
@@ -70,72 +69,73 @@ export function dataSheets({ root, lines, figcap, ref, escape, thousands, board 
     return { n, s, elo: opp - 400 * Math.log10(1 / s - 1) };
   };
 
-  // ---- The rating ladder: which matches gave the "measured" column of LEVEL_SETTINGS.
+  // ---- The rating ladder: every level rated from Maia-1900 alone, in a chain (pencil-ladder.json).
   function ladder() {
-    const { retune } = json("extra", "variants", "engine-book", "ladder-cost.json");
-    const classic = read("extra", "variants", "engine-classic", "engine-classic.ts").split("\n");
-    const classicRating = (level) => {
-      const hit = classic.find((l) => new RegExp(`//\\s+${level}\\s+\\d+\\s+(\\d+)\\s*$`).test(l));
-      if (!hit) throw new Error(`ladder: no rating for engine-classic level ${level}`);
-      return Number(hit.trim().split(/\s+/).at(-1));
-    };
+    const chain = json("extra", "variants", "engine-book", "pencil-ladder.json");
     const table = Object.fromEntries(lines.flatMap((l) => {
-      const m = l.match(/vision:\s*(\d+)\s*\},\s*\/\/\s*(\d+)\s+(\d+)\s+(\d+)\s*$/);
-      return m ? [[Number(m[2]), { vision: Number(m[1]), target: Number(m[3]), measured: Number(m[4]) }]] : [];
+      const m = l.match(/vision:\s*(\d+),\s*checkVision:\s*(\d+)\s*\},\s*\/\/\s*(\d+)\s+(\d+)\s*$/);
+      return m ? [[Number(m[3]), { target: Number(m[4]) }]] : [];
     }));
-    const maia = 1755;
-    const levels = Object.keys(table).map(Number).map((level) => {
-      // The last vision tried at a level is the one shipped; a level that missed was played again.
-      const tried = retune.matches.filter((m) => m.level === level);
-      const shipped = tried.filter((m) => m.vision === table[level].vision);
-      const sum = (k) => shipped.reduce((t, m) => t + m.score[k], 0);
-      const score = { wins: sum(0), draws: sum(1), losses: sum(2) };
-      const opponent = shipped[0].opponent;
-      const opp = opponent === "maia-1900" ? maia : classicRating(level);
+    // 95% margin of one link's rating difference, from its score and game count.
+    const margin = ({ n, s }) => 1.96 * (400 / Math.LN10) * Math.sqrt(s * (1 - s) / n) / (s * (1 - s));
+    const levels = [];
+    let opp = chain.maia, spread = 0;
+    for (const link of chain.links) {
+      if (!table[link.level]) throw new Error(`ladder: engine.ts has no LEVEL_SETTINGS row for level ${link.level}`);
+      const sum = (k) => link.runs.reduce((t, m) => t + m[k], 0);
+      const score = { wins: sum("wins"), losses: sum("losses"), draws: sum("draws") };
       const r = rate(opp, score);
-      if (Math.round(r.elo) !== table[level].measured) {
-        throw new Error(`ladder: level ${level} measures ${Math.round(r.elo)}, LEVEL_SETTINGS says ${table[level].measured}`);
-      }
-      return { level, ...table[level], opponent, opp, score, r, seeds: shipped.map((m) => m.seed), missed: tried.length > shipped.length,
-        minutes: shipped.reduce((t, m) => t + m.seconds, 0) / 60 };
-    });
+      spread = Math.hypot(spread, margin(r));
+      levels.unshift({ level: link.level, ...table[link.level], opponent: link.opponent, opp, score, r, spread,
+        seeds: link.runs.map((m) => m.seed), minutes: sum("seconds") / 60 });
+      opp = r.elo;
+    }
     const signed = (x) => `${x < 0 ? "&#8722;" : "+"}${Math.abs(Math.round(x))}`;
+    const n = (s) => s.wins + s.losses + s.draws;
+    const top = levels.at(-1);
+    const slow = levels.reduce((w, l) => l.minutes > w.minutes ? l : w);
+    // TUNING.md step 3 passes a link whose gap is within 30 Elo of the targets' gap.
+    const links = levels.filter((l) => l.opponent !== "maia-1900");
+    const gap = (table[10].target - table[2].target) / 8;
+    const passed = links.filter((l) => Math.abs((l.opp - l.r.elo) - gap) <= 30);
+    const widest = links.reduce((w, l) => l.opp - l.r.elo > w.opp - w.r.elo ? l : w);
 
-    // Target against measured, one dot a level; the bar is the measured rating's distance from the target.
-    const W = 330, H = 150, x0 = 34, y0 = 8, lo = 900, hi = 1800;
+    // Target (bar) and chain rating (dot with its 95% margin).
+    const all = levels.flatMap((l) => [l.r.elo - l.spread, l.r.elo + l.spread, l.target]);
+    const tick = Math.max(...all) - Math.min(...all) > 1200 ? 200 : 100;
+    const W = 330, H = 150, x0 = 34, y0 = 8;
+    const lo = Math.floor(Math.min(...all) / tick) * tick, hi = Math.ceil(Math.max(...all) / tick) * tick;
     const y = (e) => y0 + H * (hi - e) / (hi - lo), x = (level) => x0 + 14 + (level - 2) * 32;
-    const dots = levels.map((l) => `<line x1="${x(l.level)}" y1="${y(l.target)}" x2="${x(l.level)}" y2="${y(l.measured)}" stroke="#222" stroke-width="0.9"/>
+    const dots = levels.map((l) => `<line x1="${x(l.level)}" y1="${y(l.r.elo + l.spread)}" x2="${x(l.level)}" y2="${y(l.r.elo - l.spread)}" stroke="#222" stroke-width="0.9"/>
 <rect x="${x(l.level) - 3}" y="${y(l.target) - 0.6}" width="6" height="1.2" fill="#222"/>
-<circle cx="${x(l.level)}" cy="${y(l.measured)}" r="2.4" fill="${l.opponent === "maia-1900" ? "#fff" : "#222"}" stroke="#222" stroke-width="0.8"/>
+<circle cx="${x(l.level)}" cy="${y(l.r.elo)}" r="2.4" fill="#222"/>
 <text x="${x(l.level)}" y="${y0 + H + 11}" text-anchor="middle">${l.level}</text>`);
-    const ticks = Array.from({ length: (hi - lo) / 100 + 1 }, (_, k) => lo + 100 * k).map((e) =>
-      `<line x1="${x0 - 3}" y1="${y(e)}" x2="${x0}" y2="${y(e)}" stroke="#555" stroke-width="0.6"/><text x="${x0 - 5}" y="${y(e) + 2.5}" text-anchor="end">${e}</text>`);
+    const ticks = Array.from({ length: (hi - lo) / tick + 1 }, (_, k) => lo + tick * k).map((e) =>
+      `<line x1="${x0 - 3}" y1="${y(e)}" x2="${x0}" y2="${y(e)}" stroke="#555" stroke-width="0.6"/><text x="${x0 - 5}" y="${y(e) + 2.5}" text-anchor="end">${e < 0 ? `&#8722;${-e}` : e}</text>`);
     const svg = `<svg class="bars" viewBox="0 0 ${W} ${H + 30}" width="${W}pt" height="${H + 30}pt">
 <line x1="${x0}" y1="${y0}" x2="${x0}" y2="${y0 + H}" stroke="#555" stroke-width="0.6"/>${ticks.join("")}
 ${dots.join("\n")}<text x="${(x(2) + x(10)) / 2}" y="${y0 + H + 24}" text-anchor="middle">level</text></svg>`;
 
-    const rows = levels.map((l) => row([`${l.level}`, l.opponent === "maia-1900" ? "Maia-1900" : `classic L${l.level}`, l.opp,
-      `${l.score.wins}-${l.score.losses}-${l.score.draws}${l.missed ? "*" : ""}`, pct(l.r.s), signed(l.r.elo - l.opp),
-      `<b>${l.measured}</b>`, l.target, Math.round(l.minutes)]));
-    const engineGames = levels.filter((l) => l.opponent !== "maia-1900");
+    const rows = levels.map((l) => row([`${l.level}`, l.opponent === "maia-1900" ? "Maia-1900" : `level ${l.opponent.slice(1)}`,
+      signed(l.opp).replace("+", ""), `${l.score.wins}-${l.score.losses}-${l.score.draws}`, pct(l.r.s), signed(l.r.elo - l.opp),
+      `<b>${signed(l.r.elo).replace("+", "")}</b>`, `&plusmn;${Math.round(l.spread)}`, l.target, l.minutes < 0.5 ? "&lt;1" : Math.round(l.minutes)]));
     return sheet("const LEVEL_SETTINGS", "developing", `<h2>The ladder&rsquo;s matches</h2>
 ${svg}
-${figcap("ladderdata", `Each level&rsquo;s target (bar) and measured rating (dot) in the retune of ${retune.date}. Filled: rated against
-the classic engine at the same level; open: level&nbsp;10, rated against Maia-1900 (${maia}). The rest of the measured column of
-<code>LEVEL_SETTINGS</code> (line ${lineOf("const LEVEL_SETTINGS")}) is these numbers; the build recomputes each and stops if one differs.`)}
-<table class="data"><tr><th>level</th><th class="l">opponent</th><th>rated</th><th>W-L-D</th><th>score</th><th>diff</th><th>measured</th>
-<th>target</th><th>min</th></tr>
+${figcap("ladderdata", `Each level&rsquo;s target (bar) and rating from Maia-1900 (dot, with its 95% margin). The targets are
+in <code>LEVEL_SETTINGS</code> (line ${lineOf("const LEVEL_SETTINGS")}).`)}
+<table class="data"><tr><th>level</th><th class="l">opponent</th><th>rated</th><th>W-L-D</th><th>score</th><th>diff</th><th>rating</th>
+<th>95%</th><th>target</th><th>min</th></tr>
 ${rows.join("\n")}</table>
-<p>Levels 2&ndash;9 each played ${engineGames[0].score.wins + engineGames[0].score.losses + engineGames[0].score.draws} games,
-${engineGames[0].seeds.length} runs of 400 with cutechess seeds ${engineGames[0].seeds.join(" and ")} (two orders of the
-same openings, ${ref("openbench")}). Their opponent is the level of the same number of <code>engine-classic.ts</code>, the
-engine before the two-knob rewrite, whose own ladder was rated against Maia; so every rating here hangs from Maia-1900, one step
-removed. Level&nbsp;10 is rated against Maia directly, in ${thousands(levels.at(-1).score.wins + levels.at(-1).score.losses + levels.at(-1).score.draws)}
-games. * Level&nbsp;4 missed with vision ${retune.matches.find((m) => m.level === 4).vision} and was played again at
-${table[4].vision}. Level&nbsp;1 is a random mover and is not rated. Rating level&nbsp;3 again from scratch is
-${ref("match")}; what the matches cost is ${ref("cost")}, and how much the seed moves a level, ${ref("seeds")}.</p>`);
+<p>Level&nbsp;10 played Maia-1900, rated ${chain.maia}, and scored ${pct(top.r.s)} in ${n(top.score)} games. Each lower level
+played the level above it, ${n(levels[0].score)} games a link. Each link is ${levels[0].seeds.length} runs of
+${n(levels[0].score) / levels[0].seeds.length} games, with cutechess seeds ${levels[0].seeds.join(", ")} (${ref("openbench")}).
+A rating adds its link&rsquo;s diff to the rating above it. So the 95% margin grows down the chain, to
+&plusmn;${Math.round(levels[0].spread)} at level&nbsp;${levels[0].level}. Level&nbsp;${slow.level}&rsquo;s link took longest,
+${Math.round(slow.minutes)}min at concurrency ${chain.concurrency}. The targets lie ${Math.round(gap)} apart.
+Step&nbsp;3 of <code>TUNING.md</code> passes a link within 30 of that gap. ${passed.length ? `${passed.length} of ${links.length} links pass` : `None of the ${links.length} links passes`}, so <code>LEVEL_SETTINGS</code> needs a retune. The widest
+gap is ${Math.round(widest.opp - widest.r.elo)}, from level&nbsp;${widest.level} to level&nbsp;${widest.level + 1}. Level&nbsp;1 is a random mover
+and has no rating. ${ref("match")} rates level&nbsp;10 again from its cached runs.</p>`);
   }
-
   // ---- OpenBench's 8-move book: why matches start from it.
   function openBench() {
     const epd = read("extra", "tools", "8moves_v3.epd").split(/\r?\n/).filter(Boolean);
@@ -173,45 +173,40 @@ ${[...rights.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([r, n]) =>
 </table>
 <p>The positions are ordinary openings, mostly level, with castling still to come in most: the book varies the game without
 handing either player a won position. A 400-game match uses 200 of them, so two matches with different seeds share few
-openings (${ref("seeds")} plays four orders). <code>--book none</code> starts every game from the initial position, and
+openings. Each ladder link plays four orders (${ref("ladderdata")}). <code>--book none</code> starts every game from the initial position, and
 <code>--book FILE</code> plays another EPD in order, as Chess960 matches must (<code>--variant 960</code>).</p>`);
   }
 
   // ---- The perft suites: what checks the move generator, and against whose counts.
   function perftSuites() {
-    const tests = [...read("extra", "variants", "engine-two-knob", "rules.test.js").matchAll(/\["([^"]+)", (\d+), (\d+)\],/g)]
-      .map((m) => ({ fen: m[1], depth: Number(m[2]), nodes: Number(m[3]) }));
+    const course = read("extra", "course", "tests", "course.js");
+    const named = (name) => {
+      const hit = course.match(new RegExp(`export const ${name} =\\s*"([^"]+)"`));
+      if (!hit) throw new Error(`perft suites: no ${name} in course.js`);
+      return hit[1];
+    };
+    const step = read("extra", "course", "tests", "step-12.test.js");
+    const tests = [...step.matchAll(/\[(START|KIWIPETE|"[^"]+"), (\d+), (\d+)\],/g)]
+      .map((m) => ({ fen: m[1].startsWith('"') ? m[1].slice(1, -1) : named(m[1]), depth: Number(m[2]), nodes: Number(m[3]) }));
+    if (tests.length < 4) throw new Error("perft suites: step-12.test.js lost its perft table");
+    const f960 = step.match(/const F960 = "([^"]+)"/)[1];
+    const f960Counts = step.match(/\.toEqual\(\[([\d, ]+)\]\)/)[1].split(",").map(Number);
     const diff = read("extra", "tools", "uci-diff.js");
     const diffPerfts = (diff.match(/"perft \d+"/g) ?? []).length;
-    const summary = json("extra", "variants", "engine-book", "variants", "perft-summary.json");
-    const files = summary.files;
-    const sum = (k) => files.reduce((t, f) => t + f[k], 0);
-    if (files.some((f) => f.passed !== f.checks)) throw new Error("perft-summary.json records a failure");
     const testRows = tests.map((t) => `<tr><td class="f">${escape(t.fen.split(" ").slice(0, 2).join(" "))}</td><td>${t.depth}</td><td>${thousands(t.nodes)}</td></tr>`);
+    const f960Row = `<tr><td class="f">${escape(f960.split(" ").slice(0, 2).join(" "))}</td><td>1&ndash;${f960Counts.length}</td><td>${f960Counts.map(thousands).join(", ")}</td></tr>`;
     return sheet("function bench(", "", `<h2>The perft suites</h2>
-<p>A move generator is checked by counting: <code>perft()</code> counts the leaves of the legal-move tree to a depth, and the count
-must equal one published for the same position. Three suites do it; <code>bench</code>&rsquo;s node counts (the positions before)
-check the search instead.</p>
-<table class="data"><tr><th class="l">rules.test.js (bun test)</th><th>depth</th><th>nodes</th></tr>
-${testRows.join("\n")}</table>
-${figcap("perfttests", `The unit tests&rsquo; perft positions: the start, Kiwipete and perft positions 3&ndash;5 of the Chess Programming
-Wiki, kept shallow so <code>bun test</code> stays quick. Each test also checks that the position is unchanged afterwards, and that
-the UCI <code>perft 1</code> agrees with <code>legalMoves()</code>.`)}
-<table class="data"><tr><th class="l">variant (python-chess file)</th><th>positions</th><th>checks</th><th>deepest</th><th>nodes</th></tr>
-${files.map((f) => row([`${f.variant}${f.file.replace(/\.perft$/, "") !== f.variant ? ` (${f.file})` : ""}`, f.positions, f.checks, f.deepest, thousands(f.nodes)])).join("\n")}
-${row(["all", sum("positions"), sum("checks"), "", thousands(sum("nodes"))], "sum")}</table>
-${figcap("perftvariants", `The variants (<code>extra/variants/engine-book/variants</code>) against python-chess&rsquo;s perft files
-(<code>examples/perft</code> in its repository), every count up to ${thousands(summary.maxNodes)} nodes; ${sum("skipped")} larger
-counts are skipped. All ${sum("checks")} agree. The files are python-chess&rsquo;s and stay outside this repository;
-<code>perft.js</code> writes this summary (<code>perft-summary.json</code>).`)}
-<p>python-chess has no file for King of the Hill or Duck chess. King of the Hill differs from chess only when a king reaches the centre,
-which ends the game, so its counts were checked against python-chess&rsquo;s own move generator to depth&nbsp;4. Duck chess has no reference
-at all; its counts are only checked by hand: from the start, perft&nbsp;1 is 640, White&rsquo;s 20 moves times the 32 empty squares
-the duck may then take.
-The third suite is <code>uci-diff.js</code>: ${diffPerfts} <code>perft</code> commands among its scripts, compared line by line with
-another engine&rsquo;s output, which is how a port to another language is checked.</p>`);
+<p><code>perft()</code> counts the leaves of the legal-move tree to a depth. Each count must equal one published for the same position.
+Two suites check <code>engine.ts</code> this way. The <code>bench</code> node counts check the search instead.</p>
+<table class="data"><tr><th class="l">step-12.test.js (bun test)</th><th>depth</th><th>nodes</th></tr>
+${testRows.join("\n")}
+${f960Row}</table>
+${figcap("perfttests", `The perft positions in <code>extra/course/tests/step-12.test.js</code>: the start, Kiwipete and perft
+positions 3&ndash;6 of the Chess Programming Wiki, then one Chess960 position. Each test also checks that <code>perft()</code>
+leaves the position unchanged. <code>bun extra/course/run.js 25 engine.ts</code> runs them against <code>engine.ts</code>.`)}
+<p>The second suite is <code>uci-diff.js</code>. Its scripts hold ${diffPerfts} <code>perft</code> commands. It compares their
+output line by line with another engine&rsquo;s output, and so checks a port to another language.</p>`);
   }
-
   // ---- Where the piece-square numbers come from.
   function psqProvenance() {
     const start = lineOf("function psqBonus(") - 1;
@@ -223,8 +218,9 @@ another engine&rsquo;s output, which is how a port to another language is checke
       if (!hit) throw new Error(`psq provenance: no ${re}`);
       return hit.match(/\[(.*)\]/)[1].split(",").map(Number).slice(1, 6);
     };
-    const [mg, eg] = [values(/^const MG_VALUE/), values(/^const EG_VALUE/)];
-    if (mg.join() !== "100,320,330,500,900") throw new Error(`psq provenance: MG_VALUE is ${mg}`);
+    const value = values(/^const VALUE/);
+    if (value.join() !== "100,300,300,500,900") throw new Error(`psq provenance: VALUE is ${value}`);
+    const endgame = Number(lines.find((l) => /^const ENDGAME_MATERIAL = \d+;/.test(l)).match(/\d+/)[0]);
     const squares = Array.from({ length: 64 }, (_, i) => [i % 8, Math.floor(i / 8)]);
     const span = (type, phase) => {
       const vs = squares.filter(([, r]) => type !== 1 || (r > 0 && r < 7)).map(([f, r]) => psqBonus(type, f, r)[phase]);
@@ -233,12 +229,12 @@ another engine&rsquo;s output, which is how a port to another language is checke
     const n = (v) => v < 0 ? `&#8722;${-v}` : `${v}`;
     const range = (type, phase) => span(type, phase).map(n).join("&hellip;");
     const terms = [
-      [1, "Pawn", "3 a rank advanced; +15 on d4 e4 d5 e5", "12 a rank advanced"],
-      [2, "Knight", "12 &times; centre &#8722; 24; &#8722;10 on the back rank", "12 &times; centre &#8722; 24"],
-      [3, "Bishop", "6 &times; centre &#8722; 12; &#8722;10 on the back rank", "6 &times; centre &#8722; 12"],
-      [4, "Rook", "+5 on the d and e files; +15 on the seventh", "+15 on the seventh"],
-      [5, "Queen", "3 &times; centre &#8722; 6", "5 &times; centre &#8722; 10"],
-      [6, "King", "&#8722;25 a rank up (to &#8722;75); +20 on a&ndash;c or f&ndash;h, else &#8722;10", "15 &times; centre &#8722; 30"],
+      [1, "Pawn", "+10 on d4 e4 d5 e5", "10 a rank advanced"],
+      [2, "Knight", "10 &times; c; &#8722;10 on the back rank", "10 &times; c"],
+      [3, "Bishop", "10 &times; c; &#8722;10 on the back rank", "10 &times; c"],
+      [4, "Rook", "+20 on the seventh", "+20 on the seventh"],
+      [5, "Queen", "0", "10 &times; c"],
+      [6, "King", "+20 on a&ndash;c or f&ndash;h; &#8722;20 a rank up (to &#8722;40)", "20 &times; c"],
     ];
     // The ranges as bars on one centipawn scale: middlegame dark, endgame light.
     const spans = terms.map(([type, name]) => ({ name, mg: span(type, 0), eg: span(type, 1) }));
@@ -265,15 +261,14 @@ ${terms.map(([type, name, m, e]) => `<tr><td>${name}</td><td class="l">${m}</td>
 </table>
 ${chart}
 ${figcap("psqterms", `Each piece&rsquo;s bonus, term by term, in centipawns, with the range it spans, drawn below on one scale;
-computed from <code>psqBonus()</code> (<span class="srcln">line ${start + 1}</span>). <code>centre</code> is the ring a square is on (${ref("rings")}).`)}
-<p>No table was tuned. The brief for the first version asked for a naive piece-square evaluation first and PeSTO&rsquo;s tuned tables
-only if the engine proved too weak; it was not (the first commit already beat Maia-1900 at 10+0.1), so the formulas stayed, unchanged
-since that commit. Each is a rule of thumb from chess teaching made into arithmetic: minor pieces toward the centre, pawns forward and
-more so in the endgame, rooks to the seventh, the king sheltered on a wing until the queens are off and then to the centre. The
-numbers are round guesses, small next to the piece values.</p>
-<p>The piece values are Tomasz Michniewski&rsquo;s from his Simplified Evaluation Function (Chess Programming Wiki): ${mg.join(", ")}
-for pawn to queen in the middlegame. The endgame values, ${eg.join(", ")}, add a little to pawns, rooks and the queen, which gain in
-open positions.</p>`);
+computed from <code>psqBonus()</code> (<span class="srcln">line ${start + 1}</span>). <code>c</code> is the ring a square is on (${ref("rings")}).`)}
+<p>Every number here is a multiple of 10, so a person can add up <code>evaluate()</code> by hand.
+<code>VALUE</code> (line ${lineOf("const VALUE")}) gives ${value.join(", ")} for pawn to queen, in both phases.
+These are the textbook 1, 3, 3, 5 and 9 points, times 100. Each bonus turns a rule from chess teaching into arithmetic.
+Minor pieces go to the centre, and pawns go forward in the endgame. Rooks go to the seventh rank.
+The king stays on a wing in the middlegame and walks to the centre in the endgame.
+No bonus is bigger than ${Math.max(...all.map(Math.abs))}, so a pawn (${value[0]}) outweighs every one.
+The endgame column applies when the pieces other than pawns and kings are worth ${endgame} or less (<code>ENDGAME_MATERIAL</code>).</p>`);
   }
 
   return [ladder(), openBench(), perftSuites(), psqProvenance()];

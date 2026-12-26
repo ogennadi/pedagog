@@ -72,11 +72,11 @@ ${session.slice(1).map((l) => `&gt; ${escape(l)}`).join("\n")}
 ${out.slice(out.indexOf("uciok") + 1).map(escape).join("\n")}</pre>
 <table class="kv">
 <tr><td>Skill_Level 1&ndash;10</td><td>Strength: 1 moves at random, 2&ndash;10 are about 100 Elo apart, from about 945 to about 1755. 10 is the default.</td></tr>
-<tr><td>Skill_Seed</td><td>Which of a level&rsquo;s deterministic opponents plays; 0, the default, is the built-in one.</td></tr>
+<tr><td>Skill_Seed 1&ndash;96</td><td>Which of a level&rsquo;s deterministic opponents plays. 1 is the default.</td></tr>
 <tr><td>UCI_Chess960</td><td>Chess960 castling notation; give the start position with <code>position fen</code>.</td></tr>
 <tr><td>Hash, Threads</td><td>Accepted for GUIs and ignored: no transposition table, one thread.</td></tr>
 </table>
-<p>Besides UCI: <code>d</code> prints the board, <code>eval</code> the static evaluation, <code>perft N</code> counts
+<p>Besides UCI: <code>d</code> prints the board, <code>eval</code> the static evaluation, <code>key</code> the hand key, <code>perft N</code> counts
 moves to depth N, and <code>bun engine.ts bench</code> searches the bench positions and prints nodes and speed.</p>`);
 }
 
@@ -118,8 +118,8 @@ function extendingIntro() {
 pages sketches one popular feature as edits to the code: the lines struck through are replaced by the bold
 ones. Each says what a user would notice, from the bench (12 positions to depth 5); none is rated in games yet, and
 each will become a library of its own.</p>
-<table class="kv">${EXTENSIONS.map((x) => `<tr><td>${x.key}</td><td>${x.title}</td></tr>`).join("")}<tr><td>variants</td><td>A new game: UCI_Variant</td></tr></table>
-<p>Others to try, in the same way: a transposition table (positionKey() is already there), null-move pruning,
+<table class="kv">${EXTENSIONS.map((x) => `<tr><td>${x.key}</td><td>${x.title}</td></tr>`).join("")}</table>
+<p>Others to try, in the same way: a transposition table, null-move pruning,
 late-move reductions, aspiration windows, and pawn-structure terms in evaluate().</p>`);
 }
 
@@ -140,28 +140,6 @@ function extension(x, escape) {
 <p><i>What changes for the user.</i> ${x.result}</p>
 ${diff.map((d) => `<pre class="diff">${d}</pre>`).join("\n")}
 <p class="caveat">Measured with <code>bun engine.ts bench</code> (12 positions, depth 5) on the edited file; not yet rated in games.</p>`);
-}
-
-function newVariant({ escape, figcap, lines }) {
-  const file = readFileSync(resolve(here, "variants", "king-of-the-hill.ts"), "utf8").replace(/\r\n/g, "\n").trimEnd();
-  const rulesAt = lines.findIndex((line) => line.startsWith("interface Rules {")) + 1;
-  return page(`<h2>A new game: UCI_Variant</h2>
-<p>Every position carries the <code>Rules</code> of its game (<span class="srcln">line ${rulesAt}</span>): its start position,
-its moves, when it ends and how it is scored. A variant is a <code>Rules</code> object that copies <code>CHESS</code> and
-replaces only what differs, so search, perft and UCI play it unchanged. King of the Hill changes two things: a king on one of the
-four centre squares wins (<code>endScore</code>), and the evaluation rewards a king nearer the centre than the other.</p>
-<pre class="sh">${escape(file)}</pre>
-${figcap("koth", "King of the Hill, the whole variant: <code>extra/variants/engine-book/variants/king-of-the-hill.ts</code>.")}
-<p>To add one: write such a file beside it, add it to <code>VARIANT_FILES</code> in <code>variants-js.js</code>, and run
-<code>bun extra/variants/engine-book/variants/engine-variants.js</code> in place of <code>engine.ts</code>. A GUI then offers the game
-in its <code>UCI_Variant</code> menu. <code>variants/perft.js</code> checks its move counts.</p>
-<p><i>What changes for the user.</i> The same position plays differently. With the white king on d3 and the black king on h8,
-chess is a draw and Pedagog shuffles (<code>d3c2</code>); in King of the Hill it steps up and wins:</p>
-${sh(`setoption name UCI_Variant value kingofthehill
-position fen 7k/8/8/8/8/3K4/8/8 w - - 0 1
-go depth 2
-info depth 2 multipv 1 score mate 1 nodes 28 pv d3d4
-bestmove d3d4`)}`);
 }
 
 function readingCode() {
@@ -238,7 +216,7 @@ export function manualBook(codeOrder, { engine, escape, lines, figcap }) {
     ...back("Appendix B  Developing", [appendix("B", "Developing", "The tools for changing the engine and measuring what a change does.", "Tools, matches and measurements"),
       devEnv(), ...developing]),
     ...back("Appendix C  Extending", [appendix("C", "Extending", "Popular features Pedagog leaves out, and how each could be added.", "Features left out, and how to add them"),
-      extendingIntro(), ...EXTENSIONS.map((x) => extension(x, escape)), newVariant({ escape, figcap, lines })]),
+      extendingIntro(), ...EXTENSIONS.map((x) => extension(x, escape))]),
     ...back("Appendix D  JavaScript", [appendix("D", "JavaScript", "Every feature of JavaScript and TypeScript the engine uses, with the line where it first appears.", "A refresher on the language"),
       ...jsSheetPages(lines).map(page)]),
   ];

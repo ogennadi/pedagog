@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 
 const here = import.meta.dir;
 const root = resolve(here, "..", "..", "..");
-const enginePath = resolve(root, "extra", "variants", "engine-two-knob", "engine-two-knob.ts");
+const enginePath = resolve(root, "engine.ts");
 const toolsDir = resolve(root, "extra", "tools");
 const notesPath = resolve(toolsDir, "print-notes.js");
 const printerPath = resolve(toolsDir, "print-engine.js");
@@ -41,10 +41,10 @@ const PATCHES = [
   ["const sheets = [boardLayout(),", "const sheets = [...noproseSheets({ lines, figcap, ref, escape, thousands, enginePath, "
     + "engineJs, createContext, runInContext }), boardLayout(),"],
   // The glance figure's two tables (notes-book.js) are captioned as tables.
-  ['"psqterms", "fork", "zobsum"]', '"psqterms", "fork", "zobsum", "capturevision", "seedlooks"]'],
+  ['"psqterms", "fork"]', '"psqterms", "fork", "capturevision", "seedlooks"]'],
   // Steps from the edge of the board, under the 0x88 board figure.
-  ["<p>Tables that should not depend on the layout", "${edgeSamples({ pieceImg, figcap, enginePath, engineJs, createContext, "
-    + "runInContext })}\n<p>Tables that should not depend on the layout"],
+  ["<p>Numbers that should not depend on the layout", "${edgeSamples({ pieceImg, figcap, enginePath, engineJs, createContext, "
+    + "runInContext })}\n<p>Numbers that should not depend on the layout"],
   // How the layout could be arrived at is this book's own note (notes-book.js).
   ['The bits of a square are drawn in ${ref("square")}.</p>',
     'The bits of a square are drawn in ${ref("square")}; how one might arrive at the layout, in ${ref("mk8")}&ndash;${ref("mkbits")}.</p>'],
@@ -71,86 +71,6 @@ table.bits { border-collapse: collapse;`],
   ["table.bits td.u { background: #f4f4f4; color: #999; }", `table.bits td.u { color: #aaa; }
 table.bits td.a0 { background: #d9d9d9; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 table.bits td.a1 { background: #fff; }`],
-  // No key is kept in a Position: positionKey() computes it.
-  ["seesMove, mix32, GOLDEN, toFen", "seesMove, mix32, positionKey, GOLDEN, toFen"],
-  ["if (ta.key !== tb.key ||", "if (c.positionKey(ta) !== c.positionKey(tb) ||"],
-  ["c.mix32(c.makeLegalMove(p, m).key ^", "c.mix32(c.positionKey(c.makeLegalMove(p, m)) ^"],
-  ["<code>mix32(after.key ^ imul", "<code>mix32(positionKey(after) ^ imul"],
-  ["<code>${hex32(ta.key)}</code>", "<code>${hex32(c.positionKey(ta))}</code>"],
-  // The position key changed, so level 3, seed 0 plays a new game: its blind spot is now White's, missing a free queen.
-  ["// The blind spot: seed 0's game, Black to move after 9.Nd6, which a free capture answers.",
-    "// The blind spot: seed 0's game, White to move after 8...f5, with Black's queen free on b2."],
-  ['const BLIND_PLY = 17, BLUNDER = "e7d6";', 'const BLIND_PLY = 16, BLUNDER = "b1b2";'],
-  ["const [b1, b2] = looks(blunderHash), [p1] = looks(playedHash);", "const [b1, b2] = looks(blunderHash), [p1, p2] = looks(playedHash);"],
-  ["p1 >= skill.vision) throw", "Math.min(p1, p2) >= skill.vision) throw"],
-  ["`${p1} &lt; ${skill.vision}, seen (quiet: one look)`", "`${p1} and ${p2}: ${p2} &lt; ${skill.vision}, seen`"],
-  ['const TREE = [["e7d6"], ["b7b6"], ["b7b5"], ["f6e4", ["d6e4", "f3f7", "d6b5"]], ["b8a6", ["d6c8", "f3e3"]], ["d8a5", ["a1a5"]]];',
-    'const TREE = [["b1b2"], ["d2h6"], ["e5f7"], ["g4f5", ["e4f5", "e4f3", "b2c1"]], ["c3d5", ["e4d5", "e4c2"]], ["d2e3", ["b2a1"]]];'],
-  ['const nxe4 = tree.find((n) => n.u === "f6e4");', 'const nxe4 = tree.find((n) => n.u === "g4f5");'],
-  ['class="row-label">Black to move</text>', 'class="row-label">White to move</text>'],
-  ['class="row-label">Black&#8217;s moves</text>', 'class="row-label">White&#8217;s moves</text>'],
-  ['class="row-label">White&#8217;s replies</text>', 'class="row-label">Black&#8217;s replies</text>'],
-  ["`Level ${LEVEL}, seed 0, Black to move: the capture it overlooks, dashed`",
-    "`Level ${LEVEL}, seed 0, White to move: the capture it overlooks, dashed`"],
-  ["after ${numbered(sansOf(before).slice(-3), BLIND_PLY - 3)}.\nWhite&rsquo;s knight on d6 is free: ${S(BLUNDER)} takes it.",
-    "after ${numbered(sansOf(before).slice(-4), BLIND_PLY - 4)}.\nBlack&rsquo;s queen on b2 is free: ${S(BLUNDER)} takes it."],
-  ["${skill.vision}, so Black never tries it, at any depth,", "${skill.vision}, so White never tries it, at any depth,"],
-  ["misses the knight again.</p>", "misses the queen again.</p>"],
-  ['.join(" and ")}. Replay the game', '.join(", ")}. Replay the game'],
-  ["for the capture Black overlooks and the move it plays.", "for the capture White overlooks and the move it plays."],
-  ["the same position, Black&rsquo;s search drops ${unseen.map(S).join(\" and \")} at the root, and\nbelow ${S(nxe4.u)} imagines a White who never plays",
-    "the same position, White&rsquo;s search drops ${unseen.length} moves at the root, and\nbelow ${S(nxe4.u)} imagines a Black who never plays"],
-      // No Zobrist hashing: positionKey() (S1) folds the board into a key with mix32(), so the xorshift and
-  // Zobrist notes go, and the notes that mentioned them are reworded.
-  ["bitsMixing(), bitsXorshift(), depthPly(), constants(), determinism(), levelRating(),",
-    "bitsMixing(), depthPly(), constants(), determinism(), levelRating(),"],
-  ["searchCompare(), perftCompare(), zobristCompare(), mixCompare(),", "searchCompare(), perftCompare(), mixCompare(),"],
-  ["offsets(), zobrist(), zobristTable(), zobristSum(), zobristUse(), uciSession(),", "offsets(), uciSession(),"],
-  ['    const seed = Number(engineConst(lines, "ZOBRIST_SEED"));\n'
-    + "    const x = seed | 0, xl = x << 13, a = x ^ xl, ar = a >>> 17, b = a ^ ar, bl = b << 5, next = (b ^ bl) | 0;\n", ""],
-  ["return { seed, x, xl, a, ar, b, bl, next, m,", "return { m,"],
-  ["so XORing the same number twice changes nothing: that is how a Zobrist key takes a piece in and out.",
-    "so XORing the same number twice changes nothing. <code>positionKey()</code> XORs each rank into the key before mixing."],
-  ["Tables that should not depend on the layout (Zobrist keys, piece-square tables)",
-    "Tables that should not depend on the layout (the piece-square tables)"],
-  ["the FEN written back by <code>toFen()</code>, the Zobrist key, and",
-    "the FEN written back by <code>toFen()</code>, the key from <code>positionKey()</code>, and"],
-  ['lineOf("const ZOBRIST_SEED")', 'lineOf("const BUILT_IN_SEED")'],
-  ["Two of the four numbers do work and were chosen with care; the other two are seeds.",
-    "Two of the three numbers do work and were chosen with care; the third is a seed."],
-  ["\n<h3>ZOBRIST_SEED = 0x92D68CA2 = 2,463,534,242, and xorshift32&rsquo;s 13, 17, 5</h3>\n"
-    + "<p>Both come from Marsaglia&rsquo;s paper: its 32-bit example generator starts at y = 2463534242 and shifts by 13, 17\n"
-    + "and 5. The seed must be nonzero, since xorshift maps 0 to 0 forever. The shifts are one of the triples Marsaglia\n"
-    + "lists that give a full period: every nonzero 32-bit state, 2<sup>32</sup> &#8722; 1 of them, before the sequence repeats.</p>\n"
-    + '<p class="ref">${link("https://www.jstatsoft.org/article/view/v008i14", "Marsaglia, &ldquo;Xorshift RNGs&rdquo;, '
-    + 'Journal of Statistical Software 8(14), 2003")}<br>\n'
-    + '${link("https://en.wikipedia.org/wiki/Xorshift", "Wikipedia: Xorshift")}</p>', ""],
-  // The search's comparison with Wikipedia's negamax, quoting this engine's lines: the rules come with the position.
-  ['["+", [], ["if (this.countNodeAndCheckStop()) return STOPPED;"], "Node count, clock and stop request."],',
-    '["+", [], ["const { rules } = pos;"], "The position&rsquo;s rules: chess, or a variant."],\n'
-    + '        ["+", [], ["if (this.countNodeAndCheckStop()) return STOPPED;"], "Node count, clock and stop request."],'],
-  ['["+", [], ["if (ply > 0 && isDraw(pos)) return { score: DRAW, pv: NO_LINE };"], "Repetition and the fifty-move rule."],',
-    '["+", [], ["if (ply > 0) {", "  const end = rules.endScore(pos, ply);", "  if (end !== null) return { score: end, pv: NO_LINE };",'
-    + ' "  if (rules.isDraw(pos)) return { score: DRAW, pv: NO_LINE };"],\n'
-    + '          "A game already over: a variant&rsquo;s win or loss, or a draw (repetition, the fifty-move rule)."],'],
-  ['"if (atLeaf) return { score: evaluate(pos), pv: NO_LINE };"]', '"if (atLeaf) return { score: rules.evaluate(pos), pv: NO_LINE };"]'],
-  ['["for (const move of orderMoves(pos, generateMoves(pos))) {"]', '["for (const move of orderMoves(pos, rules.generateMoves(pos))) {"]'],
-  ['["const next = makeMove(pos, move);",', '["const next = rules.makeMove(pos, move);",'],
-  ["<code>makeMove()</code> returns null when the king would be left in check.",
-    "<code>makeMove()</code> returns null for an illegal move (in chess, one that leaves the king in check)."],
-  ['"  return { score: inCheck(pos) ? -MATE + ply : DRAW, pv: NO_LINE };"],\n'
-    + '          "Checkmate or stalemate. <code>-MATE + ply</code> makes a nearer mate score higher for the winner."],',
-    '"  return { score: rules.noLegalMoveScore(pos, ply), pv: NO_LINE };"],\n'
-    + '          "The rules score it: in chess, checkmate (<code>-MATE + ply</code>, so a nearer mate scores higher for the winner) or stalemate."],'],
-  ['"  return { score: evaluate(pos), pv: NO_LINE };"],\n          "The skill overlooked',
-    '"  return { score: rules.evaluate(pos), pv: NO_LINE };"],\n          "The skill overlooked'],
-  // ...and the perft comparison: a game a variant has ended has no moves.
-  ['["~", [], ["  let count = 0;"]],',
-    '["+", [], ["  const { rules } = pos;", "  if (rules.endScore(pos, 0) !== null) return 0;"],\n'
-    + '          "A game a variant has already ended has no moves to count."],\n'
-    + '        ["~", [], ["  let count = 0;"]],'],
-  ['["  for (const move of generateMoves(pos)) {"]', '["  for (const move of rules.generateMoves(pos)) {"]'],
-  ['["    const next = makeMove(pos, move);"]', '["    const next = rules.makeMove(pos, move);"]'],
 ];
 // The same for print-engine.js: the call-tree panel, and a name() in a monospace comment block (the call trees)
 // links to its declaration.
@@ -307,19 +227,16 @@ function identifierUses() {
   });
 }
 function linkDefs(html, base = "") {`],
-  // The appendix (appendix/engines-appendix.js): a page or more per engine, before the indexes.
+  // The appendix (appendix/engines-appendix.js): a page or more per engine, before the indexes. Appendix F, the worked
+  // examples (appendix/study-appendix.js), traces another engine's search, so this book leaves it out.
   ['import { callTreeCss, callTreeHtml } from "../variants/engine-book/call-tree-html.js";',
     'import { callTreeCss, callTreeHtml } from "../variants/engine-book/call-tree-html.js";\n'
     + 'import { engineAppendix } from "../variants/engine-book/appendix/engines-appendix.js";\n'
-    + "const appendix = engineAppendix();\n"
-    + 'import { studyAppendix } from "../variants/engine-book/appendix/study-appendix.js";\n'
-    + "const study = studyAppendix();"],
-  ["<style>${CSS}</style></head><body>", "<style>${CSS}${appendix.css}${study.css}</style></head><body>"],
-  ["${withNotes ? listingsIndex(pages)", "${appendix.html}\n${study.html}\n${withNotes ? listingsIndex(pages)"],
+    + "const appendix = engineAppendix();"],
+  ["<style>${CSS}</style></head><body>", "<style>${CSS}${appendix.css}</style></head><body>"],
+  ["${withNotes ? listingsIndex(pages)", "${appendix.html}\n${withNotes ? listingsIndex(pages)"],
   ['<tr><td></td><td><a href="#listings">Listings</a>', '<tr><td></td><td><a href="#appendix">Appendix</a></td>'
     + '<td class="about"><a href="#appendix">Chal, Gaia, Lc0/Maia, Patricia, Sapeli, Stockfish</a></td><td></td></tr>\n'
-    + '<tr><td class="sid"><a href="#worked-examples">F</a></td><td><a href="#worked-examples">Worked Examples</a></td>'
-    + '<td class="about"><a href="#worked-examples">search() and think() traced on real positions; evaluate() by hand</a></td><td></td></tr>\n'
     + '<tr><td></td><td><a href="#listings">Listings</a>'],
   // The sideways draft's illuminated title: a boxed blackletter P, then "edagog" in Centaur.
   ['"<h1>P&#8202;E&#8202;D&#8202;A&#8202;G&#8202;O&#8202;G</h1>"', '`<h1 class="illum"><b>P</b>edagog</h1>`'],
@@ -329,7 +246,7 @@ function linkDefs(html, base = "") {`],
     + 'section.title h1.illum b { font: 148pt "Old English Text MT", serif; color: #000;\n'
     + "  border: 1.5pt solid #000; padding: 0 0.06em; margin-right: 0.04em; vertical-align: -0.1em; }"],
   // The edition on the title page: engine.ts's last commit, asked of the repo rather than the scratch tree.
-  ['"--", "extra/variants/engine-two-knob/engine-two-knob.ts"], { cwd: root,', `"--", "extra/variants/engine-two-knob/engine-two-knob.ts"], { cwd: ${JSON.stringify(root)},`],
+  ['"--", "engine.ts"], { cwd: root,', `"--", "engine.ts"], { cwd: ${JSON.stringify(root)},`],
   // think() and search() each start a page, so each is read whole.
   ['const long = group.length > PAGE_LINES', 'const solo = group.some((i) => /^(function think\\(|  search\\()/.test(lines[i]))\n'
     + '          ? " solo" : "";\n        const long = solo ? "" : group.length > PAGE_LINES'],
@@ -416,7 +333,7 @@ export function buildBook({
     copyIn(resolve(root, "extra", "web", "vendor", "pieces"));
     copyIn(resolve(root, "extra", "web", "vendor", "chess.mjs"));
     copyIn(resolve(root, "extra", "variants", "engine-classic", "engine-classic.ts"));
-    [here, resolve(here, "..", "search-think"), ...dirs].forEach((dir) => copyIn(dir, (path) => !path.endsWith(".pdf")));
+    [here, ...dirs].forEach((dir) => copyIn(dir, (path) => !path.endsWith(".pdf")));
     copyFileSync(enginePath, staged(enginePath));
     const notes = readFileSync(notesPath, "utf8");
     const anchored = Object.entries(ANCHORS).reduce((text, [from, to]) => text.split(from).join(to), notes);
@@ -462,12 +379,12 @@ const notesPatches = [
     + '.disp .frac > span:first-child { border-bottom: 0.5pt solid #000; padding: 0 0.2em 0.05em; } .disp .frac > span + span { padding-top: 0.05em; }\n'
     + '.disp .fl { font-size: 2.1em; vertical-align: middle; line-height: 1; font-weight: 200; }</style>\n'
     + '<div class="rings-cap" style="display: flex; gap: 12pt; align-items: center; margin: 0.4em 0 0.6em">'
-    + '${centreRings()}<div>${figcap("rings", `<code>centre</code> in <code>psqBonus()</code> (<span class="srcln">lines ${lineOf("const fromCentre =")}</span>&ndash;${lineOf("const centre = 3 -")}), '
-    + '3 on the four centre squares, 0 on the rim:'
-    + '<span class="disp"><i>centre</i> = 3 &#8722; <span class="fl">&lfloor;</span><span class="frac"><span>max(|2<i>f</i> &#8722; 7|, |2<i>r</i> &#8722; 7|) &#8722; 1</span><span>2</span></span><span class="fl">&rfloor;</span></span>'
+    + '${centreRings()}<div>${figcap("rings", `<code>c</code> in <code>psqBonus()</code> (<span class="srcln">lines ${lineOf("const fromCentre =")}</span>&ndash;${lineOf("const c = 1 -")}), '
+    + '1 on the four centre squares, &#8722;2 on the rim:'
+    + '<span class="disp"><i>c</i> = 1 &#8722; <span class="fl">&lfloor;</span><span class="frac"><span>max(|2<i>f</i> &#8722; 7|, |2<i>r</i> &#8722; 7|) &#8722; 1</span><span>2</span></span><span class="fl">&rfloor;</span></span>'
     + 'Files and ranks count from 0: <i>f</i> = 0&hellip;7 for a&hellip;h, '
     + '<i>r</i> = 0&hellip;7 for ranks 1&hellip;8, so <i>r</i> is one less than the rank. <i>undeveloped</i> = &#8722;10 if <i>r</i> = 0, else 0. '
-    + 'Knights, bishops, queens and the endgame king are scored by ring alone, so their tables below are these rings scaled.`)}</div></div>\n'
+    + 'In the endgame, knights, bishops, queens and the king score by ring alone, so their tables below are these rings scaled.`)}</div></div>\n'
     + '<div class="psq">${groups.join("")}</div>\n<p class="small">'],
   ["const sheets = [...noproseSheets(", "const codeOrder = [...dataSheets({ root, lines, figcap, ref, escape, thousands, board }), ...noproseSheets("],
   [".sort((a, b) => lineOf(a.anchor) - lineOf(b.anchor));",
@@ -659,8 +576,7 @@ def run_on_spans(notes, count):
 def book_outline(target, order, info, at):
     """The bookmarks: the contents and the quick start; each section of the code, its subsections, then its notes
     with their figures by number (each named as in the Figures index, the boards' FENs left out, and opening at its
-    caption); Appendices A-D; the engines' appendix (E), one engine under it each; the worked examples (F), each
-    page's title under them; and the indexes."""
+    caption); Appendices A-D; the engines' appendix (E), one engine under it each; and the indexes."""
     LABEL = r"(?:Fig\\.|Table) [0-9A-Z]+(?:\\.\\d+)?[a-z]?"
     clean = lambda title: re.sub(r"^/\\*\\s*|\\s*\\*/$", "", title)
     names, n, parts = {}, None, []
@@ -688,7 +604,6 @@ def book_outline(target, order, info, at):
     firsts = {p: key for (kind, key), p in at.items() if kind == "note"}
     entries = {e["k"]: e for e in info.get("entries", [])}
     toc, heads, figs, engines = [[1, "Contents", 1]], set(), set(), False
-    studied = set()
     add = lambda level, title, p: toc.append([level, clean(title), p + 1]) if clean(title) != toc[-1][1] else None
     for p, (kind, key, _) in enumerate(order):
         if p == 0 or kind == "blank":
@@ -711,16 +626,6 @@ def book_outline(target, order, info, at):
             continue
         page = target[p]
         head = " ".join(page.get_text("text", clip=pymupdf.Rect(0, 0, page.rect.width, TOP_MARGIN - 4)).split())
-        # Appendix F (appendix/study-appendix.js): each page's title (its doc's h1, zoomed to about 14pt).
-        study = next((t for t in ("Appendix F  Worked Examples",)
-                      if t.replace("  ", " ") in head), None)
-        if study:
-            if study not in studied:
-                studied.add(study)
-                add(1, study, p)
-            for title in headings(page, 13.5, 14.9):
-                add(2, title, p)
-            continue
         engine = "Appendix" in head.split()
         for title in headings(page, 15, 30):
             if engine and not engines:
@@ -739,8 +644,9 @@ def book_outline(target, order, info, at):
 def main(`],
 ];
 
-// The data pages (data-sheets.js) read the tests; the variants' perft summary comes in with the noprose folder.
-const dataFiles = [["..", "engine-two-knob", "rules.test.js"]].map((p) => resolve(here, ...p));
+// The data pages (data-sheets.js) read the tests: the course's perft tests (perftSuites()).
+const dataFiles = [["..", "..", "course", "tests", "step-12.test.js"], ["..", "..", "course", "tests", "course.js"]]
+  .map((p) => resolve(here, ...p));
 
 buildBook({ notesPatches, printerPatches, notePagesPatches, dirs: dataFiles });
 

@@ -13,7 +13,7 @@ const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").repla
 const thousands = (n) => n.toLocaleString("en-US");
 
 export function notes(root, lines) {
-  const enginePath = resolve(root, "extra", "variants", "engine-two-knob", "engine-two-knob.ts");
+  const enginePath = resolve(root, "engine.ts");
   const engineSource = readFileSync(enginePath, "utf8");
   const engine = (input, args = []) => cached("engine", [engineSource, args, input], () => {
     const run = spawnSync(process.execPath, [enginePath, ...args], { input, encoding: "utf8" });
@@ -32,7 +32,7 @@ export function notes(root, lines) {
   // Figure labels are numbered in page order once the notes are sorted; ref(key) cites fig(key) by number.
   let figCount = 0;
   // The exhibits of rows and numbers, numbered as tables apart from the figures.
-  const TABLES = new Set(["measure", "perfttests", "perftvariants", "psqterms", "fork", "zobsum"]);
+  const TABLES = new Set(["measure", "perfttests", "psqterms", "fork"]);
   const fig = (key = `auto${++figCount}`) => `<span class="fig">@@FIG:${key}@@</span>`;
   const ref = (key) => `@@REF:${key}@@`;
   const figcap = (key, text) => `<p class="figcap">${fig(key)} ${text}</p>`;
@@ -71,8 +71,8 @@ export function notes(root, lines) {
     const short = info.replace(/ nodes \d+ nps \d+ time \d+/, " …");
     return { fen, out: [...out.filter((l) => !l.startsWith("info ") && l !== best), short, best], best: best.split(" ")[1] };
   });
-  if (fiftyRuns[0].best !== "e1f2" || fiftyRuns[1].best !== "e2e3") {
-    throw new Error(`fifty-move note expects e1f2, then e2e3; got ${fiftyRuns.map((r) => r.best).join(", ")}`);
+  if (fiftyRuns[0].best !== "a1a5" || fiftyRuns[1].best !== "e2e3") {
+    throw new Error(`fifty-move note expects a1a5, then e2e3; got ${fiftyRuns.map((r) => r.best).join(", ")}`);
   }
 
   // Board diagrams are inline SVG, one unit per square, so they print as vectors: white light squares and
@@ -259,7 +259,7 @@ ${figcap("x88", "Square numbers on the 0x88 board")}</div>
 <p>A step off the side lands in the right half (h1 + 1 = 0x08: bit 3 set); a step off the top or bottom sets bit 7
 (a1 &#8722; 16 = &#8722;16, which ends in binary &hellip;1111 0000). On a plain 0&ndash;63 board a knight on h1 adding
 10 would land on b3, so it would need a separate check for wrapping round the edge.</p>
-<p>Tables that should not depend on the layout (Zobrist keys, piece-square tables) use <code>index64()</code> instead,
+<p>Numbers that should not depend on the layout (<code>handKey()</code>, the piece-square tables) use <code>index64()</code> instead,
 <code>8 &times; rank + file</code>: 0 for a1 up to 63 for h8. The bits of a square are drawn in ${ref("square")}.</p>`,
     };
   }
@@ -354,74 +354,6 @@ that square destroys, so <code>makeMove()</code> updates the rights with two AND
     };
   }
 
-  // ---- Bit operations: hashing. mix32() and seesMove() beside mix32(); xorshift32() and signedness beside it.
-  const hashBits = () => {
-    const seed = Number(engineConst(lines, "ZOBRIST_SEED"));
-    const x = seed | 0, xl = x << 13, a = x ^ xl, ar = a >>> 17, b = a ^ ar, bl = b << 5, next = (b ^ bl) | 0;
-    const m = 0x12345678, mr = m >>> 16, folded = m ^ mr;
-    const mix32 = (v) => {
-      const p = Math.imul(v ^ (v >>> 16), Number(engineConst(lines, "MIX_MULTIPLIER")));
-      const q = Math.imul(p ^ (p >>> 16), Number(engineConst(lines, "MIX_MULTIPLIER")));
-      return (q ^ (q >>> 16)) >>> 0;
-    };
-    const hash = mix32(m), first = (hash >>> 20) & 1023, second = (hash >>> 8) & 1023;
-    return { seed, x, xl, a, ar, b, bl, next, m, mr, folded, hash, first, second, whole: [[31, 0, "", 0]] };
-  };
-
-  function bitsMixing() {
-    const { m, mr, folded, hash, first, second, whole } = hashBits();
-    return {
-      anchor: "return (b ^ (b >>> 16)) >>> 0;",
-      html: `<h2>Bit operations: mixing <span class="at">lines ${lineOf("function seesMove(")}&ndash;${lineOf("return (b ^ (b >>> 16)) >>> 0;") + 1}</span></h2>
-<p>JavaScript&rsquo;s bit operators work on 32-bit integers. <code>^</code> (XOR) sets a bit where the two inputs differ,
-so XORing the same number twice changes nothing: that is how a Zobrist key takes a piece in and out.
-<code>&gt;&gt;&gt;</code> shifts right filling with 0; <code>&gt;&gt;</code> would copy the top (sign) bit instead.</p>
-<h3>${fig()} Folding in <code>mix32()</code>: <code>x ^ (x &gt;&gt;&gt; 16)</code></h3>
-${bitTable(32, whole, [
-  ["x", m, hex32(m)],
-  ["x &gt;&gt;&gt; 16", mr, hex32(mr)],
-  ["x ^ (x &gt;&gt;&gt; 16)", folded, hex32(folded)],
-])}
-<p class="small">The high half is XORed onto the low half, so the multiplication that follows
-(<code>Math.imul</code>, which keeps the low 32 bits of the product) carries high bits into the low ones as well.</p>
-<h3>${fig("twolooks")} Two looks from one hash in <code>seesMove()</code></h3>
-${bitTable(32, [[29, 20, "first look", 0], [17, 8, "second look", 1]], [
-  ["hash", hash, hex32(hash)],
-])}
-${ops(`firstLook  = (hash &gt;&gt;&gt; 20) &amp; 1023   = ${first}      1023 = 0x3FF, ten 1 bits
-secondLook = (hash &gt;&gt;&gt; 8) &amp; 1023    = ${second}      seen if a look &lt; vision (out of 1024)`)}`,
-    };
-  }
-
-  function bitsXorshift() {
-    const { seed, x, xl, a, ar, b, bl, next, whole } = hashBits();
-    return {
-      anchor: "function xorshift32(",
-      html: `<h2>Bit operations: xorshift <span class="at">line ${lineOf("function xorshift32(")}</span></h2>
-<p><code>xorshift32()</code> draws the Zobrist keys. Each step XORs the state with shifted copies of itself.</p>
-<h3>${fig()} One step of <code>xorshift32()</code>, from <code>ZOBRIST_SEED</code></h3>
-${bitTable(32, whole, [
-  ["x", x, hex32(x)],
-  ["x &lt;&lt; 13", xl, hex32(xl)],
-  ["a = x ^ (x &lt;&lt; 13)", a, hex32(a)],
-  ["a &gt;&gt;&gt; 17", ar, hex32(ar)],
-  ["b = a ^ (a &gt;&gt;&gt; 17)", b, hex32(b)],
-  ["b &lt;&lt; 5", bl, hex32(bl)],
-  ["b ^ (b &lt;&lt; 5)", next, hex32(next)],
-])}
-<p class="small">Bits shifted past either end are lost; the XORs spread every bit of x over the result. The last row is the
-first number drawn, <code>zobPiece[0]</code>, and the next state.</p>
-<h3>${fig()} Signed and unsigned</h3>
-${bitTable(32, whole, [["ZOBRIST_SEED", seed, hex32(seed)]])}
-${ops(`seed | 0    <span class="to">&rarr;</span> ${thousands(seed | 0).replace("-", "&#8722;")}  = ${hex32(seed)}    read as a signed int32: the top bit counts &#8722;2<sup>31</sup>
-seed &gt;&gt;&gt; 0  <span class="to">&rarr;</span>  ${thousands(seed >>> 0)}  = ${hex32(seed)}    read as unsigned`)}
-<p class="small">Each line is an expression and the value it evaluates to (&rarr;); <code>seed</code> itself is not
-changed. The same 32 bits either way. <code>xorshift32()</code> ends in <code>| 0</code> and keys are held signed;
-<code>mix32()</code> ends in <code>&gt;&gt;&gt; 0</code> so that <code>% moves.length</code> is never negative, and
-<code>d</code> prints the key with <code>&gt;&gt;&gt; 0</code> so it shows as 8 hex digits.</p>`,
-    };
-  }
-
   // ---- The piece-square tables, drawn from psqBonus() itself.
   function psqTables() {
     const start = lineOf("function psqBonus(") - 1;
@@ -466,12 +398,14 @@ changed. The same 32 bits either way. <code>xorshift32()</code> ends in <code>| 
       anchor: "function psqBonus(",
       html: `<h2>The piece-square tables <span class="at">lines ${start + 1}&ndash;${lineOf("const [PSQ_MG, PSQ_EG]")}</span></h2>
 <p><code>psqBonus()</code> gives a white piece&rsquo;s bonus in centipawns on each square, once for the middlegame and once
-for the endgame. <code>evaluate()</code> adds it to the piece&rsquo;s value and blends the two sums by the game phase.
+for the endgame. <code>evaluate()</code> adds it to the piece&rsquo;s <code>VALUE</code> and uses one table, never a blend.
+It uses the endgame table when the knights, bishops, rooks and queens of both sides are worth <code>ENDGAME_MATERIAL</code>
+(2200) or less. At the start they are worth 6200.
 Plain green squares add and hatched red squares subtract; the deeper the shade, the bigger the number (on one scale per piece);
 outlined squares are where the piece most wants to be. Black uses the same tables upside down.</p>
 <div class="psq">${groups.join("")}</div>
-<p class="small">Pawns never stand on rank 1 or 8, so those squares are left grey. The king flips from hiding behind its
-pawns to marching to the centre once the queens and rooks are gone.</p>`,
+<p class="small">Pawns never stand on rank 1 or 8, so those squares are left grey. In the middlegame, the king gets 20 on files a&ndash;c and f&ndash;h and loses 20 for each rank above rank 1, at most 40.
+In the endgame, it gets 20 times <code>c</code>, so it walks to the centre.</p>`,
     };
   }
 
@@ -580,7 +514,7 @@ at full strength. The node counts are this build&rsquo;s, the signature OpenBenc
   // ---- Beyond UCI: the d, perft and bench commands and their output.
   function sampleOutput() {
     const anchorLine = lineOf("function perft(");
-    const split = sample.findIndex((l) => l.startsWith("eval ")) + 1;
+    const split = sample.findIndex((l) => l.startsWith("fen ")) + 1;
     const dOut = sample.slice(0, split), perftOut = sample.slice(split);
     const perftTotal = perftOut.pop();
     const block = (text) => `<pre class="out">${escape(text)}</pre>`;
@@ -589,8 +523,7 @@ at full strength. The node counts are this build&rsquo;s, the signature OpenBenc
       html: `<h2>Beyond UCI: <code>d</code>, <code>perft</code> and <code>bench</code> <span class="at">lines ${anchorLine}&ndash;${lineOf("/* ---- Start-up and I/O") - 1}</span></h2>
 <h3>d</h3>
 <div class="dpair"><div>${board(fens[1])}<p class="figcap">${fig()} Kiwipete, the position <code>d</code> prints</p></div><div>${input(`position fen ${fens[1]}\nd`)}${block(dOut.join("\n"))}</div></div>
-<p>The board with White in capitals, the FEN written back by <code>toFen()</code>, the Zobrist key, and
-<code>evaluate()</code> from the side to move&rsquo;s point of view.</p>
+<p><code>printBoard()</code> prints the board with White in capitals, then the FEN written back by <code>toFen()</code>.</p>
 <h3>perft</h3>
 ${input("position startpos\nperft 3")}
 <pre class="out cols">${escape(perftOut.join("\n"))}</pre>
@@ -684,15 +617,16 @@ April 2006 <span class="url">backscattering.de/chess/uci</span></p>`,
       return { output, read: (expr) => runInContext(expr, context), uci: (line) => context.Engine.uci(line) };
     };
     const e = host();
-    const c = e.read("({ parseFen, legalMoves, makeLegalMove, moveToUci, overlookedRootMoves, skillFor, seesMove, mix32, GOLDEN, toFen, STANDARD_START_FEN, LEVEL_SETTINGS })");
+    const c = e.read("({ parseFen, legalMoves, makeLegalMove, moveToUci, overlookedRootMoves, skillFor, seesMove, handKey, glance, fromSq, index64, LOOK_MOD, DEFAULT_SEED, toFen, STANDARD_START_FEN, LEVEL_SETTINGS })");
     const uci = (m) => c.moveToUci(m, false);
     const play = (moves) => moves.reduce((p, u) => {
       const move = c.legalMoves(p).find((m) => uci(m) === u);
       if (move === undefined) throw new Error(`determinism note: ${u} is not legal`);
       return c.makeLegalMove(p, move);
     }, c.parseFen(c.STANDARD_START_FEN));
-    const unseenIn = (p, level) => c.overlookedRootMoves(p, c.skillFor(level, 0), c.legalMoves(p)).map(uci);
-    const LEVEL = 3, skill = c.skillFor(LEVEL, 0);
+    const SEED = c.DEFAULT_SEED;
+    const unseenIn = (p, level) => c.overlookedRootMoves(p, c.skillFor(level, SEED), c.legalMoves(p)).map(uci);
+    const LEVEL = 3, skill = c.skillFor(LEVEL, SEED);
     const game = (seed, plies) => {
       const g = host();
       g.uci(`setoption name Skill_Level value ${LEVEL}`);
@@ -707,9 +641,9 @@ April 2006 <span class="url">backscattering.de/chess/uci</span></p>`,
       return moves;
     };
 
-    // The blind spot: seed 0's game, Black to move after 9.Nd6, which a free capture answers.
-    const games = [0, 0, 1, 2].map((seed) => ({ seed, moves: game(seed, 18) }));
-    const BLIND_PLY = 17, BLUNDER = "e7d6";
+    // The blind spot: seed 1's game, Black to move after 3.Ne5, which a free capture answers.
+    const games = [SEED, SEED, 2, 3].map((seed) => ({ seed, moves: game(seed, 18) }));
+    const BLIND_PLY = 5, BLUNDER = "c6e5";
     const before = games[0].moves.slice(0, BLIND_PLY);
     const blindPos = play(before);
     const unseen = unseenIn(blindPos, LEVEL);
@@ -729,10 +663,10 @@ April 2006 <span class="url">backscattering.de/chess/uci</span></p>`,
     const orders = ["e2e4 e7e5 g1f3 b8c6", "g1f3 e7e5 e2e4 b8c6"].map((o) => o.split(" "));
     const [ta, tb] = orders.map((o) => play(o));
     const [ua, ub] = [unseenIn(ta, LEVEL), unseenIn(tb, LEVEL)];
-    if (ta.key !== tb.key || ua.join() !== ub.join()) throw new Error("determinism note: the transposition should share its blind spots");
+    if (c.handKey(ta) !== c.handKey(tb) || ua.join() !== ub.join()) throw new Error("determinism note: the transposition should share its blind spots");
 
-    // The seed fork: each game beside seed 0's, the moves after the first difference in bold.
-    if (games[1].moves.join() !== games[0].moves.join()) throw new Error("determinism note: seed 0 played two different games");
+    // The seed fork: each game beside the default seed's, the moves after the first difference in bold.
+    if (games[1].moves.join() !== games[0].moves.join()) throw new Error(`determinism note: seed ${SEED} played two different games`);
     const forkRows = games.map(({ seed, moves }, k) => {
       const split = k < 2 ? moves.length : moves.findIndex((m, i) => m !== games[0].moves[i]);
       const text = sansOf(moves).map((m, i) => {
@@ -743,34 +677,42 @@ April 2006 <span class="url">backscattering.de/chess/uci</span></p>`,
     });
 
     const pct = (x) => `${Math.round(100 * x)}%`;
-    const v = skill.vision / 1024, cv = skill.checkVision / 1024;
+    const M = c.LOOK_MOD;
 
-    // The two looks at the overlooked capture and at the move played instead, from their real hashes.
+    // The look at the overlooked capture and at the move played instead, worked out as seesMove() does.
     const moveIn = (p, u) => c.legalMoves(p).find((m) => uci(m) === u);
-    const hashOf = (p, u) => {
+    const lookOf = (p, u) => {
       const m = moveIn(p, u);
-      return c.mix32(c.makeLegalMove(p, m).key ^ Math.imul(m, c.GOLDEN) ^ skill.seedKey);
+      const key = c.handKey(c.makeLegalMove(p, m)), from = c.index64(c.fromSq(m)) + 1, sum = key + from * from;
+      return { key, from, sum, look: c.glance(sum, SEED) };
     };
-    const looks = (h) => [(h >>> 20) & 1023, (h >>> 8) & 1023];
-    const [blunderHash, playedHash] = [hashOf(blindPos, BLUNDER), hashOf(blindPos, played)];
-    const [b1, b2] = looks(blunderHash), [p1] = looks(playedHash);
-    if (b1 < skill.vision || b2 < skill.vision || p1 >= skill.vision) throw new Error("determinism note: unexpected looks");
-    const lookStrip = bitTable(32, [[29, 20, "first look", 0], [17, 8, "second look", 1]], [
-      [S(BLUNDER), blunderHash, `${b1} and ${b2}: both &#8805; ${skill.vision}, unseen`],
-      [S(played), playedHash, `${p1} &lt; ${skill.vision}, seen (quiet: one look)`],
-    ]);
+    const [bl, pl] = [lookOf(blindPos, BLUNDER), lookOf(blindPos, played)];
+    if (bl.look < skill.captureVision || pl.look >= skill.vision) throw new Error("determinism note: unexpected looks");
+    const lookRow = (u, l, vision, kind) => `<tr><td>${S(u)}</td><td>${l.key}</td><td>${l.from}</td><td>${thousands(l.sum)}</td>` +
+      `<td><b>${l.look}</b></td><td>${l.look < vision ? `${l.look} &lt; ${vision}: seen` : `${l.look} &#8805; ${vision}: unseen`} (${kind})</td></tr>`;
+    const lookTable = `<table class="measure">
+<tr><th>move</th><th><code>handKey(after)</code></th><th>from</th><th>key + from<sup>2</sup></th><th>look</th><th>test</th></tr>
+${lookRow(BLUNDER, bl, skill.captureVision, "capture")}
+${lookRow(played, pl, skill.vision, "quiet")}</table>`;
 
     // Holes in the tree: the same test runs at every ply, for both sides. Moves are real; flags are computed.
-    const TREE = [["e7d6"], ["b7b6"], ["b7b5"], ["f6e4", ["d6e4", "f3f7", "d6b5"]], ["b8a6", ["d6c8", "f3e3"]], ["d8a5", ["a1a5"]]];
-    const seesIn = (p, u) => c.seesMove(c.makeLegalMove(p, moveIn(p, u)), skill, moveIn(p, u));
-    const tree = TREE.map(([u, replies = []]) => {
+    const seesIn = (p, m) => c.seesMove(c.makeLegalMove(p, m), skill, m);
+    const nodeOf = (u) => {
       const p = c.makeLegalMove(blindPos, moveIn(blindPos, u));
-      return { u, seen: !unseen.includes(u), kids: replies.map((r) => ({ u: r, seen: seesIn(p, r) })),
-        hidden: c.legalMoves(p).filter((m) => !c.seesMove(c.makeLegalMove(p, m), skill, m)).length, total: c.legalMoves(p).length };
-    });
-    const flags = tree.map((n) => `${n.seen ? "" : "*"}${n.kids.map((k) => k.seen ? "" : "*").join("")}`).join("|");
-    if (flags !== "*|*|*|**|*|") throw new Error(`determinism note: tree flags changed: ${flags}`);
-    const T = { W: 510, y: [22, 92, 162], root: 300, ply1: [145, 192, 239, 300, 395, 470], ply2: [[], [], [], [255, 300, 345], [385, 425], [475]] };
+      const replies = c.legalMoves(p);
+      const blind = replies.filter((m) => !seesIn(p, m)).map(uci), seenReplies = replies.filter((m) => seesIn(p, m)).map(uci);
+      return { u, seen: !unseen.includes(u), blind, seenReplies, hidden: blind.length, total: replies.length };
+    };
+    const rootUnseen = [BLUNDER, ...unseen.filter((u) => u !== BLUNDER)].slice(0, 3).map(nodeOf);
+    const others = c.legalMoves(blindPos).map(uci).filter((u) => !unseen.includes(u) && u !== played).map(nodeOf)
+      .sort((a, b) => b.hidden - a.hidden);
+    const rootSeen = [others[0], nodeOf(played), others[1]];
+    const KIDS = [3, 2, 2];
+    rootSeen.forEach((n, i) => { n.kids = [...n.blind.slice(0, KIDS[i] - 1), ...n.seenReplies.slice(0, 1)].map((u) => ({ u, seen: !n.blind.includes(u) })); });
+    rootUnseen.forEach((n) => { n.kids = []; });
+    const tree = [...rootUnseen, ...rootSeen];
+    const T = { W: 510, y: [22, 92, 162], root: 300, ply1: [145, 192, 239, 300, 395, 470] };
+    const kidX = [[], [], [], [255, 300, 345], [375, 415], [450, 490]];
     const tEdge = (x1, y1, x2, y2, text, cls, at = 0.5) => {
       const raw = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
       const angle = raw > 90 ? raw - 180 : raw < -90 ? raw + 180 : raw;
@@ -780,95 +722,87 @@ April 2006 <span class="url">backscattering.de/chess/uci</span></p>`,
     };
     const tNode = (x, y, seen, cls = "") => `<circle cx="${x}" cy="${y}" r="5.5" class="${seen ? cls : "past"}"/>` +
       (seen ? "" : `<text x="${x}" y="${y + 16}" text-anchor="middle" class="faint small-label">unseen</text>`);
-    const treeParts = tree.flatMap((n, i) => {
-      const x = T.ply1[i], cls = n.u === played ? "pv" : "";
+    const at = (i) => tree.length === 6 ? i : i + 6 - tree.length;
+    const treeParts = tree.flatMap((n, k) => {
+      const i = at(k), x = T.ply1[i], cls = n.u === played ? "pv" : "";
       return [
         tEdge(T.root, T.y[0], x, T.y[1], S(n.u), n.seen ? cls : "past", 0.66),
-        ...n.kids.map((k, j) => tEdge(x, T.y[1], T.ply2[i][j], T.y[2], sanAfter([...before, n.u], k.u), k.seen ? "" : "past")),
-        ...n.kids.map((k, j) => tNode(T.ply2[i][j], T.y[2], k.seen)),
+        ...n.kids.map((kid, j) => tEdge(x, T.y[1], kidX[i][j], T.y[2], sanAfter([...before, n.u], kid.u), kid.seen ? "" : "past")),
+        ...n.kids.map((kid, j) => tNode(kidX[i][j], T.y[2], kid.seen)),
         tNode(x, T.y[1], n.seen, cls),
       ];
     });
-    const nxe4 = tree.find((n) => n.u === "f6e4");
+    const deep = rootSeen[0];
     const holes = `<svg class="tree" viewBox="0 0 ${T.W} 200" width="${T.W}pt" height="200pt">
 <text x="4" y="${T.y[0] + 4}">ply 0</text><text x="40" y="${T.y[0] + 4}" class="row-label">Black to move</text>
 <text x="4" y="${T.y[1] + 4}">ply 1</text><text x="40" y="${T.y[1] + 4}" class="row-label">Black&#8217;s moves</text>
 <text x="4" y="${T.y[2] + 4}">ply 2</text><text x="40" y="${T.y[2] + 4}" class="row-label">White&#8217;s replies</text>
 ${treeParts.join("")}<circle cx="${T.root}" cy="${T.y[0]}" r="7"/>
 <text x="${T.root + 12}" y="${T.y[0] + 4}" class="small-label">${unseen.length} of ${legalCount} moves unseen</text>
-<text x="${T.ply1[3]}" y="${T.y[2] + 30}" text-anchor="middle" class="small-label">${nxe4.hidden} of ${nxe4.total} replies unseen</text>
+<text x="${T.ply1[3]}" y="${T.y[2] + 30}" text-anchor="middle" class="small-label">${deep.hidden} of ${deep.total} replies unseen</text>
 </svg>`;
 
     return {
       anchor: "function overlookedRootMoves(",
-      html: `<h2>Same blunders every time <span class="at">lines ${lineOf("function seesMove(")}&ndash;${lineOf("function mateOrRandomMove(") + 3}</span></h2>
-<p>Nothing in a skill level is random. Whether a player notices a move is a hash of the key of the position the
-move leads to, the move, and the seed; the search is single-threaded with a fixed move order. So a level plays
-the same move in the same position every time.</p>
-<p>A look is a number from 0 to 1023 spread evenly by the hash, so a test <code>look &lt; vision</code> passes with
-chance vision/1024. At level ${LEVEL} (vision ${skill.vision}, check vision ${skill.checkVision}) a quiet move is noticed
-${pct(v)} of the time, a capture, with two looks, <span class="nobr">1 &#8722; (1 &#8722; ${skill.vision}/1024)<sup>2</sup></span> = ${pct(1 - (1 - v) ** 2)},
-and a check ${pct(cv)}.</p>
-<div class="dpair beside" style="--in-lines: 0"><div>${board(c.toFen(blindPos, false), false, "", [BLUNDER])}${figcap("blind", `Level ${LEVEL}, seed 0, Black to move: the capture it overlooks, dashed`)}</div>
-<div class="blindtext"><p>From seed 0&rsquo;s game below, after ${numbered(sansOf(before).slice(-3), BLIND_PLY - 3)}.
-White&rsquo;s knight on d6 is free: ${S(BLUNDER)} takes it. Both looks at that capture came out at or above
-${skill.vision}, so Black never tries it, at any depth, and plays ${S(played)}. It overlooks ${unseen.length} of its
-${legalCount} moves here, the others ${unseen.filter((m) => m !== BLUNDER).map(S).join(" and ")}. Replay the game and it
-misses the knight again.</p></div></div>
-<p>${fig("looks")} The hashes behind ${ref("blind")}: <code>mix32(after.key ^ imul(move, GOLDEN) ^ seedKey)</code>
-for the capture Black overlooks and the move it plays. Bits 29&ndash;20 are the first look, 17&ndash;8 the second
-(as in ${ref("twolooks")}).</p>
-${lookStrip}
+      html: `<h2>Same blunders every time <span class="at">lines ${lineOf("function seesMove(")}&ndash;${lineOf("function handKey(") + 4}</span></h2>
+<p>Nothing in a skill level is random. <code>seesMove()</code> works out one look per move from three numbers. They are
+the <code>handKey()</code> of the position after the move, the move&rsquo;s from-square and the seed. The search runs on
+one thread with a fixed move order. So a level plays the same move in the same position every time.</p>
+<p><code>glance()</code> returns <span class="nobr">(key &times; seed) mod ${M}</span>, a look from 0 to ${M - 1}. A move is
+seen if its look is below the vision for its kind. Level ${LEVEL} has vision ${skill.vision}, so it notices
+${pct(skill.vision / M)} of quiet moves. <code>skillFor()</code> sets its capture vision to ${skill.captureVision}, or
+${pct(skill.captureVision / M)}. Its check vision is ${skill.checkVision}, or ${pct(skill.checkVision / M)}.</p>
+<div class="dpair beside" style="--in-lines: 0"><div>${board(c.toFen(blindPos, false), false, "", [BLUNDER])}${figcap("blind", `Level ${LEVEL}, seed ${SEED}, Black to move: the capture it overlooks, dashed`)}</div>
+<div class="blindtext"><p>This position comes from the seed ${SEED} game below, after ${numbered(sansOf(before).slice(-3), BLIND_PLY - 3)}.
+White&rsquo;s knight on e5 is free: ${S(BLUNDER)} takes it. The look at that capture is ${bl.look}, not below
+${skill.captureVision}. So Black never tries ${S(BLUNDER)}, at any depth, and plays ${S(played)}. Black overlooks
+${unseen.length} of its ${legalCount} moves here. Replay the game and Black misses the knight again.</p></div></div>
+<p>${fig("looks")} The looks behind ${ref("blind")}, as <code>seesMove()</code> works them out. The from-square counts
+a1 as 1 and h8 as 64. With seed ${SEED}, the look is the sum mod ${M}.</p>
+${lookTable}
 <p>${fig("holes")} The test runs at every node, for both sides, so the tree has holes at each ply. In
-the same position, Black&rsquo;s search drops ${unseen.map(S).join(" and ")} at the root, and
-below ${S(nxe4.u)} imagines a White who never plays ${nxe4.kids.filter((k) => !k.seen).map((k) => sanAfter([...before, nxe4.u], k.u)).join(" or ")}.
-A move can look safe because the reply that refutes it is not seen: no subtree hangs from a dashed edge. Bold:
-the move played.</p>
+the same position, Black&rsquo;s search drops ${rootUnseen.map((n) => S(n.u)).join(", ")} and ${unseen.length - rootUnseen.length} more at the root.
+Below ${S(deep.u)}, Black imagines a White who never plays ${deep.kids.filter((k) => !k.seen).map((k) => sanAfter([...before, deep.u], k.u)).join(" or ")}.
+No subtree hangs from a dashed edge, so a refutation that is not seen cannot make a move look bad. Bold
+marks the move played.</p>
 ${holes}
-<p>The key is of the position, not of the moves that reached it. After ${numbered(sansOf(orders[0]))} and after
-${numbered(sansOf(orders[1]))} the key is the same, <code>${hex32(ta.key)}</code>, and level ${LEVEL} overlooks the same ${ua.length}
-moves in both: ${ua.map((m) => sanAfter(orders[0], m)).join(", ")}. A blind spot belongs to a position, as a person&rsquo;s
-does.</p>
-<p>${fig("fork")} Level ${LEVEL} against itself from the start, by seed. Seed 0 twice plays one game; another seed is
-another opponent, from its first different blind spot (bold) on.</p>
+<p><code>handKey()</code> reads the position, not the moves that reached it. After ${numbered(sansOf(orders[0]))} and after
+${numbered(sansOf(orders[1]))}, the key is ${c.handKey(ta)} both times. Level ${LEVEL} overlooks the same ${ua.length}
+moves in both: ${ua.map((m) => sanAfter(orders[0], m)).join(", ")}.</p>
+<p>${fig("fork")} Level ${LEVEL} plays itself from the start, by seed. Seed ${SEED} plays one game twice. Another seed
+multiplies every key by another number, so it plays another game from its first different blind spot (bold).</p>
 <table class="fork">${forkRows.join("")}</table>
-<p>Uses: a player can learn an opponent&rsquo;s habits; a match or a reported blunder can be replayed from its FEN,
-level and seed; the bench prints the same node count on every machine. Only the clock can break it: a search
-stopped by time before the level&rsquo;s depth (${Math.max(...c.LEVEL_SETTINGS.map((s) => s.depth))} plies at most) may choose
-differently. A fixed <code>go depth</code> or <code>go nodes</code> is always repeatable.</p>`,
+<p>A player can learn an opponent&rsquo;s blind spots. A reported blunder replays from its FEN, level and seed.
+The <code>bench</code> command prints the same node count on every machine. Only the clock can break this: a search
+that time stops before the level&rsquo;s depth (${Math.max(...c.LEVEL_SETTINGS.map((s) => s.depth))} plies at most) may choose
+another move. A fixed <code>go depth</code> or <code>go nodes</code> always repeats.</p>`,
     };
   }
 
-  // ---- Where a level's "measured" rating comes from: the cutechess match, cached in extra/tools/rating-cache.json
-  // (written by rating-cache.js) so the book plays no games. One cached game is replayed here, both engines, so a
-  // changed engine fails the build instead of printing a stale result.
+  // ---- Where a level's "measured" rating comes from: the cutechess match against Maia-1900, cached in
+  // extra/tools/rating-cache.json (written by rating-cache.js) so the book plays no games. Level 10's first moves in
+  // one cached game a run are replayed here, so a changed engine fails the build instead of printing a stale result.
+  // Maia (Lc0) does not run in the build; its moves are taken from the cache.
   function levelRating() {
     const cache = JSON.parse(readFileSync(resolve(root, "extra", "tools", "rating-cache.json"), "utf8"));
-    const LEVEL = cache.level;
-    const classicPath = resolve(root, "extra", "variants", "engine-classic", "engine-classic.ts");
+    const LEVEL = cache.level, REPLAYED = 8;
     const replay = (run) => {
       const { fen, white, moves } = run.sample;
       const firstWhite = fen.split(" ")[1] === "w";
-      const players = Object.fromEntries([["L", enginePath], ["prev", classicPath]].map(([name, path]) => {
-        const output = [];
-        const context = createContext({ performance: { now: () => 0 }, console: { log: (line) => output.push(line) } });
-        runInContext(engineJs(path), context, { filename: path });
-        context.Engine.uci(`setoption name Skill_Level value ${LEVEL}`);
-        return [name, (before) => {
-          output.length = 0;
-          context.Engine.uci(`position fen ${fen}${before.length ? ` moves ${before.join(" ")}` : ""}`);
-          context.Engine.uci("go depth 20");
-          return output.find((l) => l.startsWith("bestmove ")).split(" ")[1];
-        }];
-      }));
-      moves.forEach((move, i) => {
-        const whiteMoves = (i % 2 === 0) === firstWhite;
-        const name = whiteMoves === (white === `L${LEVEL}`) ? "L" : "prev";
-        const chosen = players[name](moves.slice(0, i));
-        if (chosen !== move) throw new Error(`rating-cache.json is stale (seed ${run.seed}, ply ${i + 1}: ` +
-          `${name === "L" ? "engine.ts" : "engine-classic.ts"} plays ${chosen}, cached ${move}); replay the matches, then ` +
+      const output = [];
+      const context = createContext({ performance: { now: () => 0 }, console: { log: (line) => output.push(line) } });
+      runInContext(engineJs(enginePath), context, { filename: enginePath });
+      context.Engine.uci(`setoption name Skill_Level value ${LEVEL}`);
+      const ours = moves.flatMap((move, i) => ((i % 2 === 0) === firstWhite) === (white === `L${LEVEL}`) ? [i] : []);
+      for (const i of ours.slice(0, REPLAYED)) {
+        output.length = 0;
+        context.Engine.uci(`position fen ${fen}${i ? ` moves ${moves.slice(0, i).join(" ")}` : ""}`);
+        context.Engine.uci("go depth 20");
+        const chosen = output.find((l) => l.startsWith("bestmove ")).split(" ")[1];
+        if (chosen !== moves[i]) throw new Error(`rating-cache.json is stale (seed ${run.seed}, ply ${i + 1}: ` +
+          `engine.ts plays ${chosen}, cached ${moves[i]}); replay the matches, then ` +
           "bun extra/tools/rating-cache.js (see its header)");
-      });
+      }
     };
     cache.runs.forEach(replay);
 
@@ -883,9 +817,8 @@ differently. A fixed <code>go depth</code> or <code>go nodes</code> is always re
     const pooled = { wins: sum("wins"), losses: sum("losses"), draws: sum("draws") };
     const opp = cache.opponentRating;
     const target = Math.round(945 + (LEVEL - 2) * 101.25);
-    const row = lines.find((l) => new RegExp(`//\\s+${LEVEL}\\s+\\d+\\s+\\d+\\s*$`).test(l)).trim().split(/\s+/);
-    if (Number(row[row.length - 2]) !== target) throw new Error(`level ${LEVEL} target is not ${target}`);
-    const printed = Number(row[row.length - 1]);
+    const row = lines.find((l) => new RegExp(`//\\s+${LEVEL}\\s+\\d+\\s*$`).test(l)).trim().split(/\s+/);
+    if (Number(row[row.length - 1]) !== target) throw new Error(`level ${LEVEL} target is not ${target}`);
     const signed = (x) => `${x < 0 ? "&#8722;" : "+"}${Math.abs(Math.round(x))}`;
     const line = (label, r) => {
       const { n, s, diff, margin } = rate(r);
@@ -898,13 +831,15 @@ differently. A fixed <code>go depth</code> or <code>go nodes</code> is always re
       return arg.startsWith("-") || `${last} ${arg}`.length > 52 ? [...acc, `  ${arg}`] : [...acc.slice(0, -1), `${last} ${arg}`];
     }, [command]).join(" \\\n");
     const [first] = cache.runs;
-    const now = rate(pooled), then = cache.earlier && rate(cache.earlier);
+    const then = cache.earlier && rate(cache.earlier);
     return {
       anchor: "const LEVEL_SETTINGS",
       html: `<h2>Measuring a level <span class="at">lines ${lineOf("/* Each level's depth")}&ndash;${lineOf("const LEVEL_SETTINGS") + 11}</span></h2>
 <p>The targets are evenly spaced, from level 2 at 945 to level 10 at Maia-1900&rsquo;s 1755:
 <span class="nobr">945 + (n &#8722; 2) &times; 101.25</span>, so ${target} for level ${LEVEL}. A level is measured by playing
-a rated opponent, here ${cache.opponent} (rated ${opp}), and turning the score into a rating difference.</p>
+a rated opponent and turning the score into a rating difference.</p>
+<p>Level ${LEVEL}&rsquo;s opponent is Maia-1900, an Lc0 network trained on games of people rated 1900. Its rating is ${opp} by
+definition. Every other level is rated in a chain from level ${LEVEL} (${ref("ladderdata")}).</p>
 <p>${fig("match")} Level ${LEVEL}&rsquo;s match: ${cache.runs.length} runs of ${rate(first).n} games, each opening played with
 both colours. <code>match.js</code> (left) writes a PGN and a JSON holding the cutechess command it ran (right, seed
 ${first.seed}). <code>tc=inf</code> sends <code>go infinite</code>, and a level stops at its own depth, so the games
@@ -914,244 +849,11 @@ are the same on every run and machine.</p>
 <p>${fig("rating")} Wins-losses-draws for level ${LEVEL}, and its rating,
 <span class="nobr">${opp} &#8722; 400 log<sub>10</sub>(1/score &#8722; 1)</span>, &plusmn; a 95% margin:</p>
 <ul class="rating">${cache.runs.map((r) => line(`seed ${r.seed}`, r)).join("\n")}
-${line("both", pooled)}
-${then ? line(`before ZOBRIST_SEED was ${cache.earlier.zobristSeed}`, cache.earlier) : ""}</ul>
-<p>The table says ${printed}${then && Math.round(opp + rate(cache.earlier).diff) === printed
-    ? `, measured before the seed change; the same settings now measure ${Math.round(opp + now.diff)}.
-The seed decides which moves a level overlooks, so a new seed is a new player of about the same strength`
-    : ""}. The book plays no games: the results are cached (<code>rating-cache.json</code>, beside
-<code>match.js</code>), and the build replays one game from each run and stops if either engine no longer plays it.</p>`,
-    };
-  }
-
-  // ---- How the hashing constants were picked.
-  function constants() {
-    const anchorLine = lineOf("/* Hashing constants");
-    const link = (href, text) => `<a href="${href}">${text}</a> <span class="url">${href.replace(/^https:\/\//, "")}</span>`;
-    return {
-      anchor: "const GOLDEN",
-      html: `<h2>The hashing constants <span class="at">lines ${anchorLine}&ndash;${lineOf("const ZOBRIST_SEED")}</span></h2>
-<p>Two of the four numbers do work and were chosen with care; the other two are seeds. Changing any of them
-changes which moves each skill level overlooks, and so its measured rating, and can change the bench node
-counts.</p>
-<h3>GOLDEN = 0x9E3779B9 = 2,654,435,769</h3>
-<p>2<sup>32</sup> divided by the golden ratio &phi; &asymp; 1.618, rounded down. Multiplying by it scatters numbers
-that differ in only a few low bits, such as two moves, across all 32 bits: Knuth&rsquo;s multiplicative or
-&ldquo;Fibonacci&rdquo; hashing (<i>The Art of Computer Programming</i>, vol. 3, &sect;6.4). <code>seesMove()</code> uses it as
-<code>Math.imul(move, GOLDEN)</code>. The same number is the round constant of the TEA cipher.</p>
-<p class="ref">${link("https://en.wikipedia.org/wiki/Hash_function#Fibonacci_hashing", "Wikipedia: Fibonacci hashing")}</p>
-<h3>MIX_MULTIPLIER = 0x45d9f3b, in mix32()</h3>
-<pre class="out">x = imul(x ^ (x &gt;&gt;&gt; 16), 0x45d9f3b)
-x = imul(x ^ (x &gt;&gt;&gt; 16), 0x45d9f3b)
-x = x ^ (x &gt;&gt;&gt; 16)</pre>
-<p>Thomas Mueller&rsquo;s 32-bit integer hash. He found the multiplier with a program that tests
-<em>avalanche</em>: flipping any one input bit should flip each output bit with probability one half.
-MurmurHash3&rsquo;s finaliser <code>fmix32</code> has the same shift-multiply shape with other constants.</p>
-<p class="ref">${link("https://stackoverflow.com/a/12996028", "Stack Overflow: &ldquo;What integer hash function are good that accepts an integer hash key?&rdquo;")}</p>
-<h3>BUILT_IN_SEED = 0x9E3779B9</h3>
-<p>Skill_Seed 0 means &ldquo;the built-in opponent&rdquo;. <code>mix32(0)</code> is 0, which would add nothing to the hash,
-so 0 is replaced by a nonzero stand-in; GOLDEN was at hand.</p>
-<h3>ZOBRIST_SEED = 0x92D68CA2 = 2,463,534,242, and xorshift32&rsquo;s 13, 17, 5</h3>
-<p>Both come from Marsaglia&rsquo;s paper: its 32-bit example generator starts at y = 2463534242 and shifts by 13, 17
-and 5. The seed must be nonzero, since xorshift maps 0 to 0 forever. The shifts are one of the triples Marsaglia
-lists that give a full period: every nonzero 32-bit state, 2<sup>32</sup> &#8722; 1 of them, before the sequence repeats.</p>
-<p class="ref">${link("https://www.jstatsoft.org/article/view/v008i14", "Marsaglia, &ldquo;Xorshift RNGs&rdquo;, Journal of Statistical Software 8(14), 2003")}<br>
-${link("https://en.wikipedia.org/wiki/Xorshift", "Wikipedia: Xorshift")}</p>`,
-    };
-  }
-
-  // ---- The Zobrist numbers: what is drawn, in what order.
-  // All 1,049 draws as a bitmap, one row of 32 bits per number (bit 31 at the left), in blocks of 64 per piece code,
-  // then castling, en passant and side. Runs of 1 bits become one rect each, so the SVG stays small.
-  function zobDraws() {
-    const seed = Number(engineConst(lines, "ZOBRIST_SEED"));
-    const draws = [];
-    for (let i = 0, state = seed | 0; i < 1049; i++) {
-      const a = state ^ (state << 13), b = a ^ (a >>> 17);
-      state = (b ^ (b << 5)) | 0;
-      draws.push(state);
-    }
-    if (draws[0] !== hashBits().next) throw new Error("Zobrist draws: first draw differs from xorshift32's step");
-    return draws;
-  }
-  const PIECE_CHARS_PRINT = ".PNBRQK..pnbrqk";
-  if (!lineOf(`const PIECE_CHARS = "${PIECE_CHARS_PRINT}"`)) throw new Error("PIECE_CHARS changed");
-  const hex8 = (v) => (v >>> 0).toString(16).padStart(8, "0");
-  const PIECE_NAMES = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
-
-  function zobrist() {
-    return {
-      anchor: "function zobristKeys",
-      html: `<h2>The Zobrist numbers <span class="at">lines ${lineOf("S5  ZOBRIST HASHING") - 1}&ndash;${lineOf("const { zobPiece")}</span></h2>
-<p><code>zobristKeys()</code> draws 1,049 numbers from xorshift32 into one array and hands out four views of it.
-Piece codes run 0&ndash;15 (type | colour &lt;&lt; 3), so the piece-square numbers form 16 bands of 64, one per code,
-and a piece on a square uses <code>zobPiece[piece * 64 + index64(sq)]</code>. Four codes (0, 7, 8 and 15) are never pieces: their
-numbers are drawn but never read, which keeps the index a plain multiplication.</p>
-<p>They are drawn in this order:</p>
-<ul class="draws">
-<li><code>zobPiece</code>: draws 0&ndash;1023, the 16 bands of 64</li>
-<li><code>zobCastle[rights]</code>: draws 1024&ndash;1039, one per set of castling rights (4 bits: 16 sets)</li>
-<li><code>zobEp[file]</code>: draws 1040&ndash;1047, one per en passant file</li>
-<li><code>zobSide</code>: draw 1048, XORed in when Black is to move</li>
-</ul>`,
-    };
-  }
-
-  // Section colours shared by the three Zobrist layout figures; each is also labelled, for black and white.
-  const ZSEC = { piece: "#1f5fa8", castle: "#a0522d", ep: "#2e7d32", side: "#b22222" };
-
-  // The 1,049 numbers as cells: 16 rows of 64 (piece code by index64), then the castling, en passant and side rows.
-  // A cell's grey is the number's top byte.
-  function zobristGrid(draws) {
-    const L = 30, C = 4, TOP = 11, chars = PIECE_CHARS_PRINT;
-    const shade = (v, faint) => {
-      const g = v >>> 24, h = faint ? Math.round(215 + g * 40 / 255) : g;
-      return `rgb(${h},${h},${h})`;
-    };
-    const cells = (x, y, values, faint) => values.map((v, i) =>
-      `<rect x="${x + i * C}" y="${y}" width="${C}" height="${C}" fill="${shade(v, faint)}"/>`).join("");
-    const parts = [];
-    for (let r = 0; r < 8; r++) {
-      parts.push(`<text x="${L + r * 32 + 16}" y="${TOP - 2}" text-anchor="middle">rank ${r + 1} (a${r + 1} to h${r + 1})</text>`);
-      if (r) parts.push(`<line x1="${L + r * 32}" y1="${TOP - 1.5}" x2="${L + r * 32}" y2="${TOP + 64}" stroke="#fff" stroke-width="0.6"/>`);
-    }
-    for (let code = 0; code < 16; code++) {
-      const used = (chars[code] ?? ".") !== ".", y = TOP + code * C;
-      parts.push(`<text x="${L - 2}" y="${y + 3.1}" text-anchor="end">${code} ${used ? chars[code] : "unused"}</text>`);
-      parts.push(cells(L, y, draws.slice(code * 64, code * 64 + 64), !used));
-    }
-    const frame = (x, y, w, h, colour, label, sub) =>
-      `<rect x="${x - 0.6}" y="${y - 0.6}" width="${w + 1.2}" height="${h + 1.2}" fill="none" stroke="${colour}" stroke-width="1.2"/>` +
-      `<text x="${x + w + 4}" y="${y + Math.min(h, 8) / 2 + 1.4}" fill="${colour}" font-weight="bold">${label}</text>` +
-      (sub ? `<text x="${x + w + 4}" y="${y + Math.min(h, 8) / 2 + 6}">${sub}</text>` : "");
-    parts.push(frame(L, TOP, 256, 64, ZSEC.piece, "zobPiece", "16 &times; 64 = 1,024"));
-    parts.push(`<rect x="${L - 0.3}" y="${TOP + 2 * C - 0.3}" width="${256.6}" height="${C + 0.6}" fill="none" stroke="#000" stroke-width="0.6" stroke-dasharray="1.5 1"/>`);
-    const y1 = TOP + 64 + 7, y2 = y1 + C + 6, y3 = y2 + C + 6;
-    parts.push(`<text x="${L - 2}" y="${y1 + 3.1}" text-anchor="end">rights</text>`, cells(L, y1, draws.slice(1024, 1040)),
-      frame(L, y1, 16 * C, C, ZSEC.castle, "zobCastle", "16, one per set of rights"));
-    parts.push(`<text x="${L - 2}" y="${y2 + 3.1}" text-anchor="end">file</text>`, cells(L, y2, draws.slice(1040, 1048)),
-      frame(L, y2, 8 * C, C, ZSEC.ep, "zobEp", "8, one per file"));
-    parts.push(cells(L, y3, draws.slice(1048)), frame(L, y3, C, C, ZSEC.side, "zobSide", "1, Black to move"));
-    const width = L + 256 + 44, height = y3 + C + 8;
-    return `<div class="zobgrid"><svg viewBox="0 0 ${width} ${height}" width="100%" font-size="3.4" font-family="Cambria, serif">${parts.join("")}</svg></div>`;
-  }
-
-  // One piece code's 64 numbers on the board, beside a strip of all 1,049 draws with that band marked.
-  function zobristKnight(draws) {
-    const code = 2, S = 34, B = 12, files = "abcdefgh";
-    const parts = [];
-    for (let rank = 7; rank >= 0; rank--) {
-      for (let file = 0; file < 8; file++) {
-        const x = B + file * S, y = (7 - rank) * S, i = rank * 8 + file;
-        parts.push(`<rect x="${x}" y="${y}" width="${S}" height="${S}" fill="${(rank + file) % 2 ? "#fff" : "#e2e2e2"}"/>`);
-        parts.push(`<text x="${x + 2}" y="${y + 6}" font-size="4.6" fill="#555">${files[file]}${rank + 1} &#183; ${code * 64 + i}</text>`);
-        parts.push(`<text x="${x + S / 2}" y="${y + S / 2 + 4}" text-anchor="middle" font-size="6.3" font-family="Consolas, monospace">${hex8(draws[code * 64 + i])}</text>`);
-      }
-      parts.push(`<text x="${B / 2}" y="${(7 - rank) * S + S / 2 + 2}" text-anchor="middle" font-size="6">${rank + 1}</text>`);
-    }
-    for (let file = 0; file < 8; file++) parts.push(`<text x="${B + file * S + S / 2}" y="${8 * S + 8}" text-anchor="middle" font-size="6">${files[file]}</text>`);
-    parts.push(`<rect x="${B}" y="0" width="${8 * S}" height="${8 * S}" fill="none" stroke="#000" stroke-width="0.8"/>`);
-    // The strip: draws 0 at the top to 1048 at the bottom, scaled to the board's height.
-    const X = B + 8 * S + 28, W = 14, k = (8 * S) / 1049, chars = PIECE_CHARS_PRINT;
-    for (let c = 0; c < 16; c++) {
-      const y = c * 64 * k, used = (chars[c] ?? ".") !== ".";
-      parts.push(`<rect x="${X}" y="${y}" width="${W}" height="${64 * k}" fill="${c === code ? ZSEC.piece : used ? "#fff" : "#d0d0d0"}" stroke="${ZSEC.piece}" stroke-width="0.5"/>`);
-      parts.push(`<text x="${X - 2}" y="${y + 64 * k / 2 + 1.8}" text-anchor="end" font-size="5">${used ? chars[c] : "&#183;"}</text>`);
-    }
-    const tail = (from, n, colour) => `<rect x="${X}" y="${from * k}" width="${W}" height="${n * k}" fill="${colour}"/>`;
-    parts.push(tail(1024, 16, ZSEC.castle), tail(1040, 8, ZSEC.ep), tail(1048, 1, ZSEC.side));
-    parts.push(`<text x="${X + W / 2}" y="${-3}" text-anchor="middle" font-size="5">draw 0</text>`);
-    // The last 25 draws, magnified.
-    const ZX = X + W + 22, ZW = 14, zk = 7, zy = 8 * S - 25 * zk;
-    parts.push(`<path d="M${X + W} ${1024 * k} L${ZX} ${zy} M${X + W} ${8 * S} L${ZX} ${8 * S}" stroke="#888" stroke-width="0.4" fill="none"/>`);
-    const zoom = (from, n, colour, label) =>
-      `<rect x="${ZX}" y="${zy + (from - 1024) * zk}" width="${ZW}" height="${n * zk}" fill="${colour}" stroke="#fff" stroke-width="0.3"/>` +
-      `<text x="${ZX + ZW + 3}" y="${zy + (from - 1024 + n / 2) * zk + 1.8}" font-size="5" fill="${colour}" font-weight="bold">${label}</text>`;
-    parts.push(zoom(1024, 16, ZSEC.castle, "zobCastle"), zoom(1040, 8, ZSEC.ep, "zobEp"), zoom(1048, 1, ZSEC.side, "zobSide"));
-    parts.push(`<text x="${ZX}" y="${zy - 4}" font-size="5">draws 1024 to 1048</text>`);
-    parts.push(`<text x="${X + W + 3}" y="${2 * 64 * k + 64 * k / 2 + 1.8}" font-size="5" fill="${ZSEC.piece}" font-weight="bold">&#8592; N, shown left</text>`);
-    const width = ZX + ZW + 34, height = 8 * S + 11;
-    return `<div class="zobknight"><svg viewBox="0 -8 ${width} ${height + 8}" width="100%" font-family="Cambria, serif">${parts.join("")}</svg></div>`;
-  }
-
-  function zobristTable() {
-    const draws = zobDraws();
-    return {
-      anchor: "function zobristKeys",
-      html: `<h2>The Zobrist numbers, laid out <span class="at">line ${lineOf("const { zobPiece")}</span></h2>
-<p>The same 1,049 numbers as a table: one row of 64 for each piece code, a column for each square in
-<code>index64()</code> order, then the short castling, en passant and side rows. Each section is framed in its own colour;
-the dashed row is the white knight, below on its board.</p>
-${zobristGrid(draws)}
-${figcap("zobgrid", "The four sections of <code>zobristKeys()</code>, one cell per number; the grey is its top byte. The unused codes are faded.")}
-${zobristKnight(draws)}
-${figcap("zobknight", "The white knight&rsquo;s 64 numbers, <code>zobPiece[2 * 64 + index64(sq)]</code>, each with its square and draw. Right: where its band sits among all 1,049 draws, and the last 25 magnified.")}`,
-    };
-  }
-
-  // The key of the position after 1. e4, built the way parseFen() builds it, one XOR per row.
-  function zobristSum() {
-    const draws = zobDraws();
-    const fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
-    const shown = engine(`position fen ${fen}\nd\n`).find((l) => l.startsWith("key "));
-    const rows = [];
-    fen.split(" ")[0].split("/").forEach((row, r) => {
-      let file = 0;
-      for (const ch of row) {
-        if (/\d/.test(ch)) { file += Number(ch); continue; }
-        const rank = 7 - r, code = PIECE_CHARS_PRINT.indexOf(ch), i = code * 64 + rank * 8 + file;
-        const colour = ch === ch.toUpperCase() ? "white" : "black";
-        rows.push(["piece", `${colour} ${PIECE_NAMES[ch.toLowerCase()]} ${"abcdefgh"[file]}${rank + 1}`,
-          `zobPiece[${code} * 64 + ${rank * 8 + file}]`, draws[i]]);
-        file++;
-      }
-    });
-    rows.push(["side", "Black to move", "zobSide", draws[1048]]);
-    rows.push(["castle", "rights KQkq = 15", "zobCastle[15]", draws[1024 + 15]]);
-    rows.push(["ep", "en passant e3: file e", "zobEp[4]", draws[1040 + 4]]);
-    const keys = rows.reduce((acc, row) => [...acc, (acc.at(-1) ?? 0) ^ row[3]], []);
-    if (`key ${hex8(keys.at(-1))}` !== shown) throw new Error(`Zobrist sum: ${hex8(keys.at(-1))} but engine prints "${shown}"`);
-    const names = { piece: "zobPiece: one per piece (32)", side: "zobSide", castle: "zobCastle", ep: "zobEp" };
-    const body = rows.map(([sec, what, entry, v], n) => {
-      const first = n === 0 || rows[n - 1][0] !== sec;
-      const span = rows.filter((r) => r[0] === sec).length;
-      return `<tr class="z${sec}">${first ? `<td class="sec" rowspan="${span}" style="border-left-color:${ZSEC[sec]};color:${ZSEC[sec]}">${names[sec]}</td>` : ""}` +
-        `<td>${what}</td><td class="hex">${entry}</td><td class="hex">${hex8(v)}</td><td class="hex">${hex8(keys[n])}</td></tr>`;
-    }).join("\n");
-    return {
-      anchor: "function zobristKeys",
-      html: `<h2>One key, number by number <span class="at">line ${lineOf("const { zobPiece")}</span></h2>
-<p>A key is the XOR of one number from each section that applies. After 1. e4 every section does: 32 pieces,
-Black to move, all four castling rights and an en passant square, 35 numbers in all. <code>parseFen()</code> takes them
-in this order; XOR does not care about order, so <code>makeMove()</code> can reach the same key by changing only what
-moved.</p>
-<div class="zsum"><div class="zsumboard">${board(fen).replace(/<!--POS:.*?-->/, "")}</div>
-<table class="zkey"><caption>${fig("zobsum")} The key of <code>${fen}</code>, built a row at a time.<!--CAP:The key after 1. e4, built a row at a time--></caption>
-<tr><th>section</th><th>what</th><th>entry</th><th>number</th><th>key so far</th></tr>
-${body}</table></div>
-<p>The last row is the key: <code>d</code> prints <code>${shown}</code> for this position.</p>`,
-    };
-  }
-
-  function zobristUse() {
-    return {
-      anchor: "function zobristKeys",
-      html: `<h2>Zobrist keys in use <span class="at">line ${lineOf("const { zobPiece")}</span></h2>
-<h3>Keeping the key up to date</h3>
-<p><code>parseFen()</code> builds a key from nothing: every piece&rsquo;s number, then the side, castling and en passant.
-<code>makeMove()</code> keeps it up to date with XOR alone, as XOR is its own inverse:</p>
-<pre class="out">key ^= zobSide                          the other side is to move
-key ^= zobEp[old file]                  if there was an en passant square
-lift(from), put(to)                     each XORs zobPiece[piece * 64 + index64(sq)]
-lift(to) first                          if the move captures
-key ^= zobEp[new file]                  if a pawn moved two squares
-key ^= zobCastle[old] ^ zobCastle[new]  castling rights before and after</pre>
-<p>Two different positions can share a key: among about 77,000 positions there are even odds that some two
-share one of 2<sup>32</sup> keys (the birthday bound). Repetition detection (<code>isDraw()</code>) compares a key only
-with earlier positions in the same line, so that rarely matters here.</p>
-<p class="ref"><a href="https://chessprogramming.org/Zobrist_Hashing">Chess Programming Wiki: Zobrist Hashing</a>
-<span class="url">chessprogramming.org/Zobrist_Hashing</span> &middot; A. L. Zobrist, &ldquo;A New Hashing Method with
-Application for Game Playing&rdquo;, 1970.</p>`,
+${line(cache.runs.length === 2 ? "both" : `all ${cache.runs.length}`, pooled)}
+${then ? line("before the change", cache.earlier) : ""}</ul>
+<p><code>LEVEL_SETTINGS</code> holds only the targets: a measured rating changes with every retune. The book plays no games: the results are cached (<code>rating-cache.json</code>, beside
+<code>match.js</code>). The build replays level ${LEVEL}&rsquo;s first ${REPLAYED} moves of one game from each run. It stops if
+<code>engine.ts</code> no longer plays them. Maia does not run in the build.</p>`,
     };
   }
 
@@ -1222,8 +924,8 @@ becomes <code>kq</code>. Moving the king or a rook, or losing a rook on its squa
       html: `<h2>The fifty-move rule <span class="at">line ${lineOf("function isDraw(")}</span></h2>
 <p>The fifth FEN field, the halfmove clock, counts plies since the last capture or pawn move; <code>makeMove()</code>
 adds one and resets it to 0 on either. At 100 plies (fifty moves each) <code>isDraw()</code> calls the game drawn.
-With the clock at 0, White, a rook and a pawn up, brings the king over first.</p>
-${pair(fresh, "e1", "fifty0", "Clock 0: the king steps up, e1f2")}
+With the clock at 0, White, a rook and a pawn up, plays the rook first: <code>a1a5</code>.</p>
+${pair(fresh, "a1", "fifty0", "Clock 0: the rook moves first, a1a5")}
 <p>The same position at 99: any rook or king move makes it 100, a draw. Only the pawn resets the clock, so the
 search pushes it now, <code>e2e3</code>, and the score stays winning. (The engine counts moves from the position it
 is given, so <code>d</code> prints move 1 rather than 120.)</p>
@@ -1362,77 +1064,9 @@ we copy positions instead of making and unmaking moves on one board.</p>`,
     });
   }
 
-  function zobristCompare() {
-    return comparison({
-      title: "Zobrist keys beside the textbook",
-      anchor: "const { zobPiece, zobCastle, zobEp, zobSide }",
-      prose: `<p>Wikipedia fills a table with random numbers, then hashes a board by XORing the numbers of what is on it.
-Ours does the same, with a fixed seed and extra numbers for castling and en passant, and computes the key once, in
-<code>parseFen()</code>; <code>makeMove()</code> updates it from there.</p>`,
-      parts: [{
-        at: "function zobristKeys",
-        theirsName: "Filling the table (Wikipedia)",
-        oursName: "<code>zobristKeys()</code>",
-        rows: [
-          ["~", ["function init_zobrist():", "    table := a 2-d array of size 64×12"],
-            ["function zobristKeys(seed: number) {", "  const draws = new Int32Array(16 * 64 + 16 + 8 + 1);"],
-            "One flat array: 16 piece codes &times; 64 squares (some codes unused), then 16 castling, 8 en passant files and the side."],
-          ["~", ["    for i from 1 to 64:", "        for j from 1 to 12:", "            table[i][j] := random_bitstring()"],
-            ["  for (let i = 0, state = seed; i < draws.length; i++) {", "    state = xorshift32(state);", "    draws[i] = state;"],
-            "A seeded xorshift generator, so every machine draws the same keys."],
-          ["~", ["    table.black_to_move = random_bitstring()"],
-            ["  return {", "    zobPiece: draws.subarray(0, 1024),", "    zobCastle: draws.subarray(1024, 1040),", "    zobEp: draws.subarray(1040, 1048),", "    zobSide: draws[1048],"],
-            "Wikipedia keys only pieces and the side; a position also differs by castling rights and en passant."],
-        ],
-      }, {
-        at: "function parseFen(",
-        theirsName: "Hashing a board (Wikipedia)",
-        oursName: "<code>parseFen()</code>",
-        rows: [
-          ["~", ["function hash(board):", "    h := 0"], ["function parseFen(fen: string): Position {", "  let key = 0;"]],
-          ["~", ["    if is_black_turn(board):", "        h := h XOR table.black_to_move"], [],
-            "Ours XORs the side after the pieces, below."],
-          ["=", ["    for i from 1 to 64:", "        if board[i] ≠ empty:", "            j := the piece at board[i]", "            h := h XOR table[i][j]"],
-            ["  for (const ch of parts[0]) {", "      key ^= zobPiece[piece * 64 + index64(sq)];"]],
-          ["=", [], ["  if (sideToMove === BLACK) key ^= zobSide;"]],
-          ["+", [], ["  key ^= zobCastle[castlingRights];", "  if (epSquare !== NO_SQUARE) key ^= zobEp[fileOf(epSquare)];"]],
-          ["~", ["    return h"], ["    epSquare, halfmoveClock: toInteger(parts[4], 0), key,"], "The key goes into the new position."],
-        ],
-      }],
-      credit: `${WIKI("Zobrist hashing")} One line of it is shortened (the piece index).`,
-    });
-  }
-
-  function mixCompare() {
-    return comparison({
-      title: "<code>mix32()</code> beside its source",
-      anchor: "return (b ^ (b >>> 16)) >>> 0;",
-      at: "function mix32(",
-      theirsName: "Thomas Mueller&rsquo;s integer hash (C)",
-      oursName: "<code>mix32()</code>",
-      prose: `<p><code>mix32()</code> scrambles a position key, a move and the skill&rsquo;s seed into the number behind each of the skill&rsquo;s choices.
-It is a widely copied 32-bit hash, two rounds of shift-XOR then multiply, and a last shift-XOR.</p>`,
-      rows: [
-        ["=", ["uint32_t hash(uint32_t x) {"], ["function mix32(x: number): number {"]],
-        ["~", ["    x = ((x >> 16) ^ x) * 0x45d9f3bu;"], ["  const a = Math.imul(x ^ (x >>> 16), MIX_MULTIPLIER);"],
-          "JavaScript numbers are doubles: <code>Math.imul</code> multiplies as 32-bit integers, and <code>&gt;&gt;&gt;</code> shifts in zeros like C&rsquo;s unsigned shift."],
-        ["~", ["    x = ((x >> 16) ^ x) * 0x45d9f3bu;"], ["  const b = Math.imul(a ^ (a >>> 16), MIX_MULTIPLIER);"],
-          "New names <code>a</code>, <code>b</code> instead of reassigning the parameter."],
-        ["~", ["    x = (x >> 16) ^ x;", "    return x;"], ["  return (b ^ (b >>> 16)) >>> 0;"],         "<code>&gt;&gt;&gt; 0</code> makes the result unsigned."],
-              ],
-              closing: ["=", ["}"], ["}"]],
-      after: `<p>The constant <code>0x45d9f3b</code> (our <code>MIX_MULTIPLIER</code>) was found by a test program,
-<code>CalculateHashConstant.java</code> from the H2 database, that ran for many hours scoring the <em>avalanche effect</em>
-(a property, not a program): flipping one input bit should flip each output bit half the time.</p>`,
-      credit: "Left: from Thomas Mueller&rsquo;s answer to &ldquo;What integer hash function are good that accepts an integer hash key?&rdquo;, " +
-        "Stack Overflow, 2012, CC BY-SA 4.0.",
-    });
-  }
-
-  const sheets = [boardLayout(), bitsPacked(), bitsCastling(), bitsMixing(), bitsXorshift(), depthPly(), constants(), determinism(), levelRating(),
-    psqTables(), startPosition(), enPassant(), castling(), fiftyMove(),
-    searchCompare(), perftCompare(), zobristCompare(), mixCompare(),
-    offsets(), zobrist(), zobristTable(), zobristSum(), zobristUse(), uciSession(), sampleOutput(), bench()]
+  const sheets = [boardLayout(), bitsPacked(), bitsCastling(), depthPly(), determinism(), levelRating(),
+    psqTables(), startPosition(), enPassant(), castling(), fiftyMove(), searchCompare(), perftCompare(),
+    offsets(), uciSession(), sampleOutput(), bench()]
     .sort((a, b) => lineOf(a.anchor) - lineOf(b.anchor));
   // Figures, tables and listings are numbered by chapter (Fig. 2.3, Table A.1) when a sheet names one, else straight
   // through. A figure's panels, fig("key/a"), share its number; ref("key") cites the whole figure.

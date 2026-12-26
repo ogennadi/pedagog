@@ -108,8 +108,8 @@ both are goals, and which wins is the user's call.
 
 ### 5. Write the table
 
-Put the visions and measured ratings into `LEVEL_SETTINGS` and its
-comment (the "measured" column becomes Pencil's own).
+Put the visions into `LEVEL_SETTINGS`. Keep the measured ratings
+here, not in `engine.ts`: they change with every retune.
 
 ### 6. The course
 
@@ -216,6 +216,5 @@ Gates (step 4) at the changed levels:
 
 Pencil became engine.ts; the old engine is
 `extra/variants/engine-two-knob/`. It is no longer a standard:
-step 3 now rates the levels in a chain from Maia-1900. The ratings
-in `LEVEL_SETTINGS` were measured the old way (above) and stand
-until the next retune.
+step 3 now rates the levels in a chain from Maia-1900.
+`LEVEL_SETTINGS` holds only each level's target rating.

@@ -1,0 +1,348 @@
+{
+  "maia": 1755,
+  "concurrency": 14,
+  "links": [
+    {
+      "level": 10,
+      "opponent": "maia-1900",
+      "runs": [
+        {
+          "tag": "L10-c86-a",
+          "seed": 1,
+          "wins": 41,
+          "losses": 37,
+          "draws": 22,
+          "seconds": 414
+        },
+        {
+          "tag": "L10-c86-b",
+          "seed": 2,
+          "wins": 36,
+          "losses": 39,
+          "draws": 25,
+          "seconds": 406
+        },
+        {
+          "tag": "L10-c86-c",
+          "seed": 3,
+          "wins": 50,
+          "losses": 38,
+          "draws": 12,
+          "seconds": 433
+        },
+        {
+          "tag": "L10-c86-d",
+          "seed": 4,
+          "wins": 36,
+          "losses": 38,
+          "draws": 26,
+          "seconds": 401
+        }
+      ]
+    },
+    {
+      "level": 9,
+      "opponent": "L10",
+      "runs": [
+        {
+          "tag": "L9-L10-a",
+          "seed": 1,
+          "wins": 6,
+          "losses": 89,
+          "draws": 5,
+          "seconds": 1081
+        },
+        {
+          "tag": "L9-L10-b",
+          "seed": 2,
+          "wins": 2,
+          "losses": 95,
+          "draws": 3,
+          "seconds": 662
+        },
+        {
+          "tag": "L9-L10-c",
+          "seed": 3,
+          "wins": 5,
+          "losses": 91,
+          "draws": 4,
+          "seconds": 524
+        },
+        {
+          "tag": "L9-L10-d",
+          "seed": 4,
+          "wins": 4,
+          "losses": 92,
+          "draws": 4,
+          "seconds": 509
+        }
+      ]
+    },
+    {
+      "level": 8,
+      "opponent": "L9",
+      "runs": [
+        {
+          "tag": "L8-L9-a",
+          "seed": 1,
+          "wins": 18,
+          "losses": 78,
+          "draws": 4,
+          "seconds": 148
+        },
+        {
+          "tag": "L8-L9-b",
+          "seed": 2,
+          "wins": 22,
+          "losses": 73,
+          "draws": 5,
+          "seconds": 144
+        },
+        {
+          "tag": "L8-L9-c",
+          "seed": 3,
+          "wins": 25,
+          "losses": 69,
+          "draws": 6,
+          "seconds": 160
+        },
+        {
+          "tag": "L8-L9-d",
+          "seed": 4,
+          "wins": 16,
+          "losses": 80,
+          "draws": 4,
+          "seconds": 131
+        }
+      ]
+    },
+    {
+      "level": 7,
+      "opponent": "L8",
+      "runs": [
+        {
+          "tag": "L7-L8-a",
+          "seed": 1,
+          "wins": 19,
+          "losses": 78,
+          "draws": 3,
+          "seconds": 85
+        },
+        {
+          "tag": "L7-L8-b",
+          "seed": 2,
+          "wins": 15,
+          "losses": 81,
+          "draws": 4,
+          "seconds": 73
+        },
+        {
+          "tag": "L7-L8-c",
+          "seed": 3,
+          "wins": 34,
+          "losses": 62,
+          "draws": 4,
+          "seconds": 74
+        },
+        {
+          "tag": "L7-L8-d",
+          "seed": 4,
+          "wins": 17,
+          "losses": 81,
+          "draws": 2,
+          "seconds": 70
+        }
+      ]
+    },
+    {
+      "level": 6,
+      "opponent": "L7",
+      "runs": [
+        {
+          "tag": "L6-L7-a",
+          "seed": 1,
+          "wins": 9,
+          "losses": 87,
+          "draws": 4,
+          "seconds": 25
+        },
+        {
+          "tag": "L6-L7-b",
+          "seed": 2,
+          "wins": 9,
+          "losses": 86,
+          "draws": 5,
+          "seconds": 15
+        },
+        {
+          "tag": "L6-L7-c",
+          "seed": 3,
+          "wins": 9,
+          "losses": 89,
+          "draws": 2,
+          "seconds": 15
+        },
+        {
+          "tag": "L6-L7-d",
+          "seed": 4,
+          "wins": 9,
+          "losses": 82,
+          "draws": 9,
+          "seconds": 16
+        }
+      ]
+    },
+    {
+      "level": 5,
+      "opponent": "L6",
+      "runs": [
+        {
+          "tag": "L5-L6-a",
+          "seed": 1,
+          "wins": 35,
+          "losses": 60,
+          "draws": 5,
+          "seconds": 7
+        },
+        {
+          "tag": "L5-L6-b",
+          "seed": 2,
+          "wins": 25,
+          "losses": 73,
+          "draws": 2,
+          "seconds": 7
+        },
+        {
+          "tag": "L5-L6-c",
+          "seed": 3,
+          "wins": 28,
+          "losses": 70,
+          "draws": 2,
+          "seconds": 7
+        },
+        {
+          "tag": "L5-L6-d",
+          "seed": 4,
+          "wins": 31,
+          "losses": 67,
+          "draws": 2,
+          "seconds": 7
+        }
+      ]
+    },
+    {
+      "level": 4,
+      "opponent": "L5",
+      "runs": [
+        {
+          "tag": "L4-L5-a",
+          "seed": 1,
+          "wins": 15,
+          "losses": 84,
+          "draws": 1,
+          "seconds": 7
+        },
+        {
+          "tag": "L4-L5-b",
+          "seed": 2,
+          "wins": 14,
+          "losses": 81,
+          "draws": 5,
+          "seconds": 7
+        },
+        {
+          "tag": "L4-L5-c",
+          "seed": 3,
+          "wins": 23,
+          "losses": 75,
+          "draws": 2,
+          "seconds": 7
+        },
+        {
+          "tag": "L4-L5-d",
+          "seed": 4,
+          "wins": 20,
+          "losses": 79,
+          "draws": 1,
+          "seconds": 7
+        }
+      ]
+    },
+    {
+      "level": 3,
+      "opponent": "L4",
+      "runs": [
+        {
+          "tag": "L3-L4-a",
+          "seed": 1,
+          "wins": 20,
+          "losses": 77,
+          "draws": 3,
+          "seconds": 7
+        },
+        {
+          "tag": "L3-L4-b",
+          "seed": 2,
+          "wins": 23,
+          "losses": 73,
+          "draws": 4,
+          "seconds": 7
+        },
+        {
+          "tag": "L3-L4-c",
+          "seed": 3,
+          "wins": 19,
+          "losses": 80,
+          "draws": 1,
+          "seconds": 7
+        },
+        {
+          "tag": "L3-L4-d",
+          "seed": 4,
+          "wins": 28,
+          "losses": 68,
+          "draws": 4,
+          "seconds": 7
+        }
+      ]
+    },
+    {
+      "level": 2,
+      "opponent": "L3",
+      "runs": [
+        {
+          "tag": "L2-L3-a",
+          "seed": 1,
+          "wins": 48,
+          "losses": 52,
+          "draws": 0,
+          "seconds": 5
+        },
+        {
+          "tag": "L2-L3-b",
+          "seed": 2,
+          "wins": 33,
+          "losses": 63,
+          "draws": 4,
+          "seconds": 6
+        },
+        {
+          "tag": "L2-L3-c",
+          "seed": 3,
+          "wins": 46,
+          "losses": 53,
+          "draws": 1,
+          "seconds": 5
+        },
+        {
+          "tag": "L2-L3-d",
+          "seed": 4,
+          "wins": 45,
+          "losses": 54,
+          "draws": 1,
+          "seconds": 5
+        }
+      ]
+    }
+  ]
+}

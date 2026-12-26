@@ -182,15 +182,15 @@ export function noproseSheets({ lines, figcap, ref, escape, thousands, enginePat
       ["move ordering", at("function orderMoves("), "The order moves are tried in; alpha-beta cuts off sooner when the best comes first."],
       ["mate score", at("const MATE = 32000"), "MATE minus the plies to mate: a nearer mate scores higher."],
       ["pseudo-legal", at("function generateMoves("), "A move that obeys how pieces move but may leave its own king in check."],
-      ["position key", at("function positionKey("), `A 32-bit hash of a position for the skill levels: side, castling,
-        en passant and each rank folded in by ${code("mix32()")}.`],
+      ["hand key", at("function handKey("), `A number 0&ndash;96 for the skill levels: each piece&rsquo;s code times its
+        square&rsquo;s number, summed mod 97 (${code("handKey()")}).`],
       ["FEN", at("function parseFen("), "Forsyth&ndash;Edwards Notation: a position as one line of text."],
       ["UCI", at("function uciCommand("), "Universal Chess Interface: the text protocol between a GUI and an engine."],
       ["piece-square table", at("function psqBonus("), "A bonus for each piece on each square."],
-      ["phase, tapered", at("const PHASE_WEIGHT"), `How much material is left, 24 to 0; the evaluation blends the middlegame and
-        endgame scores by it.`],
-      ["vision, look", at("function seesMove("), "Vision: a level&rsquo;s chance, out of 1024, of noticing a move. A look: one 10-bit draw from a hash, compared with it."],
-      ["seed", at("function skillFor("), "Picks which of a level&rsquo;s deterministic opponents plays (Skill_Seed)."],
+      ["endgame", at("const ENDGAME_MATERIAL"), `A position whose pieces other than pawns and kings are worth
+        ENDGAME_MATERIAL or less; ${code("evaluate()")} then uses the endgame table.`],
+      ["vision, look", at("function seesMove("), "Vision: a level&rsquo;s chance, out of 97, of noticing a move. A look: a number 0&ndash;96 from <code>glance()</code>, compared with it."],
+      ["seed", at("function skillFor("), "Picks which of a level&rsquo;s deterministic opponents plays (Skill_Seed, 1&ndash;96)."],
       ["perft", at("function perft("), "Counting the leaves of the legal-move tree to a depth, to test the move generator."],
       ["bench", at("function bench("), "A fixed search of fixed positions; its node count is a signature of the search."],
       ["Chess960", at("function castlingFromFen("), "Chess with the back rank shuffled; castling rights name a rook&rsquo;s file."],
@@ -221,8 +221,8 @@ f()  (recursive)   calls back up this branch</pre>`;
     const js = engineJs(enginePath);
     const variants = [
       ["engine.ts", null, js],
-      ["no move ordering", ["orderMoves(pos, rules.generateMoves(pos))", "rules.generateMoves(pos)"],
-        js.replace(/orderMoves\(pos, rules\.generateMoves\(pos\)\)/, "rules.generateMoves(pos)")],
+      ["no move ordering", ["orderMoves(pos, generateMoves(pos))", "generateMoves(pos)"],
+        js.replace(/orderMoves\(pos, generateMoves\(pos\)\)/, "generateMoves(pos)")],
       ["no iterative deepening", ["search.root(pos, 1)", "search.root(pos, maxDepth)"],
         js.replace(/report\(1, search\.root\(pos, 1\)\)/, "report(maxDepth, search.root(pos, maxDepth))")
           .replace(/for \(let depth = 2; depth <= maxDepth/, "for (let depth = maxDepth + 1; depth <= maxDepth")],
@@ -238,7 +238,7 @@ f()  (recursive)   calls back up this branch</pre>`;
       const c = runInContext("({ parseFen, think, skillFor, limitsFor, BENCH_FENS, SKILL_MAX })", context);
       return c.BENCH_FENS.reduce(({ nodes, scores }, fen) => {
         const pos = c.parseFen(fen);
-        const r = c.think(pos, c.limitsFor({ depth }, pos.sideToMove, c.SKILL_MAX), c.skillFor(c.SKILL_MAX, 0),
+        const r = c.think(pos, c.limitsFor({ depth }, pos.sideToMove, c.SKILL_MAX), c.skillFor(c.SKILL_MAX, 1),
           { now: () => 0, shouldStop: () => false, onInfo() {} });
         return { nodes: nodes + r.nodes, scores: [...scores, r.score] };
       }, { nodes: 0, scores: [] });
@@ -342,7 +342,7 @@ not exact, but enough to rank the move.`)}`,
     const thinkTo = (go) => {
       const pos = c.parseFen(START);
       const infos = [];
-      const r = c.think(pos, c.limitsFor(go, pos.sideToMove, c.SKILL_MAX), c.skillFor(c.SKILL_MAX, 0),
+      const r = c.think(pos, c.limitsFor(go, pos.sideToMove, c.SKILL_MAX), c.skillFor(c.SKILL_MAX, 1),
         { now: () => 0, shouldStop: () => false, onInfo: (x) => infos.push(x) });
       return { infos, total: r.nodes, move: c.moveToUci(r.bestMove, false) };
     };
@@ -508,93 +508,34 @@ ${table}</table></div>`,
     };
   }
 
-  // ---- positionKey(), traced: the key after 1. e4 built one mix32() at a time, checked against the engine's own.
-  function positionKeyTrace() {
-    const FEN = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+  // ---- glance(), by hand: one look at 1. e4 worked out on paper, then what a look of one multiplication costs,
+  // measured on the bench positions.
+  function glanceByHand() {
     const context = createContext({ performance: { now: () => 0 }, console: { log() {} } });
     runInContext(engineJs(enginePath), context);
-    const c = runInContext("({ parseFen, positionKey, mix32, makeSquare })", context);
-    const pos = c.parseFen(FEN);
-    const hex = (v) => (v >>> 0).toString(16).toUpperCase().padStart(8, "0");
-    const start = pos.sideToMove | pos.castlingRights << 1 | (pos.epSquare + 1) << 5;
-    if (start !== (1 | 15 << 1 | (0x24 + 1) << 5)) throw new Error("positionKey trace: the first row's sum changed");
-    const ranks = Array.from({ length: 8 }, (_, rank) => Array.from({ length: 8 }, (_, file) =>
-      pos.board[c.makeSquare(file, rank)] << (4 * file)).reduce((a, b) => a | b, 0));
-    const keys = ranks.reduce((acc, row) => [...acc, c.mix32(acc.at(-1) ^ row)], [c.mix32(start)]);
-    if (keys.at(-1) !== c.positionKey(pos)) throw new Error("positionKey trace: differs from positionKey()");
-    const fenRanks = FEN.split(" ")[0].split("/").reverse();
-    const rows = [
-      `<tr><td>side, castling, en passant</td><td>1 | 15 &lt;&lt; 1 | (0x24 + 1) &lt;&lt; 5</td><td>${hex(start)}</td><td>${hex(keys[0])}</td></tr>`,
-      ...ranks.map((row, r) => `<tr><td>rank ${r + 1}</td><td>${escape(fenRanks[r])}</td><td>${hex(row)}</td><td>${hex(keys[r + 1])}</td></tr>`),
-    ];
-    return {
-      anchor: "function positionKey(",
-      html: `<style>
-table.keytrace { border-collapse: collapse; margin: 0.5em 0; }
-table.keytrace th { font-weight: normal; color: #555; border-bottom: 0.6pt solid #999; text-align: left; padding: 0 1.2em 0.1em 0; }
-table.keytrace td { padding: 0.1em 1.2em 0.1em 0; white-space: nowrap; }
-table.keytrace td:nth-child(n+2) { font: 8.5pt Consolas, monospace; }
-</style>
-<h2>One key, rank by rank</h2>
-<p>${code("positionKey()")} starts from the side to move (bit 0, 1 for Black), the castling rights (bits 1&ndash;4) and
-the en passant square plus one (bits 5 and up, 0 for none). Then it folds in each rank, from rank 1, as one
-32-bit number: the eight squares&rsquo; pieces, 4 bits each, file a in the lowest. In hex each digit is a square,
-read right to left from a to h, and the digit is the piece (1&ndash;6 white P N B R Q K, 9&ndash;14 black, 0 empty).</p>
-<p>Below, the position after 1. e4:</p>
-<pre class="fen">${escape(FEN)}</pre>
-<table class="keytrace"><tr><th>folded in</th><th>from</th><th>number</th><th>key so far</th></tr>
-${rows.join("\n")}</table>
-<p>Each row is <code>key = mix32(key ^ number)</code>; the last is the key, which <code>d</code> prints. A piece moved
-changes its rank&rsquo;s number, and <code>mix32()</code> spreads that over all 32 bits of every key after it.</p>`,
-    };
-  }
-
-  // ---- mix32() against Pencil's glance(): one look at 1. e4 worked both ways, then what the hand-worked look costs,
-  // measured on the bench positions. Pencil is the repo's engine.ts; this book's engine is engine-two-knob.ts.
-  function glanceVsMix32() {
-    const repo = process.env.PEDAGOG_REPO_ROOT ?? resolve(import.meta.dir, "../../..");
-    const load = (path, names) => {
-      const context = createContext({ performance: { now: () => 0 }, console: { log() {} } });
-      runInContext(engineJs(path), context);
-      return runInContext(`({ ${names} })`, context);
-    };
-    const t = load(enginePath, "parseFen, positionKey, mix32, seesMove, legalMoves, makeLegalMove, moveToUci, skillFor, "
-      + "GOLDEN, BENCH_FENS, STANDARD_START_FEN");
-    const p = load(resolve(repo, "engine.ts"), "parseFen, handKey, glance, legalMoves, makeLegalMove, moveToUci, index64, "
-      + "fromSq, skillFor, LOOK_MOD, SEED_MAX, SKILL_MAX, DEFAULT_SEED, BENCH_FENS, STANDARD_START_FEN");
+    const p = runInContext("({ parseFen, handKey, glance, legalMoves, makeLegalMove, moveToUci, index64, "
+      + "fromSq, skillFor, LOOK_MOD, SEED_MAX, SKILL_MAX, DEFAULT_SEED, BENCH_FENS, STANDARD_START_FEN })", context);
     const M = p.LOOK_MOD, fail = (why) => { throw new Error(`glance figure: ${why}`); };
-    const hex = (v) => (v >>> 0).toString(16).toUpperCase().padStart(8, "0");
     const pad = (html, width) => html + " ".repeat(Math.max(1, width - html.replace(/&[^;]+;/g, "x").length));
-    const moveOf = (e, pos, u) => e.legalMoves(pos).find((m) => e.moveToUci(m, false) === u);
-    // A move's value in Pencil: the key after it plus its from-square's number squared. Its look is value x seed mod 97.
+    const moveOf = (pos, u) => p.legalMoves(pos).find((m) => p.moveToUci(m, false) === u);
+    // A move's value: the key after it plus its from-square's number squared. Its look is value x seed mod 97.
     const valued = (pos, m) => {
       const key = p.handKey(p.makeLegalMove(pos, m)), f = p.index64(p.fromSq(m)) + 1;
       return { u: p.moveToUci(m, false), key, f, value: key + f * f };
     };
-    // Mod 97 as Pencil's comment does it by hand: abcd becomes 3 x ab + cd until under 97.
+    // Mod 97 as glance()'s comment does it by hand: abcd becomes 3 x ab + cd until under 97.
     const byHand = (n) => n < 100 ? (n < M ? [] : [`${n} &#8722; 97 = ${n - M}`])
       : [`${n} &rarr; 3 &times; ${Math.floor(n / 100)} + ${n % 100} = ${3 * Math.floor(n / 100) + n % 100}`,
         ...byHand(3 * Math.floor(n / 100) + n % 100)];
 
-    // 1. e4 in this book's engine, Skill_Seed 0.
-    const tStart = t.parseFen(t.STANDARD_START_FEN), e4 = moveOf(t, tStart, "e2e4"), tAfter = t.makeLegalMove(tStart, e4);
-    const skill = t.skillFor(5, 0), key = t.positionKey(tAfter), moved = Math.imul(e4, t.GOLDEN);
-    const hash = t.mix32(key ^ moved ^ skill.seedKey), looks = [(hash >>> 20) & 1023, (hash >>> 8) & 1023];
-    if (t.seesMove(tAfter, skill, e4) !== looks[0] < skill.vision) fail("seesMove() does not read the first look");
-    const left = [
-      ["positionKey(after)", hex(key)], ["imul(move, GOLDEN)", hex(moved)], ["seedKey, seed 0", hex(skill.seedKey)],
-      ["XOR of the three", hex(key ^ moved ^ skill.seedKey)], ["mix32() of that", hex(hash)],
-      ["bits 29&ndash;20: look", `${looks[0]} /1024`], ["bits 17&ndash;8: look", `${looks[1]} /1024`],
-    ].map(([k, v]) => `${pad(k, 20)}${v}`);
-
-    // 1. e4 in Pencil, at its default seed.
+    // 1. e4 at the default seed.
     const pStart = p.parseFen(p.STANDARD_START_FEN), seed = p.DEFAULT_SEED, startKey = p.handKey(pStart);
-    const ve4 = valued(pStart, moveOf(p, pStart, "e2e4")), vd4 = valued(pStart, moveOf(p, pStart, "d2d4"));
+    const ve4 = valued(pStart, moveOf(pStart, "e2e4")), vd4 = valued(pStart, moveOf(pStart, "d2d4"));
     if (ve4.key !== startKey + 1 * (29 - 13) || ve4.f !== 13) fail("e4 no longer adds 1 x (29 - 13) from square 13");
     if (vd4.key !== ve4.key) fail("d4 and e4 no longer share a key");
     const steps = byHand(ve4.value * seed), look = p.glance(ve4.value, seed);
     if (Number(steps.at(-1)?.split("= ").at(-1) ?? ve4.value * seed) !== look) fail("the hand rule disagrees with glance()");
-    const right = [
+    const trace = [
       ["handKey(start)", startKey], ["+ pawn 1 &times; (29 &#8722; 13)", ve4.key],
       ["+ from e2: 13 &times; 13", ve4.value], [`&times; seed ${seed}`, ve4.value * seed],
     ].map(([k, v]) => `${pad(k, 22)}${String(v).padStart(4)}`)
@@ -603,7 +544,7 @@ changes its rank&rsquo;s number, and <code>mix32()</code> spreads that over all 
     // Seeds just multiply: four opening moves' looks at a few seeds.
     const SEEDS = [1, 2, 3, 4, 95, 96];
     const seedRows = ["e2e4", "d2d4", "g1f3", "b1c3"].map((u) => {
-      const v = valued(pStart, moveOf(p, pStart, u)), ls = SEEDS.map((s) => p.glance(v.value, s));
+      const v = valued(pStart, moveOf(pStart, u)), ls = SEEDS.map((s) => p.glance(v.value, s));
       if (ls.some((l, i) => l !== (p.glance(v.value, 1) * SEEDS[i]) % M)) fail(`${u}'s looks are not seed 1's multiplied`);
       return `<tr><td>${u}</td><td>${v.key}</td><td>${v.f}</td><td>${v.value % M}</td>${ls.map((l) => `<td>${l}</td>`).join("")}</tr>`;
     });
@@ -611,7 +552,7 @@ changes its rank&rsquo;s number, and <code>mix32()</code> spreads that over all 
 
     // Over the bench positions: moves tied (the same value, so the same look at every seed), mirrored (values
     // summing to 97: looks l and 97 - l) and always seen (value 0: look 0); and pairs that agree, seen or missed
-    // together, at every seed 1..96 at level 5's vision, in both engines.
+    // together, at every seed 1..96 at level 5's vision.
     const bench = p.BENCH_FENS.map((fen) => { const pos = p.parseFen(fen); return p.legalMoves(pos).map((m) => valued(pos, m)); });
     const pairsOf = (xs) => xs.flatMap((x, i) => xs.slice(i + 1).map((y) => [x, y]));
     const pairs = bench.flatMap(pairsOf), r = (x) => x.value % M;
@@ -621,18 +562,12 @@ changes its rank&rsquo;s number, and <code>mix32()</code> spreads that over all 
     if (zeros.some((x) => Array.from({ length: p.SEED_MAX }, (_, s) => p.glance(x.value, s + 1)).some((l) => l !== 0)))
       fail("a value-0 move has a nonzero look");
     const zeroAt = bench.findIndex((xs) => xs.includes(zeros[0]));
-    const SEEDS96 = Array.from({ length: 96 }, (_, s) => s + 1);
-    const pVision = p.skillFor(5, 1).vision, tVision = t.skillFor(5, 0).vision;
+    const SEEDS96 = Array.from({ length: p.SEED_MAX }, (_, s) => s + 1);
+    const pVision = p.skillFor(5, 1).vision;
     const pAgree = bench.flatMap((xs) => pairsOf(xs.map((x) => SEEDS96.map((s) => p.glance(x.value, s) < pVision))))
       .filter(([a, b]) => a.every((v, i) => v === b[i])).length;
-    const tAgree = t.BENCH_FENS.flatMap((fen) => {
-      const pos = t.parseFen(fen);
-      return pairsOf(t.legalMoves(pos).map((m) => {
-        const k = t.positionKey(t.makeLegalMove(pos, m)) ^ Math.imul(m, t.GOLDEN);
-        return SEEDS96.map((s) => ((t.mix32(k ^ t.skillFor(5, s).seedKey) >>> 20) & 1023) < tVision);
-      }));
-    }).filter(([a, b]) => a.every((v, i) => v === b[i])).length;
     if (pAgree !== tied) fail(`${pAgree} pairs agree at every seed, but ${tied} are tied`);
+    if (look >= pVision) fail(`level 5 no longer sees 1. e4: look ${look}, vision ${pVision}`);
 
     // One look for a capture: its vision is two looks' chance as one number, per level.
     const levels = Array.from({ length: p.SKILL_MAX - 1 }, (_, i) => p.skillFor(i + 2, 1));
@@ -644,95 +579,76 @@ changes its rank&rsquo;s number, and <code>mix32()</code> spreads that over all 
     // Mirrored moves can both be overlooked only where two of a level's visions add to 97 or less.
     const lowPairs = levels.filter((s) => 2 * Math.min(s.vision, s.captureVision, s.checkVision) <= M);
     if (lowPairs.some((s) => s.checkVision !== Math.min(s.vision, s.captureVision, s.checkVision))) fail("a low pair is not two checks");
-    const except = lowPairs.length === 0 ? ""
-      : ` (all of Pencil&rsquo;s do, but two checks at level${lowPairs.length > 1 ? "s" : ""} ${lowPairs.map((s) => s.level).join(", ")})`;
-    const pct = (n, d) => `${(100 * n / d).toFixed(1)}%`;
+    const except = lowPairs.length === 0 ? "" : ` Two checks at level${lowPairs.length > 1 ? "s" : ""}
+${lowPairs.map((s) => s.level).join(", ")} are the exception.`;
+    const pct = (n, d) => `${Math.round(100 * n / d)}%`;
     return {
-      anchor: "function positionKey(",
+      anchor: "function glance(",
       html: `<style>
-div.looks2 { display: flex; gap: 1em; margin: 0.5em 0 0.2em; }
-div.looks2 > div { flex: 1; }
-div.looks2 p.lh { font-size: 9pt; margin: 0 0 0.25em; }
-div.looks2 pre { font: 7.8pt/1.35 Consolas, monospace; margin: 0; background: #f4f4f4; padding: 0.4em 0.6em; }
+div.looks1 { margin: 0.5em 0 0.2em; }
+div.looks1 pre { font: 7.8pt/1.35 Consolas, monospace; margin: 0; background: #f4f4f4; padding: 0.4em 0.6em; width: 62%; }
 table.measure.seedlooks td:nth-child(n+5) { color: #000; }
 </style>
-<h2>Two ways to draw a look: ${code("mix32()")} and Pencil&rsquo;s <code>glance()</code></h2>
-<p>Pencil, the <code>engine.ts</code> that followed this one, is built to be worked through with a pencil. It drops
-${code("mix32()")} and ${code("positionKey()")} for two functions done in the head. <code>handKey()</code> adds up each
-piece&rsquo;s code (P&ndash;K 1&ndash;6, p&ndash;k 9&ndash;14) times its square&rsquo;s number (a1&nbsp;=&nbsp;1 &hellip;
-h8&nbsp;=&nbsp;64), mod&nbsp;97. <code>glance(key, seed)</code> is <code>key &times; seed</code> mod&nbsp;97. A move&rsquo;s
-<i>value</i> is the key after it plus its from-square&rsquo;s number squared; its look is the value glanced at, 0&ndash;96,
-and it is noticed if the look is under the level&rsquo;s vision, out of 97. Below, 1.&nbsp;e4 both ways.</p>
-<div class="looks2">
-<div><p class="lh">This book, Skill_Seed 0</p><pre>${left.join("\n")}</pre></div>
-<div><p class="lh">Pencil, Skill_Seed ${seed} (its default)</p><pre>${right.join("\n")}</pre></div>
-</div>
-${figcap("glancetrace", `One look at 1.&nbsp;e4, both ways. Left: three 32-bit numbers XORed and mixed; the looks are two
-bit fields of the hash (${ref("twolooks")}), each out of 1024. Right: a move changes Pencil&rsquo;s key by the piece&rsquo;s
-code times its step, here 1&nbsp;&times;&nbsp;(29&nbsp;&#8722;&nbsp;13). 1.&nbsp;d4 changes it alike; the from-square&rsquo;s
-number squared keeps their looks apart. Mod&nbsp;97 by hand: 100&nbsp;=&nbsp;97&nbsp;+&nbsp;3, so the hundreds count three each.`)}
-<h3>What <code>glance()</code> gains</h3>
-<ul>
-<li><b>It can be done by hand.</b> One addition and two multiplications a move, all small. A move changes the key by its
-piece&rsquo;s code &times; (to&nbsp;&#8722;&nbsp;from), less a captured piece&rsquo;s code &times; its square, so the key is
-kept from move to move, not recomputed.</li>
-<li><b>A blind spot can be explained.</b> &ldquo;e4&rsquo;s look is ${look}, and the vision is ${pVision}&rdquo; is something a
-reader can check on paper. Here, a missed move is only what the hash said.</li>
-<li><b>No bit operations.</b> No <code>Math.imul</code>, <code>&gt;&gt;&gt;</code> or signedness to learn first.</li>
-</ul>
-<h3>What it costs</h3>
-<p class="lead"><b>One look, not two.</b> Here a capture gets two looks, two 10-bit fields of one hash, independent of each
-other and of every other move&rsquo;s, and is noticed if either is under the vision: a second chance. Pencil gives every
-move one look. To keep captures as easy to notice, it raises their bar instead: <code>captureVision</code>
-=&nbsp;<i>v</i>&nbsp;&times;&nbsp;(2&nbsp;&#8722;&nbsp;<i>v</i>/97), rounded, the chance of either of two looks as one number
-(${ref("capturevision")}).</p>
+<h2>One look by hand: <code>glance()</code></h2>
+<p>${code("handKey()")} adds up each piece&rsquo;s code times its square&rsquo;s number, mod&nbsp;97. The codes are
+P&ndash;K 1&ndash;6 and p&ndash;k 9&ndash;14. The squares run from a1&nbsp;=&nbsp;1 to h8&nbsp;=&nbsp;64.
+<code>glance(key, seed)</code> returns <code>key &times; seed</code> mod&nbsp;97. ${code("seesMove()")} adds the
+from-square&rsquo;s number squared to the key after the move. This sum is the move&rsquo;s <i>value</i>.
+<code>glance()</code> turns the value into a look from 0 to 96. The move is noticed if the look is under the level&rsquo;s
+vision, out of 97. The trace below works out 1.&nbsp;e4 at seed ${seed}, the default.</p>
+<div class="looks1"><pre>${trace.join("\n")}</pre></div>
+${figcap("glancetrace", `One look at 1.&nbsp;e4. A move changes the key by the piece&rsquo;s code times its step, here
+1&nbsp;&times;&nbsp;(29&nbsp;&#8722;&nbsp;13). 1.&nbsp;d4 changes the key by the same amount. The from-square&rsquo;s
+number squared keeps the two looks apart. For mod&nbsp;97 by hand, each hundred counts as 3, because
+100&nbsp;=&nbsp;97&nbsp;+&nbsp;3.`)}
+<p>A reader can check each look on paper. Level&nbsp;5 sees 1.&nbsp;e4 because its look ${look} is under the vision
+${pVision}. Each move needs one addition and two multiplications. A move changes the key by its piece&rsquo;s code
+&times; (to&nbsp;&#8722;&nbsp;from), less a captured piece&rsquo;s code &times; its square. So the reader keeps the key from
+move to move.</p>
+<h3>What the hand rule costs</h3>
+<p class="lead"><b>One look, not two.</b> ${code("seesMove()")} gives every move one look. ${code("skillFor()")} gives a
+capture a higher bar instead: <code>captureVision</code> =&nbsp;<i>v</i>&nbsp;&times;&nbsp;(2&nbsp;&#8722;&nbsp;<i>v</i>/97),
+rounded. This number is the chance that one of two looks is under <i>v</i> (${ref("capturevision")}).</p>
 <table class="measure"><tr><th>level</th><th>vision</th><th>capture vision</th><th>two looks&rsquo; chance &times; 97</th></tr>
 ${capRows.join("\n")}</table>
-${figcap("capturevision", "Pencil&rsquo;s visions, out of 97. A capture&rsquo;s one look is held to the chance of two.")}
-<p>On average nothing changes. What goes is the independence. A capture is now seen or missed by the same single look that
-decides a quiet move, so it is caught up in the ties and mirrors below, with no second look outside them. The chance is
-matched only to the nearest 97th. A real second look would mean a second multiplication mod&nbsp;97 for every capture,
-twice the hand work; and less than a full second chance (Pencil&rsquo;s <code>TUNING.md</code>, try&nbsp;15) made every
-level give away far more material.</p>
-<p class="lead"><b>Seeds just multiply.</b> <code>glance(value, s)</code> is <code>value &times; s</code> mod&nbsp;97, so a
-move&rsquo;s look under seed <i>s</i> is <i>s</i> times its look under seed&nbsp;1, mod&nbsp;97. The ${p.SEED_MAX} seeds are
-not ${p.SEED_MAX} opponents drawn at random but one opponent&rsquo;s looks, multiplied. From the start, d4&rsquo;s value is
-1, so its look is the seed itself; seed&nbsp;96, which is &#8722;1 mod&nbsp;97, turns every seed-1 look <i>l</i> but 0
-into 97&nbsp;&#8722;&nbsp;<i>l</i>. Seeds past ${p.SEED_MAX} wrap: Skill_Seed ${p.SEED_MAX + 1} is seed&nbsp;1.</p>
+${figcap("capturevision", "Pencil&rsquo;s visions, out of 97. <code>skillFor()</code> holds a capture&rsquo;s one look to the chance of two.")}
+<p><code>captureVision</code> matches the chance of two looks to the nearest 97th. It does not give a second, independent
+look. The same single look decides a capture, so the ties and mirrors below include captures. In <code>TUNING.md</code>,
+try&nbsp;15 gave captures less than a full second chance. Every level then gave away far more material.</p>
+<p class="lead"><b>Seeds just multiply.</b> A move&rsquo;s look under seed <i>s</i> is <i>s</i> times its look under
+seed&nbsp;1, mod&nbsp;97. So the ${p.SEED_MAX} seeds give one opponent&rsquo;s looks, multiplied. From the start, d4&rsquo;s
+value is 1, so its look is the seed itself. Seed&nbsp;96 is &#8722;1 mod&nbsp;97. It turns each seed-1 look <i>l</i>
+other than 0 into 97&nbsp;&#8722;&nbsp;<i>l</i>. ${code("skillFor()")} wraps Skill_Seed ${p.SEED_MAX + 1} back to
+seed&nbsp;1.</p>
 <table class="measure seedlooks"><tr><th>move</th><th>key after</th><th>from</th><th>value mod 97</th>
 ${SEEDS.map((s) => `<th>seed ${s}</th>`).join("")}</tr>
 ${seedRows.join("\n")}</table>
-${figcap("seedlooks", "Four first moves&rsquo; looks in Pencil. Each column is the first times its seed, mod&nbsp;97.")}
-<p>So two moves&rsquo; looks keep the ratio of their values under every seed. Two cases matter most:</p>
+${figcap("seedlooks", "Four first moves&rsquo; looks. Each column is the seed-1 look times its seed, mod&nbsp;97.")}
+<p>Two moves&rsquo; looks keep the ratio of their values under every seed. Two cases matter most:</p>
 <ul>
-<li><b>Tied</b>: equal values mod&nbsp;97. The two moves have the same look under every seed, so at every level they are
-seen together or missed together. In the ${bench.length} bench positions, ${tied} of ${thousands(pairs.length)} pairs of
-moves are tied (${pct(tied, pairs.length)}), about ${Math.round(tied / bench.length)} a position. At level&nbsp;5&rsquo;s
-vision, ${pAgree} pairs agree under all 96 seeds in Pencil; in this book&rsquo;s engine, ${tAgree}.</li>
-<li><b>Mirrored</b>: values adding to 97. Their looks are <i>l</i> and 97&nbsp;&#8722;&nbsp;<i>l</i> under every seed. A move
-is overlooked when its look is at or above the vision, so when the two moves&rsquo; visions add to more than
-97${except}, they are never overlooked together, under any seed. Another ${mirrored} pairs.</li>
+<li><b>Tied</b>: equal values mod&nbsp;97. The two moves get the same look under every seed. So every level sees them
+together or misses them together. In the ${bench.length} bench positions, ${tied} of ${thousands(pairs.length)} move pairs
+are tied (${pct(tied, pairs.length)}). That is about ${Math.round(tied / bench.length)} pairs a position. At level&nbsp;5&rsquo;s
+vision of ${pVision}, exactly these ${pAgree} pairs agree under all ${p.SEED_MAX} seeds.</li>
+<li><b>Mirrored</b>: values that add to 97. Their looks are <i>l</i> and 97&nbsp;&#8722;&nbsp;<i>l</i> under every seed.
+A move is overlooked when its look is at or above its vision. If the two visions add to more than 97, no seed overlooks
+both moves.${except} The bench positions hold ${mirrored} mirrored pairs.</li>
 </ul>
-<p class="lead"><b>Some moves are always seen.</b> When a move&rsquo;s value is a multiple of 97 its look is 0 under every
-seed, and 0 is under every vision: no seed at any level overlooks it, whether it is quiet, a capture or a check. That is
-about one move in 97: ${zeros.length} of the ${moves.length} moves in the bench positions, such as ${zeros[0].u} in bench
-position ${zeroAt + 1}, where the key after it is ${zeros[0].key} and its from-square is ${zeros[0].f}:
+<p class="lead"><b>Some moves are always seen.</b> A value that is a multiple of 97 gives look 0 under every seed. Look 0
+is under every vision, so no level or seed overlooks that move. About one move in 97 has such a value:
+${zeros.length} of the ${moves.length} bench moves. One is ${zeros[0].u} in bench position ${zeroAt + 1}. The key after it
+is ${zeros[0].key}, and its from-square is ${zeros[0].f}:
 ${zeros[0].key}&nbsp;+&nbsp;${zeros[0].f}&nbsp;&times;&nbsp;${zeros[0].f} =&nbsp;${zeros[0].value}
-=&nbsp;${zeros[0].value / M}&nbsp;&times;&nbsp;97. Level&nbsp;1 has a like flaw: it plays the move at its look, counting
-round the moves, so in a position whose key is 0 every seed plays the same move, the first. Here the seed is XORed into
-the hash before ${code("mix32()")}, which never maps two inputs to one output, so no move&rsquo;s hash is the same under
-two seeds.</p>
+=&nbsp;${zeros[0].value / M}&nbsp;&times;&nbsp;97. Level&nbsp;1 has a similar flaw. ${code("mateOrRandomMove()")} plays
+the move at the look, so a position with key 0 gives the same move under every seed.</p>
 <p class="lead"><b>Smaller costs.</b></p>
 <ul>
-<li><b>Coarser knobs.</b> Visions run in 97ths, not 1024ths; one step of vision is about 14&nbsp;Elo in Pencil
-(<code>TUNING.md</code>).</li>
-<li><b>A thinner key.</b> <code>handKey()</code> leaves out the side to move, the castling rights and the en passant
-square, which ${code("positionKey()")} folds in. It is a sum, so moves that change it alike, as every one-step pawn push
-does, start with the same key; the from-square term pulls them apart, but at its worst seed Pencil still sees or misses a
-position&rsquo;s pushes together in 40% of positions, against 34% by chance (<code>TUNING.md</code>).</li>
-</ul>
-<p>${code("mix32()")} buys independence, between a move&rsquo;s looks, between moves and between seeds. <code>glance()</code>
-buys a look anyone can check. Pencil takes the trade because its course has the reader work looks out on paper.</p>`,
+<li><b>Coarser knobs.</b> Visions run in 97ths. One step of vision is about 14&nbsp;Elo (<code>TUNING.md</code>).</li>
+<li><b>A thinner key.</b> ${code("handKey()")} leaves out the side to move, the castling rights and the en passant square.
+The key is a sum, so moves that change it alike lead to the same key. Every one-step pawn push does this. The
+from-square term pulls these moves apart. At its worst seed, Pencil still sees or misses all of a position&rsquo;s pushes
+together in 40% of positions. Independent looks give 34% (<code>TUNING.md</code>).</li>
+</ul>`,
     };
   }
 
@@ -1073,128 +989,54 @@ a draw. Positions given by the GUI in <code>position &hellip; moves</code> count
     };
   }
 
-  // ---- What a ladder costs: the 2026-12-06 retune as played, against tune.js from scratch (its schedule, priced at
-  // the retune's measured cost per game). The data is ladder-cost.json; the run directories themselves are not kept.
-  function ladderCost() {
-    const data = JSON.parse(readFileSync(resolve(import.meta.dir, "ladder-cost.json"), "utf8"));
-    const { retune, tune } = data;
-    const games = (rows) => rows.reduce((sum, r) => sum + r.games, 0);
-    const minutes = (rows) => rows.reduce((sum, r) => sum + r.seconds, 0) / 60;
-    const top = retune.matches.filter((r) => r.opponent === "maia-1900");
-    const rest = retune.matches.filter((r) => r.opponent !== "maia-1900");
-    const reruns = rest.filter((r, i) => rest.findIndex((q) => q.level === r.level && q.seed === r.seed) !== i);
-    const mapGames = tune.map.matches * tune.map.gamesEach, roundGames = tune.round.matches * tune.round.gamesEach;
-    const tuneLow = tune.map.minutes + tune.round.minutes, tuneHigh = tune.map.minutes + tune.rounds * tune.round.minutes;
-
-    const W = 360, x0 = 58, x1 = 350, AXIS = 60, rowY = [14, 50], H = 12;
-    const x = (m) => x0 + (x1 - x0) * m / AXIS;
-    const bar = (from, len, cls) => `<rect x="${x(from)}" y="0" width="${x(from + len) - x(from)}" height="${H}" class="${cls}"/>`;
-    const low = minutes(rest);
-    const levelTicks = [...new Set(rest.map((r) => r.level))].map((level) => {
-      const end = minutes(rest.filter((r) => r.level <= level));
-      return `<line x1="${x(end)}" y1="0" x2="${x(end)}" y2="${H}" class="sep"/>`;
-    });
-    const retuneRow = `<g transform="translate(0 ${rowY[0]})"><text x="0" y="9">retune</text>
-${bar(0, low, "lo")}${levelTicks.join("")}${bar(low, minutes(top), "hi")}
-<text x="${x(low / 2)}" y="${H + 10}" text-anchor="middle" class="small-label">L2â€“L9: ${Math.round(low)} min</text>
-<text x="${x(low + minutes(top) / 2)}" y="9" text-anchor="middle" class="on-dark">L10 vs Maia-1900: ${Math.round(minutes(top))} min</text></g>`;
-    const tuneRow = `<g transform="translate(0 ${rowY[1]})"><text x="0" y="9">tune.js</text>
-${bar(0, tune.map.minutes, "lo")}${bar(tune.map.minutes, tune.round.minutes, "mid")}
-${bar(tuneLow, tuneHigh - tuneLow, "maybe")}
-<text x="${x0}" y="${H + 10}" class="small-label">map the path, round 1; dashed: rounds 2â€“${tune.rounds} if needed</text></g>`;
-    const axisY = rowY[1] + H + 22;
-    const ticks = Array.from({ length: AXIS / 10 + 1 }, (_, k) => k * 10).map((m) =>
-      `<line x1="${x(m)}" y1="${axisY}" x2="${x(m)}" y2="${axisY + 3}"/><text x="${x(m)}" y="${axisY + 12}" text-anchor="middle" class="small-label">${m}</text>`);
-    const svg = `<svg class="tree cost" viewBox="0 0 ${W} ${axisY + 26}" width="${W}pt" height="${axisY + 26}pt">
-<style>.cost rect.lo { fill: #e4e4e4; stroke: #555; stroke-width: 0.6; } .cost rect.mid { fill: #bdbdbd; stroke: #555; stroke-width: 0.6; }
-.cost rect.hi { fill: #6e6e6e; stroke: #333; stroke-width: 0.6; } .cost line.sep { stroke: #555; stroke-width: 0.4; }
-.cost rect.maybe { fill: none; stroke: #777; stroke-width: 0.8; stroke-dasharray: 3 2; } .cost text.on-dark { fill: #fff; font-size: 8px; }
-.cost line { stroke: #555; stroke-width: 0.6; }</style>
-${retuneRow}
-${tuneRow}
-<line x1="${x0}" y1="${axisY}" x2="${x1}" y2="${axisY}"/>${ticks.join("")}
-<text x="${(x0 + x1) / 2}" y="${axisY + 24}" text-anchor="middle" class="small-label">minutes, ${retune.concurrency} games at once</text></svg>`;
-
-    const row = (cells) => `<tr>${cells.map((c) => `<td>${c}</td>`).join("")}</tr>`;
-    const table = `<table class="measure">
-<tr><th></th><th>games</th><th>minutes</th></tr>
-${row(["<b>Retune</b> (only checks each level)", "", ""])}
-${row([`L2&ndash;L9: 2 &times; ${rest[0].games} vs engine-classic`, thousands(games(rest) - games(reruns)), Math.round(low)])}
-${row([`a level that misses, again (L4)`, thousands(games(reruns)), "(in the above)"])}
-${row([`L10: ${top[0].games} vs Maia-1900`, thousands(games(top)), Math.round(minutes(top))])}
-${row(["total, measured", `<b>${thousands(games(retune.matches))}</b>`, `<b>${Math.round(minutes(retune.matches))}</b>`])}
-${row([`<b>tune.js from scratch</b> (engine-classic)`, "", ""])}
-${row([`map the path: ${tune.map.matches} pairings &times; ${tune.map.gamesEach}`, thousands(mapGames), `&asymp;${Math.round(tune.map.minutes)}`])}
-${row([`each round: 9 levels &times; 2 &times; ${tune.round.gamesEach}`, `&le;${thousands(roundGames)}`, `&asymp;${Math.round(tune.round.minutes)}`])}
-${row([`total, 1&ndash;${tune.rounds} rounds (estimated)`, `<b>${thousands(mapGames + roundGames)}&ndash;${thousands(mapGames + tune.rounds * roundGames)}</b>`,
-      `<b>${Math.round(tuneLow)}&ndash;${Math.round(tuneHigh)}</b>`])}
-</table>`;
-    return {
-      anchor: "const LEVEL_SETTINGS", part: "developing",
-      html: `<h2>What a ladder costs</h2>
-${svg}
-${figcap("cost", `Time to measure and retune the ladder, ${retune.concurrency} games at once on 28 logical cores. Top: the retune of
-${retune.date}, as played. Bottom: <code>tune.js</code> run from scratch, estimated from its schedule
-(<code>--simulate</code>) at the retune&rsquo;s cost per game: about ${tune.cpuSecondsPerGame["depth 3"]}&nbsp;CPU-seconds at depth&nbsp;3,
-${tune.cpuSecondsPerGame["depth 5"]} at depth&nbsp;5.`)}
-${table}
-<p>One opponent dominates the cost: level&nbsp;10 searches depth&nbsp;6, so its ${thousands(games(top))} games take
-${Math.round(100 * minutes(top) / minutes(retune.matches))}% of the retune. <code>tune.js</code> plays more games but never
-searches deeper than depth&nbsp;5; it is the tool when the settings must move, the retune when they should only be checked.</p>`,
-    };
-  }
-
-  // ---- Why a level has two knobs: the path from engine-classic's five, the second looks, and three one-knob engines.
+  // ---- Why a level has three knobs: the path from engine-classic's five, the check vision, and three one-knob engines.
   // The history is extra/variants/engine-simplehuman/README.md (Tried 6-15); the chances are computed from skillFor().
   function choosingKnobs() {
     const context = createContext({ performance: { now: () => 0 }, console: { log() {} } });
     runInContext(engineJs(enginePath), context);
-    const c = runInContext("({ skillFor, SKILL_MAX })", context);
-    const pct = (x) => `${Math.round(100 * x)}%`;
-    const rows = Array.from({ length: c.SKILL_MAX - 1 }, (_, i) => c.skillFor(i + 2, 0)).map((s) => {
-      const v = s.vision / 1024;
-      return `<tr><td>${s.level}</td><td>${s.depth}</td><td>${s.vision}</td><td class="from">${pct(v)}</td>`
-        + `<td>${pct(1 - (1 - v) ** 2)}</td><td>${pct(s.checkVision / 1024)}</td></tr>`;
-    });
+    const c = runInContext("({ skillFor, SKILL_MAX, LOOK_MOD })", context);
+    const pct = (x) => `${Math.round(100 * x / c.LOOK_MOD)}%`;
+    const rows = Array.from({ length: c.SKILL_MAX - 1 }, (_, i) => c.skillFor(i + 2, 1)).map((s) =>
+      `<tr><td>${s.level}</td><td>${s.depth}</td><td>${s.vision}</td><td>${s.checkVision}</td><td class="from">${s.captureVision}</td>`
+        + `<td>${pct(s.vision)}</td><td>${pct(s.captureVision)}</td><td>${pct(s.checkVision)}</td></tr>`);
     const link = (href, text) => `<a href="${href}">${text}</a> <span class="url">${href.replace(/^https:\/\//, "")}</span>`;
     return {
-      anchor: "function checkShare(",
-      html: `<h2>Choosing the knobs <span class="at">lines ${at("function checkShare(")}&ndash;${at("interface LevelSettings") + 3}</span></h2>
-<p>At full strength an engine beats nearly everyone, so Pedagog can weaken itself to one of ten levels, each weak the
-way a person is: at about the right rating, and making people&rsquo;s mistakes rather than random bad moves. Two numbers,
-the knobs, set each level:</p>
+      anchor: "/* Each level's depth",
+      html: `<h2>Choosing the knobs <span class="at">lines ${at("/* Each level's depth")}&ndash;${at("interface LevelSettings {") + 4}</span></h2>
+<p>An engine at full strength beats nearly everyone. So Pedagog weakens itself to one of ${c.SKILL_MAX} levels, set by
+Skill_Level. Each level must play at about the right rating and make a person&rsquo;s mistakes. Three numbers in
+<code>LEVEL_SETTINGS</code>, the knobs, set each level:</p>
 <ul>
-<li><b>depth</b>: how far ahead it looks, in plies, where a ply is one side&rsquo;s move. Depth&nbsp;3 is: my move,
-your reply, my next move.</li>
-<li><b>vision</b>: the chance, out of 1024, that it notices a given move at all. A move it does not notice is never
-considered, for either side, at any depth: a blind spot.</li>
+<li><b>depth</b>: how many plies the level looks ahead. Depth&nbsp;3 is my move, your reply and my next move.</li>
+<li><b>vision</b>: the chance, out of ${c.LOOK_MOD}, that ${code("seesMove()")} notices a quiet move. The search never
+considers an unnoticed move, for either side, at any depth.</li>
+<li><b>checkVision</b>: the same chance for a move that gives check.</li>
 </ul>
-<p>Strength is an Elo rating, measured in games against a rated opponent (&ldquo;Measuring a level&rdquo;). Level&nbsp;10 aims
-at Maia-1900, a program trained to play like people rated 1900. Two knobs was the third design:</p>
+<p>${code("skillFor()")} works out a fourth number, <code>captureVision</code>, from the vision. A capture is noticed as
+often as with two looks at the vision (${ref("capturevision")}). With one look at the vision, every level gave away
+3&ndash;4.5 times as much material as people.</p>
+<p>Strength is an Elo rating, measured in games against a rated opponent (&ldquo;Measuring a level&rdquo;).
+Level&nbsp;10 aims at Maia-1900, a program that plays like people rated 1900. The knobs came from three earlier
+designs:</p>
 <ul>
-<li><b>Five knobs</b> (<code>engine-classic.ts</code>): depth and vision, plus a chance of searching one ply deeper,
-and a rate and a window for playing a worse move on purpose. Five numbers that pull on each
-other are hard to tune per level, and level&nbsp;10 still came out 41&nbsp;Elo short.</li>
-<li><b>One knob</b>, vision, with depth fixed at 5. Level&nbsp;10 was as strong as Maia-1900 and chose the same move
-as people as often. But its mistakes were the wrong ones: it almost never missed a <i>mate in one</i> (a move that wins
-on the spot), which players rated 1000&ndash;1300 miss 38&ndash;45% of the time, and it gave away more pieces than people.</li>
-<li><b>Two knobs.</b> Giving each kind of move its own vision showed that checks (moves that attack the king) are what
-matter: overlook more checks, and mates in one are missed about as often as people miss them. That cost level&nbsp;10
-85&nbsp;Elo; one ply more, depth&nbsp;6, won it back. So depth became the second knob: each level uses the shallowest
-depth that can reach its target rating, and vision lowers it to the target.</li>
+<li><b>Five knobs</b> (<code>engine-classic.ts</code>) added a chance of one more ply and a rate of worse moves. Five
+numbers that interact are hard to tune, and level&nbsp;10 came out 41&nbsp;Elo short.</li>
+<li><b>One knob</b>, vision, kept the depth at 5. Level&nbsp;10 matched Maia-1900 but almost never missed a mate in one.
+Players rated 1000&ndash;1300 miss 38&ndash;45% of them.</li>
+<li><b>A check vision</b> fixed the mates: with fewer checks seen, level&nbsp;10 missed mates in one about as often as
+people. That cost 85&nbsp;Elo, and depth&nbsp;6 won it back. So each level uses the shallowest depth that can reach its
+target rating.</li>
 </ul>
-<p>The kind of move is not a third knob. <code>seesMove()</code> gives each kind its own number of looks (${ref("twolooks")}):
-a check one, at a share of the vision that rises with the level (<code>checkShare()</code>), since weaker players miss
-more checks; a capture two, since with one every level gave away 3&ndash;4.5 times as much material as people; any other
-move, a quiet move, one.</p>
+<p>The visions began as the previous engine&rsquo;s, out of 1024, brought to 97ths. Pencil then tuned each level&rsquo;s
+vision against its target rating (<code>engine-pencil/TUNING.md</code>).</p>
 <style>table.knobs th.group { color: #111; border-bottom: 0.6pt solid #999; text-align: center; padding-right: 0.9em; }
 table.knobs .from { border-left: 0.6pt solid #999; padding-left: 0.9em; }</style>
 <table class="measure knobs">
-<tr><th></th><th class="group" colspan="2">set per level</th><th class="group from" colspan="3">worked out: chance of noticing a&hellip;</th></tr>
-<tr><th>level</th><th>depth</th><th>vision</th><th class="from">quiet move</th><th>capture</th><th>check</th></tr>
+<tr><th></th><th class="group" colspan="3">set per level</th><th class="group from" colspan="4">worked out</th></tr>
+<tr><th>level</th><th>depth</th><th>vision</th><th>check vision</th><th class="from">capture vision</th><th>quiet move</th><th>capture</th><th>check</th></tr>
 ${rows.join("\n")}</table>
-${figcap("knobs", "Depth and vision are set per level. With v = vision/1024: quiet v; capture "
-  + "1&nbsp;&#8722;&nbsp;(1&nbsp;&#8722;&nbsp;v)<sup>2</sup>; check v &times; <code>checkShare(level)</code>.")}
+${figcap("knobs", `<code>LEVEL_SETTINGS</code> sets the depth, the vision and the check vision.
+<code>skillFor()</code> works out the capture vision. Each chance of noticing a move is its vision divided by ${c.LOOK_MOD}.`)}
 <h3>One-knob engines</h3>
 <p>Most engines weaken with one number, and make their mistakes by choosing, not by overlooking:</p>
 <ul>
@@ -1206,79 +1048,12 @@ to every evaluation; Level&nbsp;0 plays a random move.</li>
 of centipawns it may lose; it plays the worst of the five that the budget covers, sacrifices first, and spends it.</li>
 </ul>
 <p>All three draw from a clock-seeded random number, so a game cannot be played again. One number is easier to set, and
-Pedagog keeps one for the user, Skill_Level; the two knobs behind it are what let its mistakes be both repeatable and
-people&rsquo;s.</p>
+Pedagog keeps one for the user, Skill_Level. The three knobs behind it make its mistakes repeatable and like a
+person&rsquo;s.</p>
 <p class="ref">${link("https://github.com/official-stockfish/Stockfish", "Stockfish")}: <code>Skill</code>, src/search.h and
 src/search.cpp &middot; ${link("https://github.com/SamuraiDangyo/sapeli-final", "Sapeli")}: Sapeli.c &middot;
 ${link("https://github.com/Adam-Kulju/Patricia", "Patricia")}: engine/src/human.h &middot; the tries:
 extra/variants/engine-simplehuman/README.md</p>`,
-    };
-  }
-
-  // ---- How much a level's rating moves with its Skill_Seed, against how much it moves with the opening order alone.
-  // The data is seed-sweep.json, written by seed-sweep.js from the matches in its header.
-  function seedSweep() {
-    const data = JSON.parse(readFileSync(resolve(import.meta.dir, "seed-sweep.json"), "utf8"));
-    const { opponentRating: opp, target, sweep, openings } = data;
-    const rate = ({ wins, losses, draws }) => {
-      const n = wins + losses + draws;
-      const s = Math.min(Math.max((wins + draws / 2) / n, 0.5 / n), 1 - 0.5 / n);
-      const margin = 1.96 * (400 / Math.LN10) * Math.sqrt(s * (1 - s) / n) / (s * (1 - s));
-      return { n, elo: opp - 400 * Math.log10(1 / s - 1), margin };
-    };
-    const pool = (runs) => rate(["wins", "losses", "draws"].reduce((t, k) => ({ ...t, [k]: runs.reduce((a, r) => a + r[k], 0) }), {}));
-    const sd = (xs) => { const m = xs.reduce((a, b) => a + b, 0) / xs.length; return Math.sqrt(xs.reduce((a, x) => a + (x - m) ** 2, 0) / (xs.length - 1)); };
-    const seeds = sweep.map((r) => ({ ...r, ...rate(r) })), orders = openings.map((r) => ({ ...r, ...rate(r) }));
-    const pooled = pool(sweep);
-    const noise = seeds.reduce((a, r) => a + r.margin / 1.96, 0) / seeds.length;
-    const spread = { seeds: sd(seeds.map((r) => r.elo)), orders: sd(orders.map((r) => r.elo)) };
-
-    const all = [...seeds, ...orders];
-    const lo = Math.floor(Math.min(target - 30, ...all.map((r) => r.elo - r.margin)) / 25) * 25;
-    const hi = Math.ceil(Math.max(target + 30, ...all.map((r) => r.elo + r.margin)) / 25) * 25;
-    const top = 8, H = 130, x0 = 36, gap = 16, step = 21;
-    const y = (e) => top + H * (hi - e) / (hi - lo);
-    const xs = seeds.map((_, i) => x0 + 14 + i * step);
-    const x2 = (i) => xs[xs.length - 1] + 14 + gap + 14 + i * step;
-    const right = x2(orders.length - 1) + 14, W = right + 30;
-    const dot = (x, r, filled) => `<line x1="${x}" y1="${y(r.elo - r.margin)}" x2="${x}" y2="${y(r.elo + r.margin)}" class="err"/>` +
-      `<circle cx="${x}" cy="${y(r.elo)}" r="2.6" class="${filled ? "base" : "pt"}"/>`;
-    const panel = (from, to, label) => `<rect x="${from}" y="${y(target + 30)}" width="${to - from}" height="${y(target - 30) - y(target + 30)}" class="band"/>
-<line x1="${from}" y1="${y(target)}" x2="${to}" y2="${y(target)}" class="target"/>
-<text x="${(from + to) / 2}" y="${top + H + 26}" text-anchor="middle" class="small-label">${label}</text>`;
-    const p1 = [xs[0] - 14, xs[xs.length - 1] + 14], p2 = [x2(0) - 14, right];
-    const ticks = Array.from({ length: (hi - lo) / 25 + 1 }, (_, k) => lo + k * 25).map((e) =>
-      `<line x1="${x0 - 3}" y1="${y(e)}" x2="${x0}" y2="${y(e)}"/><text x="${x0 - 5}" y="${y(e) + 3}" text-anchor="end" class="small-label">${e}</text>`);
-    const svg = `<svg class="tree seeds" viewBox="0 0 ${W} ${top + H + 34}" width="${W}pt" height="${top + H + 34}pt">
-<style>.seeds rect.band { fill: #ececec; } .seeds line { stroke: #555; stroke-width: 0.6; }
-.seeds line.target { stroke: #555; stroke-dasharray: 3 2; } .seeds line.pooled { stroke: #222; stroke-width: 0.9; }
-.seeds line.err { stroke: #444; stroke-width: 0.8; } .seeds circle.pt { fill: #fff; stroke: #222; stroke-width: 0.9; }
-.seeds circle.base { fill: #222; }</style>
-${panel(...p1, "Skill_Seed")}
-${panel(...p2, "opening order")}
-<line x1="${p1[0]}" y1="${y(pooled.elo)}" x2="${p1[1]}" y2="${y(pooled.elo)}" class="pooled"/>
-<line x1="${x0}" y1="${top}" x2="${x0}" y2="${top + H}"/>${ticks.join("")}
-${seeds.map((r, i) => dot(xs[i], r, r.skillSeed === 0) + `<text x="${xs[i]}" y="${top + H + 12}" text-anchor="middle" class="small-label">${r.skillSeed}</text>`).join("\n")}
-${orders.map((r, i) => dot(x2(i), r, true) + `<text x="${x2(i)}" y="${top + H + 12}" text-anchor="middle" class="small-label">${r.openingSeed}</text>`).join("\n")}
-<text x="${right + 3}" y="${y(target) + 3}" class="small-label">${target}</text></svg>`;
-    const range = (xs) => Math.min(...xs) === Math.max(...xs) ? `${xs[0]}` : `${Math.min(...xs)}&ndash;${Math.max(...xs)}`;
-    return {
-      anchor: "const LEVEL_SETTINGS", part: "developing",
-      html: `<h2>One level, ten seeds</h2>
-${svg}
-${figcap("seeds", `Level ${data.level}&rsquo;s rating against ${data.opponent} (rated ${opp}), ${seeds[0].n} games a point, &plusmn; a 95% margin.
-Left: Skill_Seed 0&ndash;${seeds.length - 1}, every match with the same openings in the same order (cutechess seed ${sweep[0].openingSeed}); the solid line is all
-${thousands(pooled.n)} games, ${Math.round(pooled.elo)}. Right: Skill_Seed 0 with four opening orders (cutechess seeds). Dashed: the target, ${target};
-grey: &plusmn;30 of it. Filled: Skill_Seed 0, the level as shipped.`)}
-<p>Between Skill_Seeds the ratings spread by ${Math.round(spread.seeds)} Elo (standard deviation); between opening orders, with the seed
-fixed, by ${Math.round(spread.orders)}. Luck alone, at ${seeds[0].n} games, would give about ${Math.round(noise)}.
-${spread.seeds > 1.5 * noise
-    ? "So the seed makes a real difference: each Skill_Seed is a slightly different player, and a level&rsquo;s rating belongs to its seed."
-    : "So the seed hardly matters to strength: each Skill_Seed overlooks different moves, but about as many of the same kind."}</p>
-<p>Level&nbsp;10 was not measured this way: each of its seeds would take half an hour against Maia. The seed matters less there.
-Level&nbsp;10 notices every quiet move and capture and overlooks only checks (15% of them), so on the ${data.bench.positions}
-bench positions Skill_Seeds 1&ndash;5 change its move in ${range(data.bench.changed[10])}, against ${range(data.bench.changed[3])}
-at level&nbsp;3.</p>`,
     };
   }
 
@@ -1293,8 +1068,8 @@ of an earlier one (<code>prev:L3</code>), Maia, Gaia or Stockfish.`,
         uses: [
           ["Rating a level in the retune (1a58032): level 10 against Maia, 1000 games",
             "bun extra/tools/match.js L10 maia-1900 1000 \\\n  --engine cand-L10-v1024.ts --seed 4 \\\n  --tag L10-v1024-vs-maia1900"],
-          ["The seed sweep above: level 3 with Skill_Seed 9, against the classic engine",
-            "bun extra/tools/match.js L3 prev:L3 400 \\\n  --previous-engine extra/variants/engine-classic/engine-classic.ts \\\n  --option Skill_Seed=9 --seed 43 --tag L3-skill9"],
+          ["One link of the ladder: level 9 against level 10, cutechess seed 1",
+            "bun extra/tools/match.js L9 L10 100 \\\n  --engine engine.ts --seed 1 \\\n  --out out/pencil-maia --tag L9-L10-a"],
           ["A smoke test before a release: two quick games, one at a time",
             "bun run match L10 L10 2 --time 0.02 --seed 42 \\\n  --concurrency 1 --tag release-smoke"],
         ],
@@ -1307,7 +1082,7 @@ against its nearest rated players and re-places misses. Resumable: the same comm
         uses: [
           ["Its first run (b449c40), writing the tuned rows into the engine",
             "bun extra/tools/tune.js --tag retune --write"],
-          ["Counting a full run&rsquo;s games for the ladder figure, without playing one",
+          ["Counting a full run&rsquo;s games without playing one",
             "bun extra/tools/tune.js --simulate --tag cost"],
           ["Re-tuning only two levels, to new targets",
             "bun extra/tools/tune.js --levels 5-6 \\\n  --targets 5=1250,6=1350"],
@@ -1320,8 +1095,8 @@ fixed rating, and 95% intervals from a bootstrap. It reads only the files named,
         uses: [
           ["Rating a set of calibration games against Maia-1900",
             "bun extra/tools/elo.js --anchor maia-1900=1755 \\\n  --json out/elo-preview.json \\\n  out/r10/r10-L2-vs-maia-1100.pgn out/r10/r10-L3-vs-L2.pgn"],
-          ["The seed sweep: level 3, with the classic engine held at its rating",
-            "bun extra/tools/elo.js --anchor prev-L3=1026 \\\n  out/noprose-seeds/*.pgn"],
+          ["The ladder: Maia-1900 held at 1755, with every link&rsquo;s games",
+            "bun extra/tools/elo.js --anchor maia-1900=1755 \\\n  out/pencil-tune/L10-c86-*.pgn out/pencil-maia/*.pgn"],
         ],
       },
       {
@@ -1416,6 +1191,6 @@ ${names.map((n) => figure(byName[n])).join("\n")}`,
     }));
   }
 
-  return [glossary(), parseFenTrace(), positionKeyTrace(), glanceVsMix32(), iterativeDeepening(), repetitionWalk(), cutechessSession(), timeLimits(), makingX88(), searchWindow(), measurements(),
-    choosingKnobs(), ladderCost(), seedSweep(), ...devTools()];
+  return [glossary(), parseFenTrace(), glanceByHand(), iterativeDeepening(), repetitionWalk(), cutechessSession(), timeLimits(), makingX88(), searchWindow(), measurements(),
+    choosingKnobs(), ...devTools()];
 }

@@ -11,7 +11,7 @@ const BASIC = ["SourceFile", "EndOfFileToken", "ExpressionStatement", "Identifie
   "CaseBlock", "Parameter", "ReturnStatement"];
 
 // Each entry: [example, meaning, { kinds: syntax it explains, line: what marks its first use (default: kinds) }].
-// A `line` is a test on a syntax node; call(".map") is a call of a method map, call("Math.imul") of that function.
+// A `line` is a test on a syntax node; call(".map") is a call of a method map, call("Math.floor") of that function.
 const GROUPS = ({ call, made, is }) => [
   ["Values", [
     ['"use strict";', `Strict mode: assigning to a name never declared is an error, not a new global.`,
@@ -61,9 +61,6 @@ const GROUPS = ({ call, made, is }) => [
     ["x << 4   x >> 4\nx >>> 4   x >>> 0", `Shifts. <code>&gt;&gt;</code> copies the sign bit in from the left; <code>&gt;&gt;&gt;</code>
       brings in 0s, so its result is never negative: <code>x &gt;&gt;&gt; 0</code> is <code>x</code> unsigned.`,
       { kinds: ["LessThanLessThanToken", "GreaterThanGreaterThanToken", "GreaterThanGreaterThanGreaterThanToken"] }],
-    ["Math.imul(a, b)", `Multiply as 32-bit integers, keeping the low 32 bits. <code>a * b</code>, in doubles, would lose
-      them once the product passes 2<sup>53</sup>.`, { kinds: [], line: call("Math.imul") }],
-    ['n.toString(16)\n .padStart(8, "0")', "A number in hex, padded with 0s to 8 digits.", { kinds: [], line: call(".toString") }],
   ]],
   ["Functions", [
     ["function f(a, b) {\n  return a + b;\n}", "A function. It can be called from anywhere in the file, even above it.",
