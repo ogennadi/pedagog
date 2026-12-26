@@ -82,6 +82,33 @@ On Windows a running match keeps the PC from sleeping
 so there is nothing to undo. Closing the lid or pressing the power button can
 still sleep the PC.
 
+## Retuning Pencil's levels
+
+`extra/tools/tune-pencil.js` puts the `LEVEL_SETTINGS` rows of `engine.ts`
+back on their target ratings (945 at level 2, 101 more per level, 1755 at
+level 10). It follows `extra/variants/engine-pencil/TUNING.md` step 3 with no
+judgement calls:
+
+```sh
+bun extra/tools/tune-pencil.js --simulate         # check the tool: no games, a made-up model
+bun extra/tools/tune-pencil.js                    # report only
+bun extra/tools/tune-pencil.js --write --gates    # also write engine.ts, the book's ladder and the course key
+```
+
+- Round 0 rates the current rows. If every level passes, it stops there.
+- Otherwise it rates a path of settings per depth, places each level on it
+  and checks again, at most `--rounds` times (default 3).
+- Each side has its own `Skill_Seed`; Maia-1100, -1500 and -1900 are the outside
+  players; Maia-1900 is held at 1755.
+- A level misses only if its 95% interval lies outside the tolerance
+  (`--tolerance`, default 30). "unclear" means more `--games` would settle it.
+- Games run in 28-game chunks under `extra/tools/out/tune-pencil/<tag>/`.
+  A stop loses one chunk at most; the same command resumes. `--hours H` stops
+  starting chunks after H hours.
+- `--write` also runs `extra/variants/engine-book/pencil-ladder.js --dir` on the
+  last verification games. `extra/tests/ladder.test.js` fails while
+  `pencil-ladder.json` rates other settings than `engine.ts` plays.
+
 ## Analyzing results
 
 `extra/variants/engine-aggressive/style.py` summarises how each player in a set of PGNs plays: an

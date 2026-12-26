@@ -26,6 +26,17 @@ counts.
 All CPU-heavy steps use at most 14 workers or games at once
 (half of my 28 logical cores).
 
+### One command
+
+`extra/tools/tune-pencil.js` does steps 3-6 on `engine.ts`
+(`extra/tools/README.md`, "Retuning Pencil's levels"):
+
+    bun extra/tools/tune-pencil.js --write --gates
+
+It stops after round 0 if the current rows pass. `--gates` runs
+step 2 on the placed rows. Run steps 1-6 by hand only to try a
+copy of the engine or to change the method.
+
 ### 1. Freeze a copy
 
 Copy the engine to a file named for the try, so scores and matches
@@ -91,8 +102,7 @@ maia-1900 at 1755 by default):
 
 - A level passes when its gap to the level below is within 30 Elo
   of the targets' gap (101), and level 10 is near 1755.
-- `extra/tools/out/pm2/run.mjs` (not kept in git) runs a plan of
-  configs and matches this way and resumes from its JSONs.
+- `extra/tools/tune-pencil.js` plays and fits these matches itself.
 - Level 1 (random) is never placed. Level 10's games (depth 6)
   are the slowest of all: a 100-game match against a depth-5
   level takes about 11 minutes.

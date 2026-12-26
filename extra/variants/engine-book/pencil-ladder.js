@@ -10,6 +10,9 @@
 // This script names each config by its level, or by its settings if no level uses it. It fits every
 // game at once with elo.js, Maia-1900 held at 1755. The other configs' games tie the anchors together. Then:
 //   bun extra/variants/engine-book/pencil-ladder.js
+// After a retune by extra/tools/tune-pencil.js, which runs it itself with --write, the games are its
+// verification matches instead (match.js chunks, tag -c0, -c1, ... of one match):
+//   bun extra/variants/engine-book/pencil-ladder.js --dir extra/tools/out/tune-pencil/<tag>/verify
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -47,9 +50,15 @@ function add(dir, file, base) {
   const games = readFileSync(resolve(dir, file.replace(/\.json$/, ".pgn")), "utf8");
   pgn.push(games.replaceAll(`"${firstPlayer}"`, `"${first}"`).replaceAll(`"${secondPlayer}"`, `"${second}"`));
 }
-for (const t of ["a", "b", "c", "d"]) add(resolve(out, "pencil-tune"), `L10-c86-${t}.json`, "L10-c86");
-for (const file of readdirSync(pm2).filter((f) => /^[^_]+_[^_]+_s\d+-[ab]\.json$/.test(f)).sort()) {
-  add(pm2, file, file.replace(/-[ab]\.json$/, ""));
+const dirAt = process.argv.indexOf("--dir");
+if (dirAt !== -1) {
+  const dir = resolve(process.argv[dirAt + 1] ?? "");
+  for (const file of readdirSync(dir).filter((f) => /-c\d+\.json$/.test(f)).sort()) add(dir, file, file.replace(/-c\d+\.json$/, ""));
+} else {
+  for (const t of ["a", "b", "c", "d"]) add(resolve(out, "pencil-tune"), `L10-c86-${t}.json`, "L10-c86");
+  for (const file of readdirSync(pm2).filter((f) => /^[^_]+_[^_]+_s\d+-[ab]\.json$/.test(f)).sort()) {
+    add(pm2, file, file.replace(/-[ab]\.json$/, ""));
+  }
 }
 for (const level of levelOf.values()) {
   if (![...matches.values()].some((m) => m.first === level || m.second === level)) throw new Error(`no games for ${level}`);
