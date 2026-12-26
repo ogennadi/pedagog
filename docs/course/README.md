@@ -559,14 +559,14 @@ repeatable.
 
   ```
   { depth: 0, vision:  0, checkVision:  0 },  //  1
-  { depth: 2, vision: 97, checkVision: 50 },  //  2
-  { depth: 3, vision: 75, checkVision: 45 },  //  3
-  { depth: 3, vision: 80, checkVision: 50 },  //  4
-  { depth: 3, vision: 90, checkVision: 60 },  //  5
-  { depth: 3, vision: 95, checkVision: 65 },  //  6
-  { depth: 4, vision: 93, checkVision: 67 },  //  7
-  { depth: 5, vision: 90, checkVision: 70 },  //  8
-  { depth: 5, vision: 95, checkVision: 75 },  //  9
+  { depth: 3, vision: 76, checkVision: 65 },  //  2
+  { depth: 3, vision: 82, checkVision: 73 },  //  3
+  { depth: 3, vision: 87, checkVision: 81 },  //  4
+  { depth: 3, vision: 92, checkVision: 88 },  //  5
+  { depth: 4, vision: 89, checkVision: 83 },  //  6
+  { depth: 4, vision: 95, checkVision: 90 },  //  7
+  { depth: 5, vision: 90, checkVision: 85 },  //  8
+  { depth: 5, vision: 95, checkVision: 85 },  //  9
   { depth: 6, vision: 97, checkVision: 86 },  // 10
   ```
 

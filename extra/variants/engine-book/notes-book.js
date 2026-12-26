@@ -1028,7 +1028,8 @@ people. That cost 85&nbsp;Elo, and depth&nbsp;6 won it back. So each level uses 
 target rating.</li>
 </ul>
 <p>The visions began as the previous engine&rsquo;s, out of 1024, brought to 97ths. Pencil then tuned each level&rsquo;s
-vision against its target rating (<code>engine-pencil/TUNING.md</code>).</p>
+depth and visions in games against Maia-1100, Maia-1500 and Maia-1900 (${ref("ladderdata")},
+<code>engine-pencil/TUNING.md</code>). Levels 2&ndash;9 search 5 plies at most.</p>
 <style>table.knobs th.group { color: #111; border-bottom: 0.6pt solid #999; text-align: center; padding-right: 0.9em; }
 table.knobs .from { border-left: 0.6pt solid #999; padding-left: 0.9em; }</style>
 <table class="measure knobs">

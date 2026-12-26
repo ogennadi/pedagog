@@ -1,347 +1,2131 @@
 {
-  "maia": 1755,
+  "anchor": {
+    "maia-1900": 1755
+  },
   "concurrency": 14,
-  "links": [
+  "games": 18888,
+  "ratings": [
     {
-      "level": 10,
-      "opponent": "maia-1900",
-      "runs": [
-        {
-          "tag": "L10-c86-a",
-          "seed": 1,
-          "wins": 41,
-          "losses": 37,
-          "draws": 22,
-          "seconds": 414
-        },
-        {
-          "tag": "L10-c86-b",
-          "seed": 2,
-          "wins": 36,
-          "losses": 39,
-          "draws": 25,
-          "seconds": 406
-        },
-        {
-          "tag": "L10-c86-c",
-          "seed": 3,
-          "wins": 50,
-          "losses": 38,
-          "draws": 12,
-          "seconds": 433
-        },
-        {
-          "tag": "L10-c86-d",
-          "seed": 4,
-          "wins": 36,
-          "losses": 38,
-          "draws": 26,
-          "seconds": 401
-        }
+      "player": "L2",
+      "elo": 976,
+      "lo": 928,
+      "hi": 1022,
+      "games": 600
+    },
+    {
+      "player": "L3",
+      "elo": 1096,
+      "lo": 1056,
+      "hi": 1139,
+      "games": 748
+    },
+    {
+      "player": "L4",
+      "elo": 1200,
+      "lo": 1170,
+      "hi": 1231,
+      "games": 1848
+    },
+    {
+      "player": "L5",
+      "elo": 1304,
+      "lo": 1272,
+      "hi": 1334,
+      "games": 1824
+    },
+    {
+      "player": "L6",
+      "elo": 1412,
+      "lo": 1377,
+      "hi": 1441,
+      "games": 800
+    },
+    {
+      "player": "L7",
+      "elo": 1524,
+      "lo": 1503,
+      "hi": 1547,
+      "games": 2200
+    },
+    {
+      "player": "L8",
+      "elo": 1598,
+      "lo": 1574,
+      "hi": 1619,
+      "games": 1224
+    },
+    {
+      "player": "L9",
+      "elo": 1711,
+      "lo": 1695,
+      "hi": 1730,
+      "games": 2048
+    },
+    {
+      "player": "L10",
+      "elo": 1798,
+      "lo": 1781,
+      "hi": 1820,
+      "games": 824
+    },
+    {
+      "player": "3-78-67",
+      "elo": 1054,
+      "lo": 1003,
+      "hi": 1111,
+      "games": 424
+    },
+    {
+      "player": "3-80-70",
+      "elo": 1110,
+      "lo": 937,
+      "hi": 1241,
+      "games": 48
+    },
+    {
+      "player": "3-81-71",
+      "elo": 1063,
+      "lo": 1017,
+      "hi": 1104,
+      "games": 500
+    },
+    {
+      "player": "3-97-97",
+      "elo": 1407,
+      "lo": 1357,
+      "hi": 1456,
+      "games": 224
+    },
+    {
+      "player": "4-81-71",
+      "elo": 1272,
+      "lo": 1241,
+      "hi": 1303,
+      "games": 1300
+    },
+    {
+      "player": "4-85-75",
+      "elo": 1357,
+      "lo": 1330,
+      "hi": 1388,
+      "games": 1524
+    },
+    {
+      "player": "4-87-78",
+      "elo": 1389,
+      "lo": 1361,
+      "hi": 1416,
+      "games": 1700
+    },
+    {
+      "player": "4-88-80",
+      "elo": 1385,
+      "lo": 1353,
+      "hi": 1422,
+      "games": 800
+    },
+    {
+      "player": "4-89-80",
+      "elo": 1387,
+      "lo": 1354,
+      "hi": 1416,
+      "games": 900
+    },
+    {
+      "player": "4-90-84",
+      "elo": 1409,
+      "lo": 1378,
+      "hi": 1442,
+      "games": 800
+    },
+    {
+      "player": "4-91-85",
+      "elo": 1485,
+      "lo": 1461,
+      "hi": 1509,
+      "games": 2024
+    },
+    {
+      "player": "4-93-88",
+      "elo": 1457,
+      "lo": 1416,
+      "hi": 1499,
+      "games": 348
+    },
+    {
+      "player": "4-97-97",
+      "elo": 1572,
+      "lo": 1531,
+      "hi": 1615,
+      "games": 300
+    },
+    {
+      "player": "5-90-80",
+      "elo": 1559,
+      "lo": 1531,
+      "hi": 1581,
+      "games": 1700
+    },
+    {
+      "player": "5-90-90",
+      "elo": 1641,
+      "lo": 1611,
+      "hi": 1667,
+      "games": 800
+    },
+    {
+      "player": "5-91-78",
+      "elo": 1658,
+      "lo": 1623,
+      "hi": 1692,
+      "games": 400
+    },
+    {
+      "player": "5-91-80",
+      "elo": 1660,
+      "lo": 1633,
+      "hi": 1686,
+      "games": 700
+    },
+    {
+      "player": "5-91-81",
+      "elo": 1662,
+      "lo": 1629,
+      "hi": 1704,
+      "games": 324
+    },
+    {
+      "player": "5-92-80",
+      "elo": 1674,
+      "lo": 1643,
+      "hi": 1704,
+      "games": 500
+    },
+    {
+      "player": "5-93-82",
+      "elo": 1676,
+      "lo": 1642,
+      "hi": 1712,
+      "games": 400
+    },
+    {
+      "player": "5-94-80",
+      "elo": 1674,
+      "lo": 1647,
+      "hi": 1700,
+      "games": 600
+    },
+    {
+      "player": "5-97-80",
+      "elo": 1657,
+      "lo": 1632,
+      "hi": 1680,
+      "games": 1124
+    },
+    {
+      "player": "5-97-86",
+      "elo": 1699,
+      "lo": 1636,
+      "hi": 1771,
+      "games": 100
+    },
+    {
+      "player": "5-97-97",
+      "elo": 1811,
+      "lo": 1769,
+      "hi": 1852,
+      "games": 300
+    },
+    {
+      "player": "maia-1100",
+      "elo": 1497,
+      "lo": 1472,
+      "hi": 1523,
+      "games": 2320
+    },
+    {
+      "player": "maia-1500",
+      "elo": 1640,
+      "lo": 1618,
+      "hi": 1661,
+      "games": 2600
+    },
+    {
+      "player": "maia-1900",
+      "elo": 1755,
+      "lo": 1755,
+      "hi": 1755,
+      "games": 2900
+    }
+  ],
+  "gaps": [
+    {
+      "from": "L2",
+      "to": "L3",
+      "fitted": 121,
+      "lo": 86,
+      "hi": 157,
+      "direct": 131,
+      "h2hGames": 200
+    },
+    {
+      "from": "L3",
+      "to": "L4",
+      "fitted": 103,
+      "lo": 68,
+      "hi": 133,
+      "direct": 91,
+      "h2hGames": 200
+    },
+    {
+      "from": "L4",
+      "to": "L5",
+      "fitted": 104,
+      "lo": 79,
+      "hi": 132,
+      "direct": 100,
+      "h2hGames": 300
+    },
+    {
+      "from": "L5",
+      "to": "L6",
+      "fitted": 108,
+      "lo": 82,
+      "hi": 138,
+      "direct": 117,
+      "h2hGames": 200
+    },
+    {
+      "from": "L6",
+      "to": "L7",
+      "fitted": 113,
+      "lo": 87,
+      "hi": 137,
+      "direct": 168,
+      "h2hGames": 200
+    },
+    {
+      "from": "L7",
+      "to": "L8",
+      "fitted": 73,
+      "lo": 52,
+      "hi": 99,
+      "direct": 64,
+      "h2hGames": 400
+    },
+    {
+      "from": "L8",
+      "to": "L9",
+      "fitted": 113,
+      "lo": 90,
+      "hi": 141,
+      "direct": 112,
+      "h2hGames": 224
+    },
+    {
+      "from": "L9",
+      "to": "L10",
+      "fitted": 87,
+      "lo": 66,
+      "hi": 112,
+      "direct": 160,
+      "h2hGames": 100
+    }
+  ],
+  "settings": {
+    "L2": "3-76-65",
+    "L3": "3-82-73",
+    "L4": "3-87-81",
+    "L5": "3-92-88",
+    "L6": "4-89-83",
+    "L7": "4-95-90",
+    "L8": "5-90-85",
+    "L9": "5-95-85",
+    "L10": "6-97-86"
+  },
+  "matches": [
+    {
+      "first": "L10",
+      "second": "maia-1900",
+      "wins": 163,
+      "losses": 152,
+      "draws": 85,
+      "seconds": 1654,
+      "seed": 1,
+      "tags": [
+        "L10-c86-a",
+        "L10-c86-b",
+        "L10-c86-c",
+        "L10-c86-d"
       ]
     },
     {
-      "level": 9,
-      "opponent": "L10",
-      "runs": [
-        {
-          "tag": "L9-L10-a",
-          "seed": 1,
-          "wins": 6,
-          "losses": 89,
-          "draws": 5,
-          "seconds": 1081
-        },
-        {
-          "tag": "L9-L10-b",
-          "seed": 2,
-          "wins": 2,
-          "losses": 95,
-          "draws": 3,
-          "seconds": 662
-        },
-        {
-          "tag": "L9-L10-c",
-          "seed": 3,
-          "wins": 5,
-          "losses": 91,
-          "draws": 4,
-          "seconds": 524
-        },
-        {
-          "tag": "L9-L10-d",
-          "seed": 4,
-          "wins": 4,
-          "losses": 92,
-          "draws": 4,
-          "seconds": 509
-        }
+      "first": "L2",
+      "second": "3-78-67",
+      "wins": 41,
+      "losses": 58,
+      "draws": 1,
+      "seconds": 9,
+      "seed": 112,
+      "tags": [
+        "3-76-65_3-78-67_s112-a",
+        "3-76-65_3-78-67_s112-b"
       ]
     },
     {
-      "level": 8,
-      "opponent": "L9",
-      "runs": [
-        {
-          "tag": "L8-L9-a",
-          "seed": 1,
-          "wins": 18,
-          "losses": 78,
-          "draws": 4,
-          "seconds": 148
-        },
-        {
-          "tag": "L8-L9-b",
-          "seed": 2,
-          "wins": 22,
-          "losses": 73,
-          "draws": 5,
-          "seconds": 144
-        },
-        {
-          "tag": "L8-L9-c",
-          "seed": 3,
-          "wins": 25,
-          "losses": 69,
-          "draws": 6,
-          "seconds": 160
-        },
-        {
-          "tag": "L8-L9-d",
-          "seed": 4,
-          "wins": 16,
-          "losses": 80,
-          "draws": 4,
-          "seconds": 131
-        }
+      "first": "L2",
+      "second": "3-81-71",
+      "wins": 38,
+      "losses": 61,
+      "draws": 1,
+      "seconds": 10,
+      "seed": 33,
+      "tags": [
+        "3-76-65_3-81-71_s33-a",
+        "3-76-65_3-81-71_s33-b"
       ]
     },
     {
-      "level": 7,
-      "opponent": "L8",
-      "runs": [
-        {
-          "tag": "L7-L8-a",
-          "seed": 1,
-          "wins": 19,
-          "losses": 78,
-          "draws": 3,
-          "seconds": 85
-        },
-        {
-          "tag": "L7-L8-b",
-          "seed": 2,
-          "wins": 15,
-          "losses": 81,
-          "draws": 4,
-          "seconds": 73
-        },
-        {
-          "tag": "L7-L8-c",
-          "seed": 3,
-          "wins": 34,
-          "losses": 62,
-          "draws": 4,
-          "seconds": 74
-        },
-        {
-          "tag": "L7-L8-d",
-          "seed": 4,
-          "wins": 17,
-          "losses": 81,
-          "draws": 2,
-          "seconds": 70
-        }
+      "first": "L2",
+      "second": "L3",
+      "wins": 64,
+      "losses": 136,
+      "draws": 0,
+      "seconds": 12,
+      "seed": 97,
+      "tags": [
+        "3-76-65_3-82-73_s97-a",
+        "3-76-65_3-82-73_s97-b"
       ]
     },
     {
-      "level": 6,
-      "opponent": "L7",
-      "runs": [
-        {
-          "tag": "L6-L7-a",
-          "seed": 1,
-          "wins": 9,
-          "losses": 87,
-          "draws": 4,
-          "seconds": 25
-        },
-        {
-          "tag": "L6-L7-b",
-          "seed": 2,
-          "wins": 9,
-          "losses": 86,
-          "draws": 5,
-          "seconds": 15
-        },
-        {
-          "tag": "L6-L7-c",
-          "seed": 3,
-          "wins": 9,
-          "losses": 89,
-          "draws": 2,
-          "seconds": 15
-        },
-        {
-          "tag": "L6-L7-d",
-          "seed": 4,
-          "wins": 9,
-          "losses": 82,
-          "draws": 9,
-          "seconds": 16
-        }
+      "first": "L2",
+      "second": "L4",
+      "wins": 22,
+      "losses": 77,
+      "draws": 1,
+      "seconds": 9,
+      "seed": 39,
+      "tags": [
+        "3-76-65_3-87-81_s39-a",
+        "3-76-65_3-87-81_s39-b"
       ]
     },
     {
-      "level": 5,
-      "opponent": "L6",
-      "runs": [
-        {
-          "tag": "L5-L6-a",
-          "seed": 1,
-          "wins": 35,
-          "losses": 60,
-          "draws": 5,
-          "seconds": 7
-        },
-        {
-          "tag": "L5-L6-b",
-          "seed": 2,
-          "wins": 25,
-          "losses": 73,
-          "draws": 2,
-          "seconds": 7
-        },
-        {
-          "tag": "L5-L6-c",
-          "seed": 3,
-          "wins": 28,
-          "losses": 70,
-          "draws": 2,
-          "seconds": 7
-        },
-        {
-          "tag": "L5-L6-d",
-          "seed": 4,
-          "wins": 31,
-          "losses": 67,
-          "draws": 2,
-          "seconds": 7
-        }
+      "first": "L2",
+      "second": "L4",
+      "wins": 19,
+      "losses": 80,
+      "draws": 1,
+      "seconds": 9,
+      "seed": 98,
+      "tags": [
+        "3-76-65_3-87-81_s98-a",
+        "3-76-65_3-87-81_s98-b"
       ]
     },
     {
-      "level": 4,
-      "opponent": "L5",
-      "runs": [
-        {
-          "tag": "L4-L5-a",
-          "seed": 1,
-          "wins": 15,
-          "losses": 84,
-          "draws": 1,
-          "seconds": 7
-        },
-        {
-          "tag": "L4-L5-b",
-          "seed": 2,
-          "wins": 14,
-          "losses": 81,
-          "draws": 5,
-          "seconds": 7
-        },
-        {
-          "tag": "L4-L5-c",
-          "seed": 3,
-          "wins": 23,
-          "losses": 75,
-          "draws": 2,
-          "seconds": 7
-        },
-        {
-          "tag": "L4-L5-d",
-          "seed": 4,
-          "wins": 20,
-          "losses": 79,
-          "draws": 1,
-          "seconds": 7
-        }
+      "first": "3-78-67",
+      "second": "L3",
+      "wins": 90,
+      "losses": 106,
+      "draws": 4,
+      "seconds": 12,
+      "seed": 111,
+      "tags": [
+        "3-78-67_3-82-73_s111-a",
+        "3-78-67_3-82-73_s111-b"
       ]
     },
     {
-      "level": 3,
-      "opponent": "L4",
-      "runs": [
-        {
-          "tag": "L3-L4-a",
-          "seed": 1,
-          "wins": 20,
-          "losses": 77,
-          "draws": 3,
-          "seconds": 7
-        },
-        {
-          "tag": "L3-L4-b",
-          "seed": 2,
-          "wins": 23,
-          "losses": 73,
-          "draws": 4,
-          "seconds": 7
-        },
-        {
-          "tag": "L3-L4-c",
-          "seed": 3,
-          "wins": 19,
-          "losses": 80,
-          "draws": 1,
-          "seconds": 7
-        },
-        {
-          "tag": "L3-L4-d",
-          "seed": 4,
-          "wins": 28,
-          "losses": 68,
-          "draws": 4,
-          "seconds": 7
-        }
+      "first": "3-78-67",
+      "second": "L4",
+      "wins": 27,
+      "losses": 71,
+      "draws": 2,
+      "seconds": 10,
+      "seed": 113,
+      "tags": [
+        "3-78-67_3-87-81_s113-a",
+        "3-78-67_3-87-81_s113-b"
       ]
     },
     {
-      "level": 2,
-      "opponent": "L3",
-      "runs": [
-        {
-          "tag": "L2-L3-a",
-          "seed": 1,
-          "wins": 48,
-          "losses": 52,
-          "draws": 0,
-          "seconds": 5
-        },
-        {
-          "tag": "L2-L3-b",
-          "seed": 2,
-          "wins": 33,
-          "losses": 63,
-          "draws": 4,
-          "seconds": 6
-        },
-        {
-          "tag": "L2-L3-c",
-          "seed": 3,
-          "wins": 46,
-          "losses": 53,
-          "draws": 1,
-          "seconds": 5
-        },
-        {
-          "tag": "L2-L3-d",
-          "seed": 4,
-          "wins": 45,
-          "losses": 54,
-          "draws": 1,
-          "seconds": 5
-        }
+      "first": "3-78-67",
+      "second": "maia-1100",
+      "wins": 1,
+      "losses": 21,
+      "draws": 2,
+      "seconds": 3,
+      "seed": 109,
+      "tags": [
+        "3-78-67_maia-1100_s109-a"
+      ]
+    },
+    {
+      "first": "3-80-70",
+      "second": "3-97-97",
+      "wins": 3,
+      "losses": 20,
+      "draws": 1,
+      "seconds": 4,
+      "seed": 12,
+      "tags": [
+        "3-80-70_3-97-97_s12-a"
+      ]
+    },
+    {
+      "first": "3-80-70",
+      "second": "maia-1100",
+      "wins": 1,
+      "losses": 20,
+      "draws": 3,
+      "seconds": 4,
+      "seed": 7,
+      "tags": [
+        "3-80-70_maia-1100_s7-a"
+      ]
+    },
+    {
+      "first": "3-81-71",
+      "second": "L4",
+      "wins": 27,
+      "losses": 71,
+      "draws": 2,
+      "seconds": 11,
+      "seed": 32,
+      "tags": [
+        "3-81-71_3-87-81_s32-a",
+        "3-81-71_3-87-81_s32-b"
+      ]
+    },
+    {
+      "first": "3-81-71",
+      "second": "4-81-71",
+      "wins": 19,
+      "losses": 80,
+      "draws": 1,
+      "seconds": 16,
+      "seed": 58,
+      "tags": [
+        "3-81-71_4-81-71_s58-a",
+        "3-81-71_4-81-71_s58-b"
+      ]
+    },
+    {
+      "first": "3-81-71",
+      "second": "4-85-75",
+      "wins": 14,
+      "losses": 85,
+      "draws": 1,
+      "seconds": 12,
+      "seed": 38,
+      "tags": [
+        "3-81-71_4-85-75_s38-a",
+        "3-81-71_4-85-75_s38-b"
+      ]
+    },
+    {
+      "first": "3-81-71",
+      "second": "maia-1100",
+      "wins": 9,
+      "losses": 77,
+      "draws": 14,
+      "seconds": 9,
+      "seed": 26,
+      "tags": [
+        "3-81-71_maia-1100_s26-a",
+        "3-81-71_maia-1100_s26-b"
+      ]
+    },
+    {
+      "first": "L3",
+      "second": "L4",
+      "wins": 74,
+      "losses": 125,
+      "draws": 1,
+      "seconds": 12,
+      "seed": 70,
+      "tags": [
+        "3-82-73_3-87-81_s70-a",
+        "3-82-73_3-87-81_s70-b"
+      ]
+    },
+    {
+      "first": "L3",
+      "second": "L5",
+      "wins": 3,
+      "losses": 21,
+      "draws": 0,
+      "seconds": 8,
+      "seed": 92,
+      "tags": [
+        "3-82-73_3-92-88_s92-a"
+      ]
+    },
+    {
+      "first": "L3",
+      "second": "4-81-71",
+      "wins": 25,
+      "losses": 72,
+      "draws": 3,
+      "seconds": 13,
+      "seed": 77,
+      "tags": [
+        "3-82-73_4-81-71_s77-a",
+        "3-82-73_4-81-71_s77-b"
+      ]
+    },
+    {
+      "first": "L3",
+      "second": "maia-1100",
+      "wins": 1,
+      "losses": 20,
+      "draws": 3,
+      "seconds": 4,
+      "seed": 68,
+      "tags": [
+        "3-82-73_maia-1100_s68-a"
+      ]
+    },
+    {
+      "first": "L4",
+      "second": "L5",
+      "wins": 35,
+      "losses": 64,
+      "draws": 1,
+      "seconds": 11,
+      "seed": 53,
+      "tags": [
+        "3-87-81_3-92-88_s53-a",
+        "3-87-81_3-92-88_s53-b"
+      ]
+    },
+    {
+      "first": "L4",
+      "second": "L5",
+      "wins": 71,
+      "losses": 126,
+      "draws": 3,
+      "seconds": 25,
+      "seed": 88,
+      "tags": [
+        "3-87-81_3-92-88_s88-a",
+        "3-87-81_3-92-88_s88-b"
+      ]
+    },
+    {
+      "first": "L4",
+      "second": "4-81-71",
+      "wins": 38,
+      "losses": 59,
+      "draws": 3,
+      "seconds": 14,
+      "seed": 52,
+      "tags": [
+        "3-87-81_4-81-71_s52-a",
+        "3-87-81_4-81-71_s52-b"
+      ]
+    },
+    {
+      "first": "L4",
+      "second": "4-81-71",
+      "wins": 78,
+      "losses": 117,
+      "draws": 5,
+      "seconds": 19,
+      "seed": 71,
+      "tags": [
+        "3-87-81_4-81-71_s71-a",
+        "3-87-81_4-81-71_s71-b"
+      ]
+    },
+    {
+      "first": "L4",
+      "second": "4-85-75",
+      "wins": 21,
+      "losses": 74,
+      "draws": 5,
+      "seconds": 16,
+      "seed": 31,
+      "tags": [
+        "3-87-81_4-85-75_s31-a",
+        "3-87-81_4-85-75_s31-b"
+      ]
+    },
+    {
+      "first": "L4",
+      "second": "4-85-75",
+      "wins": 28,
+      "losses": 71,
+      "draws": 1,
+      "seconds": 16,
+      "seed": 78,
+      "tags": [
+        "3-87-81_4-85-75_s78-a",
+        "3-87-81_4-85-75_s78-b"
+      ]
+    },
+    {
+      "first": "L4",
+      "second": "4-87-78",
+      "wins": 21,
+      "losses": 77,
+      "draws": 2,
+      "seconds": 18,
+      "seed": 57,
+      "tags": [
+        "3-87-81_4-87-78_s57-a",
+        "3-87-81_4-87-78_s57-b"
+      ]
+    },
+    {
+      "first": "L4",
+      "second": "4-87-78",
+      "wins": 24,
+      "losses": 74,
+      "draws": 2,
+      "seconds": 17,
+      "seed": 90,
+      "tags": [
+        "3-87-81_4-87-78_s90-a",
+        "3-87-81_4-87-78_s90-b"
+      ]
+    },
+    {
+      "first": "L4",
+      "second": "4-91-85",
+      "wins": 2,
+      "losses": 21,
+      "draws": 1,
+      "seconds": 6,
+      "seed": 37,
+      "tags": [
+        "3-87-81_4-91-85_s37-a"
+      ]
+    },
+    {
+      "first": "L4",
+      "second": "maia-1100",
+      "wins": 2,
+      "losses": 19,
+      "draws": 3,
+      "seconds": 4,
+      "seed": 25,
+      "tags": [
+        "3-87-81_maia-1100_s25-a"
+      ]
+    },
+    {
+      "first": "L4",
+      "second": "maia-1100",
+      "wins": 21,
+      "losses": 153,
+      "draws": 26,
+      "seconds": 11,
+      "seed": 67,
+      "tags": [
+        "3-87-81_maia-1100_s67-a",
+        "3-87-81_maia-1100_s67-b"
+      ]
+    },
+    {
+      "first": "L5",
+      "second": "4-87-78",
+      "wins": 35,
+      "losses": 60,
+      "draws": 5,
+      "seconds": 16,
+      "seed": 51,
+      "tags": [
+        "3-92-88_4-87-78_s51-a",
+        "3-92-88_4-87-78_s51-b"
+      ]
+    },
+    {
+      "first": "L5",
+      "second": "4-87-78",
+      "wins": 65,
+      "losses": 128,
+      "draws": 7,
+      "seconds": 50,
+      "seed": 87,
+      "tags": [
+        "3-92-88_4-87-78_s87-a",
+        "3-92-88_4-87-78_s87-b"
+      ]
+    },
+    {
+      "first": "L5",
+      "second": "4-88-80",
+      "wins": 72,
+      "losses": 124,
+      "draws": 4,
+      "seconds": 26,
+      "seed": 118,
+      "tags": [
+        "3-92-88_4-88-80_s118-a",
+        "3-92-88_4-88-80_s118-b"
+      ]
+    },
+    {
+      "first": "L5",
+      "second": "4-89-80",
+      "wins": 75,
+      "losses": 121,
+      "draws": 4,
+      "seconds": 25,
+      "seed": 115,
+      "tags": [
+        "3-92-88_4-89-80_s115-a",
+        "3-92-88_4-89-80_s115-b"
+      ]
+    },
+    {
+      "first": "L5",
+      "second": "L6",
+      "wins": 62,
+      "losses": 127,
+      "draws": 11,
+      "seconds": 27,
+      "seed": 139,
+      "tags": [
+        "3-92-88_4-89-83_s139-a",
+        "3-92-88_4-89-83_s139-b"
+      ]
+    },
+    {
+      "first": "L5",
+      "second": "4-90-84",
+      "wins": 64,
+      "losses": 123,
+      "draws": 13,
+      "seconds": 28,
+      "seed": 140,
+      "tags": [
+        "3-92-88_4-90-84_s140-a",
+        "3-92-88_4-90-84_s140-b"
+      ]
+    },
+    {
+      "first": "L5",
+      "second": "4-91-85",
+      "wins": 23,
+      "losses": 72,
+      "draws": 5,
+      "seconds": 38,
+      "seed": 93,
+      "tags": [
+        "3-92-88_4-91-85_s93-a",
+        "3-92-88_4-91-85_s93-b"
+      ]
+    },
+    {
+      "first": "L5",
+      "second": "maia-1100",
+      "wins": 24,
+      "losses": 64,
+      "draws": 12,
+      "seconds": 10,
+      "seed": 46,
+      "tags": [
+        "3-92-88_maia-1100_s46-a",
+        "3-92-88_maia-1100_s46-b"
+      ]
+    },
+    {
+      "first": "L5",
+      "second": "maia-1100",
+      "wins": 38,
+      "losses": 125,
+      "draws": 37,
+      "seconds": 20,
+      "seed": 86,
+      "tags": [
+        "3-92-88_maia-1100_s86-a",
+        "3-92-88_maia-1100_s86-b"
+      ]
+    },
+    {
+      "first": "3-97-97",
+      "second": "4-85-75",
+      "wins": 53,
+      "losses": 43,
+      "draws": 4,
+      "seconds": 19,
+      "seed": 11,
+      "tags": [
+        "3-97-97_4-85-75_s11-a",
+        "3-97-97_4-85-75_s11-b"
+      ]
+    },
+    {
+      "first": "3-97-97",
+      "second": "maia-1100",
+      "wins": 31,
+      "losses": 53,
+      "draws": 16,
+      "seconds": 12,
+      "seed": 6,
+      "tags": [
+        "3-97-97_maia-1100_s6-a",
+        "3-97-97_maia-1100_s6-b"
+      ]
+    },
+    {
+      "first": "4-81-71",
+      "second": "4-85-75",
+      "wins": 57,
+      "losses": 118,
+      "draws": 25,
+      "seconds": 31,
+      "seed": 72,
+      "tags": [
+        "4-81-71_4-85-75_s72-a",
+        "4-81-71_4-85-75_s72-b"
+      ]
+    },
+    {
+      "first": "4-81-71",
+      "second": "4-87-78",
+      "wins": 28,
+      "losses": 60,
+      "draws": 12,
+      "seconds": 23,
+      "seed": 50,
+      "tags": [
+        "4-81-71_4-87-78_s50-a",
+        "4-81-71_4-87-78_s50-b"
+      ]
+    },
+    {
+      "first": "4-81-71",
+      "second": "4-91-85",
+      "wins": 14,
+      "losses": 75,
+      "draws": 11,
+      "seconds": 24,
+      "seed": 79,
+      "tags": [
+        "4-81-71_4-91-85_s79-a",
+        "4-81-71_4-91-85_s79-b"
+      ]
+    },
+    {
+      "first": "4-81-71",
+      "second": "4-93-88",
+      "wins": 17,
+      "losses": 65,
+      "draws": 18,
+      "seconds": 22,
+      "seed": 56,
+      "tags": [
+        "4-81-71_4-93-88_s56-a",
+        "4-81-71_4-93-88_s56-b"
+      ]
+    },
+    {
+      "first": "4-81-71",
+      "second": "maia-1100",
+      "wins": 11,
+      "losses": 68,
+      "draws": 21,
+      "seconds": 14,
+      "seed": 45,
+      "tags": [
+        "4-81-71_maia-1100_s45-a",
+        "4-81-71_maia-1100_s45-b"
+      ]
+    },
+    {
+      "first": "4-81-71",
+      "second": "maia-1100",
+      "wins": 37,
+      "losses": 141,
+      "draws": 22,
+      "seconds": 17,
+      "seed": 66,
+      "tags": [
+        "4-81-71_maia-1100_s66-a",
+        "4-81-71_maia-1100_s66-b"
+      ]
+    },
+    {
+      "first": "4-85-75",
+      "second": "4-91-85",
+      "wins": 21,
+      "losses": 58,
+      "draws": 21,
+      "seconds": 23,
+      "seed": 30,
+      "tags": [
+        "4-85-75_4-91-85_s30-a",
+        "4-85-75_4-91-85_s30-b"
+      ]
+    },
+    {
+      "first": "4-85-75",
+      "second": "4-91-85",
+      "wins": 36,
+      "losses": 130,
+      "draws": 34,
+      "seconds": 37,
+      "seed": 73,
+      "tags": [
+        "4-85-75_4-91-85_s73-a",
+        "4-85-75_4-91-85_s73-b"
+      ]
+    },
+    {
+      "first": "4-85-75",
+      "second": "4-97-97",
+      "wins": 14,
+      "losses": 66,
+      "draws": 20,
+      "seconds": 21,
+      "seed": 10,
+      "tags": [
+        "4-85-75_4-97-97_s10-a",
+        "4-85-75_4-97-97_s10-b"
+      ]
+    },
+    {
+      "first": "4-85-75",
+      "second": "5-90-80",
+      "wins": 23,
+      "losses": 76,
+      "draws": 1,
+      "seconds": 64,
+      "seed": 36,
+      "tags": [
+        "4-85-75_5-90-80_s36-a",
+        "4-85-75_5-90-80_s36-b"
+      ]
+    },
+    {
+      "first": "4-85-75",
+      "second": "5-90-80",
+      "wins": 19,
+      "losses": 76,
+      "draws": 5,
+      "seconds": 104,
+      "seed": 80,
+      "tags": [
+        "4-85-75_5-90-80_s80-a",
+        "4-85-75_5-90-80_s80-b"
+      ]
+    },
+    {
+      "first": "4-85-75",
+      "second": "maia-1100",
+      "wins": 25,
+      "losses": 49,
+      "draws": 26,
+      "seconds": 14,
+      "seed": 24,
+      "tags": [
+        "4-85-75_maia-1100_s24-a",
+        "4-85-75_maia-1100_s24-b"
+      ]
+    },
+    {
+      "first": "4-85-75",
+      "second": "maia-1100",
+      "wins": 2,
+      "losses": 20,
+      "draws": 2,
+      "seconds": 5,
+      "seed": 5,
+      "tags": [
+        "4-85-75_maia-1100_s5-a"
+      ]
+    },
+    {
+      "first": "4-85-75",
+      "second": "maia-1100",
+      "wins": 39,
+      "losses": 124,
+      "draws": 37,
+      "seconds": 19,
+      "seed": 65,
+      "tags": [
+        "4-85-75_maia-1100_s65-a",
+        "4-85-75_maia-1100_s65-b"
+      ]
+    },
+    {
+      "first": "4-87-78",
+      "second": "4-89-80",
+      "wins": 44,
+      "losses": 39,
+      "draws": 17,
+      "seconds": 23,
+      "seed": 116,
+      "tags": [
+        "4-87-78_4-89-80_s116-a",
+        "4-87-78_4-89-80_s116-b"
+      ]
+    },
+    {
+      "first": "4-87-78",
+      "second": "4-91-85",
+      "wins": 55,
+      "losses": 104,
+      "draws": 41,
+      "seconds": 109,
+      "seed": 89,
+      "tags": [
+        "4-87-78_4-91-85_s89-a",
+        "4-87-78_4-91-85_s89-b"
+      ]
+    },
+    {
+      "first": "4-87-78",
+      "second": "4-93-88",
+      "wins": 28,
+      "losses": 52,
+      "draws": 20,
+      "seconds": 26,
+      "seed": 49,
+      "tags": [
+        "4-87-78_4-93-88_s49-a",
+        "4-87-78_4-93-88_s49-b"
+      ]
+    },
+    {
+      "first": "4-87-78",
+      "second": "5-90-80",
+      "wins": 28,
+      "losses": 71,
+      "draws": 1,
+      "seconds": 98,
+      "seed": 91,
+      "tags": [
+        "4-87-78_5-90-80_s91-a",
+        "4-87-78_5-90-80_s91-b"
+      ]
+    },
+    {
+      "first": "4-87-78",
+      "second": "5-91-81",
+      "wins": 10,
+      "losses": 89,
+      "draws": 1,
+      "seconds": 69,
+      "seed": 55,
+      "tags": [
+        "4-87-78_5-91-81_s55-a",
+        "4-87-78_5-91-81_s55-b"
+      ]
+    },
+    {
+      "first": "4-87-78",
+      "second": "maia-1100",
+      "wins": 35,
+      "losses": 128,
+      "draws": 37,
+      "seconds": 31,
+      "seed": 85,
+      "tags": [
+        "4-87-78_maia-1100_s85-a",
+        "4-87-78_maia-1100_s85-b"
+      ]
+    },
+    {
+      "first": "4-87-78",
+      "second": "maia-1500",
+      "wins": 20,
+      "losses": 63,
+      "draws": 17,
+      "seconds": 13,
+      "seed": 44,
+      "tags": [
+        "4-87-78_maia-1500_s44-a",
+        "4-87-78_maia-1500_s44-b"
+      ]
+    },
+    {
+      "first": "4-87-78",
+      "second": "maia-1500",
+      "wins": 17,
+      "losses": 146,
+      "draws": 37,
+      "seconds": 36,
+      "seed": 84,
+      "tags": [
+        "4-87-78_maia-1500_s84-a",
+        "4-87-78_maia-1500_s84-b"
+      ]
+    },
+    {
+      "first": "4-88-80",
+      "second": "4-89-80",
+      "wins": 43,
+      "losses": 45,
+      "draws": 12,
+      "seconds": 21,
+      "seed": 130,
+      "tags": [
+        "4-88-80_4-89-80_s130-a",
+        "4-88-80_4-89-80_s130-b"
+      ]
+    },
+    {
+      "first": "4-88-80",
+      "second": "L7",
+      "wins": 14,
+      "losses": 65,
+      "draws": 21,
+      "seconds": 23,
+      "seed": 117,
+      "tags": [
+        "4-88-80_4-95-90_s117-a",
+        "4-88-80_4-95-90_s117-b"
+      ]
+    },
+    {
+      "first": "4-88-80",
+      "second": "maia-1100",
+      "wins": 42,
+      "losses": 119,
+      "draws": 39,
+      "seconds": 21,
+      "seed": 129,
+      "tags": [
+        "4-88-80_maia-1100_s129-a",
+        "4-88-80_maia-1100_s129-b"
+      ]
+    },
+    {
+      "first": "4-88-80",
+      "second": "maia-1500",
+      "wins": 28,
+      "losses": 132,
+      "draws": 40,
+      "seconds": 22,
+      "seed": 107,
+      "tags": [
+        "4-88-80_maia-1500_s107-a",
+        "4-88-80_maia-1500_s107-b"
+      ]
+    },
+    {
+      "first": "4-89-80",
+      "second": "L7",
+      "wins": 47,
+      "losses": 115,
+      "draws": 38,
+      "seconds": 35,
+      "seed": 114,
+      "tags": [
+        "4-89-80_4-95-90_s114-a",
+        "4-89-80_4-95-90_s114-b"
+      ]
+    },
+    {
+      "first": "4-89-80",
+      "second": "maia-1100",
+      "wins": 19,
+      "losses": 58,
+      "draws": 23,
+      "seconds": 14,
+      "seed": 108,
+      "tags": [
+        "4-89-80_maia-1100_s108-a",
+        "4-89-80_maia-1100_s108-b"
+      ]
+    },
+    {
+      "first": "4-89-80",
+      "second": "maia-1500",
+      "wins": 19,
+      "losses": 140,
+      "draws": 41,
+      "seconds": 20,
+      "seed": 106,
+      "tags": [
+        "4-89-80_maia-1500_s106-a",
+        "4-89-80_maia-1500_s106-b"
+      ]
+    },
+    {
+      "first": "L6",
+      "second": "L7",
+      "wins": 36,
+      "losses": 126,
+      "draws": 38,
+      "seconds": 38,
+      "seed": 141,
+      "tags": [
+        "4-89-83_4-95-90_s141-a",
+        "4-89-83_4-95-90_s141-b"
+      ]
+    },
+    {
+      "first": "L6",
+      "second": "maia-1100",
+      "wins": 54,
+      "losses": 93,
+      "draws": 53,
+      "seconds": 22,
+      "seed": 135,
+      "tags": [
+        "4-89-83_maia-1100_s135-a",
+        "4-89-83_maia-1100_s135-b"
+      ]
+    },
+    {
+      "first": "L6",
+      "second": "maia-1500",
+      "wins": 31,
+      "losses": 134,
+      "draws": 35,
+      "seconds": 20,
+      "seed": 137,
+      "tags": [
+        "4-89-83_maia-1500_s137-a",
+        "4-89-83_maia-1500_s137-b"
+      ]
+    },
+    {
+      "first": "4-90-84",
+      "second": "L7",
+      "wins": 43,
+      "losses": 103,
+      "draws": 54,
+      "seconds": 36,
+      "seed": 142,
+      "tags": [
+        "4-90-84_4-95-90_s142-a",
+        "4-90-84_4-95-90_s142-b"
+      ]
+    },
+    {
+      "first": "4-90-84",
+      "second": "maia-1100",
+      "wins": 53,
+      "losses": 114,
+      "draws": 33,
+      "seconds": 21,
+      "seed": 136,
+      "tags": [
+        "4-90-84_maia-1100_s136-a",
+        "4-90-84_maia-1100_s136-b"
+      ]
+    },
+    {
+      "first": "4-90-84",
+      "second": "maia-1500",
+      "wins": 29,
+      "losses": 139,
+      "draws": 32,
+      "seconds": 20,
+      "seed": 138,
+      "tags": [
+        "4-90-84_maia-1500_s138-a",
+        "4-90-84_maia-1500_s138-b"
+      ]
+    },
+    {
+      "first": "4-91-85",
+      "second": "L7",
+      "wins": 69,
+      "losses": 87,
+      "draws": 44,
+      "seconds": 36,
+      "seed": 101,
+      "tags": [
+        "4-91-85_4-95-90_s101-a",
+        "4-91-85_4-95-90_s101-b"
+      ]
+    },
+    {
+      "first": "4-91-85",
+      "second": "5-90-80",
+      "wins": 37,
+      "losses": 57,
+      "draws": 6,
+      "seconds": 80,
+      "seed": 29,
+      "tags": [
+        "4-91-85_5-90-80_s29-a",
+        "4-91-85_5-90-80_s29-b"
+      ]
+    },
+    {
+      "first": "4-91-85",
+      "second": "5-90-80",
+      "wins": 84,
+      "losses": 114,
+      "draws": 2,
+      "seconds": 137,
+      "seed": 74,
+      "tags": [
+        "4-91-85_5-90-80_s74-a",
+        "4-91-85_5-90-80_s74-b"
+      ]
+    },
+    {
+      "first": "4-91-85",
+      "second": "5-92-80",
+      "wins": 24,
+      "losses": 72,
+      "draws": 4,
+      "seconds": 80,
+      "seed": 100,
+      "tags": [
+        "4-91-85_5-92-80_s100-a",
+        "4-91-85_5-92-80_s100-b"
+      ]
+    },
+    {
+      "first": "4-91-85",
+      "second": "5-93-82",
+      "wins": 21,
+      "losses": 76,
+      "draws": 3,
+      "seconds": 85,
+      "seed": 35,
+      "tags": [
+        "4-91-85_5-93-82_s35-a",
+        "4-91-85_5-93-82_s35-b"
+      ]
+    },
+    {
+      "first": "4-91-85",
+      "second": "5-94-80",
+      "wins": 50,
+      "losses": 146,
+      "draws": 4,
+      "seconds": 144,
+      "seed": 99,
+      "tags": [
+        "4-91-85_5-94-80_s99-a",
+        "4-91-85_5-94-80_s99-b"
+      ]
+    },
+    {
+      "first": "4-91-85",
+      "second": "5-97-80",
+      "wins": 18,
+      "losses": 79,
+      "draws": 3,
+      "seconds": 125,
+      "seed": 81,
+      "tags": [
+        "4-91-85_5-97-80_s81-a",
+        "4-91-85_5-97-80_s81-b"
+      ]
+    },
+    {
+      "first": "4-91-85",
+      "second": "maia-1500",
+      "wins": 14,
+      "losses": 68,
+      "draws": 18,
+      "seconds": 15,
+      "seed": 23,
+      "tags": [
+        "4-91-85_maia-1500_s23-a",
+        "4-91-85_maia-1500_s23-b"
+      ]
+    },
+    {
+      "first": "4-91-85",
+      "second": "maia-1500",
+      "wins": 27,
+      "losses": 136,
+      "draws": 37,
+      "seconds": 22,
+      "seed": 64,
+      "tags": [
+        "4-91-85_maia-1500_s64-a",
+        "4-91-85_maia-1500_s64-b"
+      ]
+    },
+    {
+      "first": "4-93-88",
+      "second": "5-91-81",
+      "wins": 1,
+      "losses": 21,
+      "draws": 2,
+      "seconds": 32,
+      "seed": 48,
+      "tags": [
+        "4-93-88_5-91-81_s48-a"
+      ]
+    },
+    {
+      "first": "4-93-88",
+      "second": "L9",
+      "wins": 3,
+      "losses": 21,
+      "draws": 0,
+      "seconds": 20,
+      "seed": 54,
+      "tags": [
+        "4-93-88_5-95-85_s54-a"
+      ]
+    },
+    {
+      "first": "4-93-88",
+      "second": "maia-1500",
+      "wins": 16,
+      "losses": 58,
+      "draws": 26,
+      "seconds": 16,
+      "seed": 43,
+      "tags": [
+        "4-93-88_maia-1500_s43-a",
+        "4-93-88_maia-1500_s43-b"
+      ]
+    },
+    {
+      "first": "L7",
+      "second": "5-90-80",
+      "wins": 39,
+      "losses": 56,
+      "draws": 5,
+      "seconds": 74,
+      "seed": 119,
+      "tags": [
+        "4-95-90_5-90-80_s119-a",
+        "4-95-90_5-90-80_s119-b"
+      ]
+    },
+    {
+      "first": "L7",
+      "second": "L8",
+      "wins": 70,
+      "losses": 126,
+      "draws": 4,
+      "seconds": 148,
+      "seed": 131,
+      "tags": [
+        "4-95-90_5-90-85_s131-a",
+        "4-95-90_5-90-85_s131-b"
+      ]
+    },
+    {
+      "first": "L7",
+      "second": "L8",
+      "wins": 86,
+      "losses": 103,
+      "draws": 11,
+      "seconds": 146,
+      "seed": 145,
+      "tags": [
+        "4-95-90_5-90-85_s145-a",
+        "4-95-90_5-90-85_s145-b"
+      ]
+    },
+    {
+      "first": "L7",
+      "second": "5-90-90",
+      "wins": 59,
+      "losses": 138,
+      "draws": 3,
+      "seconds": 141,
+      "seed": 132,
+      "tags": [
+        "4-95-90_5-90-90_s132-a",
+        "4-95-90_5-90-90_s132-b"
+      ]
+    },
+    {
+      "first": "L7",
+      "second": "5-91-78",
+      "wins": 33,
+      "losses": 62,
+      "draws": 5,
+      "seconds": 81,
+      "seed": 122,
+      "tags": [
+        "4-95-90_5-91-78_s122-a",
+        "4-95-90_5-91-78_s122-b"
+      ]
+    },
+    {
+      "first": "L7",
+      "second": "5-91-80",
+      "wins": 53,
+      "losses": 135,
+      "draws": 12,
+      "seconds": 146,
+      "seed": 121,
+      "tags": [
+        "4-95-90_5-91-80_s121-a",
+        "4-95-90_5-91-80_s121-b"
+      ]
+    },
+    {
+      "first": "L7",
+      "second": "L9",
+      "wins": 19,
+      "losses": 79,
+      "draws": 2,
+      "seconds": 100,
+      "seed": 120,
+      "tags": [
+        "4-95-90_5-95-85_s120-a",
+        "4-95-90_5-95-85_s120-b"
+      ]
+    },
+    {
+      "first": "L7",
+      "second": "maia-1500",
+      "wins": 48,
+      "losses": 117,
+      "draws": 35,
+      "seconds": 26,
+      "seed": 96,
+      "tags": [
+        "4-95-90_maia-1500_s96-a",
+        "4-95-90_maia-1500_s96-b"
+      ]
+    },
+    {
+      "first": "4-97-97",
+      "second": "5-90-80",
+      "wins": 46,
+      "losses": 51,
+      "draws": 3,
+      "seconds": 74,
+      "seed": 9,
+      "tags": [
+        "4-97-97_5-90-80_s9-a",
+        "4-97-97_5-90-80_s9-b"
+      ]
+    },
+    {
+      "first": "4-97-97",
+      "second": "maia-1500",
+      "wins": 32,
+      "losses": 40,
+      "draws": 28,
+      "seconds": 16,
+      "seed": 4,
+      "tags": [
+        "4-97-97_maia-1500_s4-a",
+        "4-97-97_maia-1500_s4-b"
+      ]
+    },
+    {
+      "first": "5-90-80",
+      "second": "5-93-82",
+      "wins": 36,
+      "losses": 62,
+      "draws": 2,
+      "seconds": 150,
+      "seed": 28,
+      "tags": [
+        "5-90-80_5-93-82_s28-a",
+        "5-90-80_5-93-82_s28-b"
+      ]
+    },
+    {
+      "first": "5-90-80",
+      "second": "L9",
+      "wins": 29,
+      "losses": 71,
+      "draws": 0,
+      "seconds": 114,
+      "seed": 82,
+      "tags": [
+        "5-90-80_5-95-85_s82-a",
+        "5-90-80_5-95-85_s82-b"
+      ]
+    },
+    {
+      "first": "5-90-80",
+      "second": "5-97-80",
+      "wins": 36,
+      "losses": 62,
+      "draws": 2,
+      "seconds": 141,
+      "seed": 34,
+      "tags": [
+        "5-90-80_5-97-80_s34-a",
+        "5-90-80_5-97-80_s34-b"
+      ]
+    },
+    {
+      "first": "5-90-80",
+      "second": "5-97-80",
+      "wins": 70,
+      "losses": 126,
+      "draws": 4,
+      "seconds": 329,
+      "seed": 75,
+      "tags": [
+        "5-90-80_5-97-80_s75-a",
+        "5-90-80_5-97-80_s75-b"
+      ]
+    },
+    {
+      "first": "5-90-80",
+      "second": "5-97-97",
+      "wins": 10,
+      "losses": 88,
+      "draws": 2,
+      "seconds": 137,
+      "seed": 8,
+      "tags": [
+        "5-90-80_5-97-97_s8-a",
+        "5-90-80_5-97-97_s8-b"
+      ]
+    },
+    {
+      "first": "5-90-80",
+      "second": "maia-1500",
+      "wins": 38,
+      "losses": 52,
+      "draws": 10,
+      "seconds": 60,
+      "seed": 3,
+      "tags": [
+        "5-90-80_maia-1500_s3-a",
+        "5-90-80_maia-1500_s3-b"
+      ]
+    },
+    {
+      "first": "5-90-80",
+      "second": "maia-1500",
+      "wins": 61,
+      "losses": 111,
+      "draws": 28,
+      "seconds": 106,
+      "seed": 63,
+      "tags": [
+        "5-90-80_maia-1500_s63-a",
+        "5-90-80_maia-1500_s63-b"
+      ]
+    },
+    {
+      "first": "L8",
+      "second": "L9",
+      "wins": 3,
+      "losses": 21,
+      "draws": 0,
+      "seconds": 39,
+      "seed": 133,
+      "tags": [
+        "5-90-85_5-95-85_s133-a"
+      ]
+    },
+    {
+      "first": "L8",
+      "second": "L9",
+      "wins": 73,
+      "losses": 125,
+      "draws": 2,
+      "seconds": 278,
+      "seed": 144,
+      "tags": [
+        "5-90-85_5-95-85_s144-a",
+        "5-90-85_5-95-85_s144-b"
+      ]
+    },
+    {
+      "first": "L8",
+      "second": "maia-1500",
+      "wins": 66,
+      "losses": 92,
+      "draws": 42,
+      "seconds": 113,
+      "seed": 127,
+      "tags": [
+        "5-90-85_maia-1500_s127-a",
+        "5-90-85_maia-1500_s127-b"
+      ]
+    },
+    {
+      "first": "L8",
+      "second": "maia-1900",
+      "wins": 59,
+      "losses": 118,
+      "draws": 23,
+      "seconds": 110,
+      "seed": 125,
+      "tags": [
+        "5-90-85_maia-1900_s125-a",
+        "5-90-85_maia-1900_s125-b"
+      ]
+    },
+    {
+      "first": "L8",
+      "second": "maia-1900",
+      "wins": 37,
+      "losses": 137,
+      "draws": 26,
+      "seconds": 110,
+      "seed": 143,
+      "tags": [
+        "5-90-85_maia-1900_s143-a",
+        "5-90-85_maia-1900_s143-b"
+      ]
+    },
+    {
+      "first": "5-90-90",
+      "second": "L9",
+      "wins": 74,
+      "losses": 120,
+      "draws": 6,
+      "seconds": 271,
+      "seed": 134,
+      "tags": [
+        "5-90-90_5-95-85_s134-a",
+        "5-90-90_5-95-85_s134-b"
+      ]
+    },
+    {
+      "first": "5-90-90",
+      "second": "maia-1500",
+      "wins": 67,
+      "losses": 100,
+      "draws": 33,
+      "seconds": 124,
+      "seed": 128,
+      "tags": [
+        "5-90-90_maia-1500_s128-a",
+        "5-90-90_maia-1500_s128-b"
+      ]
+    },
+    {
+      "first": "5-90-90",
+      "second": "maia-1900",
+      "wins": 67,
+      "losses": 105,
+      "draws": 28,
+      "seconds": 123,
+      "seed": 126,
+      "tags": [
+        "5-90-90_maia-1900_s126-a",
+        "5-90-90_maia-1900_s126-b"
+      ]
+    },
+    {
+      "first": "5-91-78",
+      "second": "L9",
+      "wins": 43,
+      "losses": 54,
+      "draws": 3,
+      "seconds": 175,
+      "seed": 124,
+      "tags": [
+        "5-91-78_5-95-85_s124-a",
+        "5-91-78_5-95-85_s124-b"
+      ]
+    },
+    {
+      "first": "5-91-78",
+      "second": "maia-1900",
+      "wins": 66,
+      "losses": 117,
+      "draws": 17,
+      "seconds": 115,
+      "seed": 105,
+      "tags": [
+        "5-91-78_maia-1900_s105-a",
+        "5-91-78_maia-1900_s105-b"
+      ]
+    },
+    {
+      "first": "5-91-80",
+      "second": "L9",
+      "wins": 81,
+      "losses": 117,
+      "draws": 2,
+      "seconds": 287,
+      "seed": 123,
+      "tags": [
+        "5-91-80_5-95-85_s123-a",
+        "5-91-80_5-95-85_s123-b"
+      ]
+    },
+    {
+      "first": "5-91-80",
+      "second": "maia-1500",
+      "wins": 42,
+      "losses": 38,
+      "draws": 20,
+      "seconds": 69,
+      "seed": 110,
+      "tags": [
+        "5-91-80_maia-1500_s110-a",
+        "5-91-80_maia-1500_s110-b"
+      ]
+    },
+    {
+      "first": "5-91-80",
+      "second": "maia-1900",
+      "wins": 60,
+      "losses": 113,
+      "draws": 27,
+      "seconds": 103,
+      "seed": 104,
+      "tags": [
+        "5-91-80_maia-1900_s104-a",
+        "5-91-80_maia-1900_s104-b"
+      ]
+    },
+    {
+      "first": "5-91-81",
+      "second": "L9",
+      "wins": 37,
+      "losses": 61,
+      "draws": 2,
+      "seconds": 177,
+      "seed": 47,
+      "tags": [
+        "5-91-81_5-95-85_s47-a",
+        "5-91-81_5-95-85_s47-b"
+      ]
+    },
+    {
+      "first": "5-91-81",
+      "second": "maia-1900",
+      "wins": 20,
+      "losses": 57,
+      "draws": 23,
+      "seconds": 71,
+      "seed": 42,
+      "tags": [
+        "5-91-81_maia-1900_s42-a",
+        "5-91-81_maia-1900_s42-b"
+      ]
+    },
+    {
+      "first": "5-92-80",
+      "second": "L9",
+      "wins": 84,
+      "losses": 113,
+      "draws": 3,
+      "seconds": 261,
+      "seed": 103,
+      "tags": [
+        "5-92-80_5-95-85_s103-a",
+        "5-92-80_5-95-85_s103-b"
+      ]
+    },
+    {
+      "first": "5-92-80",
+      "second": "maia-1900",
+      "wins": 70,
+      "losses": 106,
+      "draws": 24,
+      "seconds": 150,
+      "seed": 95,
+      "tags": [
+        "5-92-80_maia-1900_s95-a",
+        "5-92-80_maia-1900_s95-b"
+      ]
+    },
+    {
+      "first": "5-93-82",
+      "second": "5-97-80",
+      "wins": 55,
+      "losses": 45,
+      "draws": 0,
+      "seconds": 157,
+      "seed": 27,
+      "tags": [
+        "5-93-82_5-97-80_s27-a",
+        "5-93-82_5-97-80_s27-b"
+      ]
+    },
+    {
+      "first": "5-93-82",
+      "second": "maia-1900",
+      "wins": 33,
+      "losses": 59,
+      "draws": 8,
+      "seconds": 68,
+      "seed": 22,
+      "tags": [
+        "5-93-82_maia-1900_s22-a",
+        "5-93-82_maia-1900_s22-b"
+      ]
+    },
+    {
+      "first": "5-94-80",
+      "second": "L9",
+      "wins": 84,
+      "losses": 110,
+      "draws": 6,
+      "seconds": 259,
+      "seed": 102,
+      "tags": [
+        "5-94-80_5-95-85_s102-a",
+        "5-94-80_5-95-85_s102-b"
+      ]
+    },
+    {
+      "first": "5-94-80",
+      "second": "maia-1900",
+      "wins": 66,
+      "losses": 103,
+      "draws": 31,
+      "seconds": 380,
+      "seed": 94,
+      "tags": [
+        "5-94-80_maia-1900_s94-a",
+        "5-94-80_maia-1900_s94-b"
+      ]
+    },
+    {
+      "first": "L9",
+      "second": "L10",
+      "wins": 25,
+      "losses": 68,
+      "draws": 7,
+      "seconds": 717,
+      "seed": 59,
+      "tags": [
+        "5-95-85_6-97-86_s59-a",
+        "5-95-85_6-97-86_s59-b"
+      ]
+    },
+    {
+      "first": "L9",
+      "second": "maia-1900",
+      "wins": 34,
+      "losses": 53,
+      "draws": 13,
+      "seconds": 66,
+      "seed": 41,
+      "tags": [
+        "5-95-85_maia-1900_s41-a",
+        "5-95-85_maia-1900_s41-b"
+      ]
+    },
+    {
+      "first": "L9",
+      "second": "maia-1900",
+      "wins": 68,
+      "losses": 95,
+      "draws": 37,
+      "seconds": 141,
+      "seed": 61,
+      "tags": [
+        "5-95-85_maia-1900_s61-a",
+        "5-95-85_maia-1900_s61-b"
+      ]
+    },
+    {
+      "first": "5-97-80",
+      "second": "L9",
+      "wins": 92,
+      "losses": 101,
+      "draws": 7,
+      "seconds": 490,
+      "seed": 76,
+      "tags": [
+        "5-97-80_5-95-85_s76-a",
+        "5-97-80_5-95-85_s76-b"
+      ]
+    },
+    {
+      "first": "5-97-80",
+      "second": "L10",
+      "wins": 15,
+      "losses": 78,
+      "draws": 7,
+      "seconds": 642,
+      "seed": 40,
+      "tags": [
+        "5-97-80_6-97-86_s40-a",
+        "5-97-80_6-97-86_s40-b"
+      ]
+    },
+    {
+      "first": "5-97-80",
+      "second": "L10",
+      "wins": 5,
+      "losses": 17,
+      "draws": 2,
+      "seconds": 154,
+      "seed": 83,
+      "tags": [
+        "5-97-80_6-97-86_s83-a"
+      ]
+    },
+    {
+      "first": "5-97-80",
+      "second": "maia-1900",
+      "wins": 30,
+      "losses": 54,
+      "draws": 16,
+      "seconds": 80,
+      "seed": 21,
+      "tags": [
+        "5-97-80_maia-1900_s21-a",
+        "5-97-80_maia-1900_s21-b"
+      ]
+    },
+    {
+      "first": "5-97-80",
+      "second": "maia-1900",
+      "wins": 56,
+      "losses": 120,
+      "draws": 24,
+      "seconds": 144,
+      "seed": 62,
+      "tags": [
+        "5-97-80_maia-1900_s62-a",
+        "5-97-80_maia-1900_s62-b"
+      ]
+    },
+    {
+      "first": "5-97-86",
+      "second": "maia-1900",
+      "wins": 35,
+      "losses": 51,
+      "draws": 14,
+      "seconds": 71,
+      "seed": 2,
+      "tags": [
+        "5-97-86_maia-1900_s2-a",
+        "5-97-86_maia-1900_s2-b"
+      ]
+    },
+    {
+      "first": "5-97-97",
+      "second": "L10",
+      "wins": 42,
+      "losses": 49,
+      "draws": 9,
+      "seconds": 689,
+      "seed": 13,
+      "tags": [
+        "5-97-97_6-97-86_s13-a",
+        "5-97-97_6-97-86_s13-b"
+      ]
+    },
+    {
+      "first": "5-97-97",
+      "second": "maia-1900",
+      "wins": 48,
+      "losses": 37,
+      "draws": 15,
+      "seconds": 70,
+      "seed": 1,
+      "tags": [
+        "5-97-97_maia-1900_s1-a",
+        "5-97-97_maia-1900_s1-b"
+      ]
+    },
+    {
+      "first": "L10",
+      "second": "maia-1900",
+      "wins": 37,
+      "losses": 44,
+      "draws": 19,
+      "seconds": 581,
+      "seed": 69,
+      "tags": [
+        "6-97-86_maia-1900_s69-a",
+        "6-97-86_maia-1900_s69-b"
       ]
     }
   ]

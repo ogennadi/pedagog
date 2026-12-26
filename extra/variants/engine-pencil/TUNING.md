@@ -59,45 +59,43 @@ level 3), so seed 1 stands for all.
 
 ### 3. Place each level (hours)
 
-The knob is a level's `vision`; depth stays as it is. Its
-`checkVision` keeps the same share of the vision, rounded:
-checkVision = round(vision x old checkVision / old vision).
-`captureVision` follows from `vision` in `skillFor`.
+The knobs are a level's `vision` and `checkVision`. Change the
+visions first. Levels 2-9 use depth 5 at most; add a ply only when
+a level at vision 97 is still too weak. `captureVision` follows
+from `vision` in `skillFor`.
 
-Maia-1900 (1755) is the only standard. Level 10 plays it; every
-other level plays the level above it, so the ratings hang from
-Maia in a chain. Work from the top down: a level placed against
-the one above must be replayed if that one's vision changes.
+Maia-1900 (1755) is the standard. Maia-1100 and Maia-1500 (lc0,
+nodes=1, the same setup) are anchors near the lower levels; the
+fit gives their ratings. Each level plays the Maia nearest to it,
+the levels next to it, and levels two apart. Weight placement on
+the Maia games: games between levels exaggerate gaps, most of all
+across a change of depth.
 
-    bun extra/tools/match.js L10 maia-1900 400 \
-      --engine path\to\pnew.ts --concurrency 14 --tag pnew-L10-a
-    bun extra/tools/match.js L9 L10 400 \
-      --engine path\to\pnew.ts --concurrency 14 --tag pnew-L9-a
+Give each side its own `Skill_Seed` (`match.js --skill-seeds A,B`,
+both in 1-96, for example s and s + 48). With one seed both sides
+share blind spots, and the gaps between levels grow.
 
-Then fit every level at once from all the tags' PGNs (elo.js holds
+    bun extra/tools/match.js L5 maia-1500 100 --engine path\to\cfg.ts \
+      --seed 7 --skill-seeds 7,55 --concurrency 14 --tag cfg-m1500-a
+    bun extra/tools/match.js L5 prev:L5 100 --engine path\to\cfg-a.ts \
+      --previous-engine path\to\cfg-b.ts --seed 8 --skill-seeds 8,56 \
+      --concurrency 14 --tag a-b-a
+
+Stop a match early when it is one-sided: after 24 games, a score
+below 15 % or above 85 % carries little information. Then fit
+every level at once from all the tags' PGNs (elo.js holds
 maia-1900 at 1755 by default):
 
     bun extra/tools/elo.js --json extra\tools\out\pnew-elo.json \
-      extra\tools\out\pnew-L10-a.pgn extra\tools\out\pnew-L9-a.pgn ...
+      extra\tools\out\pnew-*.pgn ...
 
-- A level passes when its gap to the level above is within 30 Elo
-  of the targets' gap. Otherwise change its vision by
-  (target gap - gap) / slope and play again. The slope is about
-  12-19 Elo per 97th of vision (try 14 of
-  `engine-simplehuman/README.md`: 1.1-1.8 Elo per 1024th), steepest
-  at depth 5. Three rounds at most; pool a level's games once its
-  vision stops changing.
-- Errors add down the chain: a 400-game link is about +-35 Elo
-  (95 %), so level 2's rating is about +-100. elo.js prints each
-  level's interval; report it with the rating. More games on a
-  link, or games two levels apart, narrow it.
-- match.js cannot resume. To make a long run safe to stop, play it
-  in 100-game tags (`-a`, `-b`, ... each with its own `--seed`) and
-  pool them; a stop loses one tag at most.
-- Level 1 (random) is never placed. Levels 2 and 10 are at full
-  vision, where captures see everything whatever the formula, so
-  they need only a confirming match. Level 10's games (depth 6
-  against Maia) are the slowest of all.
+- A level passes when its gap to the level below is within 30 Elo
+  of the targets' gap (101), and level 10 is near 1755.
+- `extra/tools/out/pm2/run.mjs` (not kept in git) runs a plan of
+  configs and matches this way and resumes from its JSONs.
+- Level 1 (random) is never placed. Level 10's games (depth 6)
+  are the slowest of all: a 100-game match against a depth-5
+  level takes about 11 minutes.
 
 ### 4. Gates again
 
@@ -218,3 +216,37 @@ Pencil became engine.ts; the old engine is
 `extra/variants/engine-two-knob/`. It is no longer a standard:
 step 3 now rates the levels in a chain from Maia-1900.
 `LEVEL_SETTINGS` holds only each level's target rating.
+
+### Maia anchors (2026-12-26)
+
+Step 3 now uses Maia-1100, Maia-1500 and Maia-1900 as anchors.
+Each side has its own `Skill_Seed` (`match.js --skill-seeds`).
+One elo.js fit of all 138 matches places the levels.
+Maia-1900 is held at 1755.
+
+| level | depth | vision | check | rating | 95% | target | gap |
+|---|---|---|---|---|---|---|---|
+| 2 | 3 | 76 | 65 | 976 | 928–1022 | 945 | |
+| 3 | 3 | 82 | 73 | 1096 | 1056–1139 | 1046 | 120 |
+| 4 | 3 | 87 | 81 | 1200 | 1170–1231 | 1148 | 103 |
+| 5 | 3 | 92 | 88 | 1304 | 1272–1334 | 1249 | 104 |
+| 6 | 4 | 89 | 83 | 1412 | 1377–1441 | 1350 | 108 |
+| 7 | 4 | 95 | 90 | 1524 | 1503–1547 | 1451 | 112 |
+| 8 | 5 | 90 | 85 | 1598 | 1574–1619 | 1553 | 74 |
+| 9 | 5 | 95 | 85 | 1711 | 1695–1730 | 1654 | 113 |
+| 10 | 6 | 97 | 86 | 1798 | 1781–1820 | 1755 | 87 |
+
+- Every gap is within 30 of 101; the smallest is 74 (L7–L8).
+- The fit puts Maia-1100 at 1497 and Maia-1500 at 1640.
+- L10 scores 1765 against Maia-1900 alone (400 games).
+  The joint fit puts it at 1798.
+- Levels 2–4 score below 30% against Maia-1100.
+  Levels 2–5, 7 and 9 played under a quarter of their games
+  against Maia. Their ratings rest mostly on games between
+  levels and other settings.
+  No weaker Maia net exists for an outside anchor.
+- At depth 5, vision 90 rates near 1559 with check vision 80.
+  Visions 91–97 with check visions 78–86 rate near 1650–1700.
+- The tuner played 18,488 games in about 3.2h of match time.
+  It also reused the 400 L10 games from the earlier tune.
+  Data: `extra/variants/engine-book/pencil-ladder.json`.

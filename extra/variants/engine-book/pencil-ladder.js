@@ -1,35 +1,69 @@
-// Writes pencil-ladder.json, the book's record of how each level of engine.ts is rated from Maia-1900 alone
-// (extra/variants/engine-pencil/TUNING.md, step 3): level 10 against Maia-1900, then each level against the level
-// above it, 400 games a link in four 100-game runs (cutechess seeds 1-4). Level 10's runs are the retune's
-// (extra/tools/out/pencil-tune, a copy of engine.ts with the same level-10 row); the others were played as
-//   bun extra/tools/match.js L9 L10 100 --engine engine.ts --seed 1 --concurrency 14 \
-//     --out extra/tools/out/pencil-maia --tag L9-L10-a
-// for each level 9..2 against the level above, tags -a..-d with --seed 1..4. Then:
+// Writes pencil-ladder.json, the book's record of how the levels of engine.ts are rated (extra/variants/
+// engine-pencil/TUNING.md, "Maia anchors"). Each level played Maia-1100, -1500 or -1900 and other levels,
+// each side with its own Skill_Seed. The games were played by the tuner in extra/tools/out/pm2, as
+//   bun extra/tools/match.js L5 prev:L5 24 --engine cfg-A.ts --previous-engine cfg-B.ts --seed S \
+//     --skill-seeds K,K+48 --concurrency 14 --out extra/tools/out/pm2 --tag A_B_sS-a
+// where cfg-A.ts is engine.ts with every level's row set to config A ("depth-vision-checkVision").
+// A Maia side is named maia-1100, maia-1500 or maia-1900, with MAIA_DIR and LC0 set.
+// A match that scores 15-85% in its first 24 games goes on as tag -b, with seed S + 100.
+// Level 10's runs against Maia-1900 come from extra/tools/out/pencil-tune (L10-c86-a..d).
+// This script names each config by its level, or by its settings if no level uses it. It fits every
+// game at once with elo.js, Maia-1900 held at 1755. The other configs' games tie the anchors together. Then:
 //   bun extra/variants/engine-book/pencil-ladder.js
-import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..", "..", "..");
 const out = resolve(root, "extra", "tools", "out");
-const engine = readFileSync(resolve(root, "engine.ts"), "utf8");
-const engineHash = createHash("sha256").update(readFileSync(resolve(root, "engine.ts"))).digest("hex");
-// A level's settings, without the row's comment (the comment holds ratings, which a copy may not share).
-const levelRow = (text, level) => text.split(/\r?\n/).find((l) => new RegExp(`//\\s+${level}\\s+\\d+\\s+\\d+\\s*$`).test(l))?.split("//")[0];
-const run = (dir, tag, level) => {
-  const path = resolve(out, dir, `${tag}.json`);
-  if (!existsSync(path)) throw new Error(`missing ${path}: play it first (see the header)`);
-  const meta = JSON.parse(readFileSync(path, "utf8"));
-  const source = meta.artifacts.find((a) => a.kind === "Pedagog source");
-  // A run must have played engine.ts's own level: engine.ts itself, or a copy with the same row for the level.
-  if (source.sha256 !== engineHash && levelRow(readFileSync(source.path, "utf8"), level) !== levelRow(engine, level)) {
-    throw new Error(`${tag}: ${source.path} plays another level ${level} than engine.ts`);
-  }
-  const r = meta.result;
-  return { tag, seed: meta.seed, wins: r.firstWins, losses: r.secondWins, draws: r.draws, seconds: meta.durationSeconds };
-};
-const runs = (dir, prefix, level) => ["a", "b", "c", "d"].map((t) => run(dir, `${prefix}-${t}`, level));
-const links = [{ level: 10, opponent: "maia-1900", runs: runs("pencil-tune", "L10-c86", 10) },
-  ...[9, 8, 7, 6, 5, 4, 3, 2].map((level) => ({ level, opponent: `L${level + 1}`, runs: runs("pencil-maia", `L${level}-L${level + 1}`, level) }))];
-writeFileSync(resolve(import.meta.dir, "pencil-ladder.json"), JSON.stringify({ maia: 1755, concurrency: 14, links }, null, 2) + "\n");
-console.log(`wrote pencil-ladder.json: ${links.length} links, ${links.reduce((t, l) => t + l.runs.length, 0)} runs`);
+const pm2 = resolve(out, "pm2");
+// Each level's { depth, vision, checkVision } as "d-v-c", by level, from a LEVEL_SETTINGS table.
+const settings = (text) => new Map(text.split(/\r?\n/).flatMap((l) => {
+  const m = l.match(/\{\s*depth:\s*(\d+),\s*vision:\s*(\d+),\s*checkVision:\s*(\d+)\s*\},\s*\/\/\s*(\d+)/);
+  return m ? [[Number(m[4]), `${m[1]}-${m[2]}-${m[3]}`]] : [];
+}));
+const levels = settings(readFileSync(resolve(root, "engine.ts"), "utf8"));
+const levelOf = new Map([...levels].filter(([level]) => level > 1).map(([level, name]) => [name, `L${level}`]));
+const maia = (name) => /^maia-\d+$/.test(name);
+
+// A side's name in the fit: its level, its settings if no level uses them, or Maia's network.
+function side(player, source) {
+  if (maia(player)) return player;
+  const config = settings(readFileSync(source, "utf8")).get(Number(player.replace(/^prev-/, "").slice(1)));
+  return levelOf.get(config) ?? config;
+}
+
+const matches = new Map();
+const pgn = [];
+function add(dir, file, base) {
+  const meta = JSON.parse(readFileSync(resolve(dir, file), "utf8"));
+  const sources = meta.artifacts.filter((a) => a.kind === "Pedagog source").map((a) => a.path);
+  const { firstPlayer, secondPlayer, firstWins, secondWins, draws } = meta.result;
+  const first = side(firstPlayer, sources[0]);
+  const second = side(secondPlayer, sources[sources.length - 1]);
+  const m = matches.get(base) ?? { first, second, wins: 0, losses: 0, draws: 0, seconds: 0, seed: meta.seed, tags: [] };
+  Object.assign(m, { wins: m.wins + firstWins, losses: m.losses + secondWins, draws: m.draws + draws, seconds: m.seconds + meta.durationSeconds });
+  m.tags.push(file.replace(/\.json$/, ""));
+  matches.set(base, m);
+  const games = readFileSync(resolve(dir, file.replace(/\.json$/, ".pgn")), "utf8");
+  pgn.push(games.replaceAll(`"${firstPlayer}"`, `"${first}"`).replaceAll(`"${secondPlayer}"`, `"${second}"`));
+}
+for (const t of ["a", "b", "c", "d"]) add(resolve(out, "pencil-tune"), `L10-c86-${t}.json`, "L10-c86");
+for (const file of readdirSync(pm2).filter((f) => /^[^_]+_[^_]+_s\d+-[ab]\.json$/.test(f)).sort()) {
+  add(pm2, file, file.replace(/-[ab]\.json$/, ""));
+}
+for (const level of levelOf.values()) {
+  if (![...matches.values()].some((m) => m.first === level || m.second === level)) throw new Error(`no games for ${level}`);
+}
+
+const work = resolve(out, "pencil-ladder");
+mkdirSync(work, { recursive: true });
+writeFileSync(resolve(work, "ladder.pgn"), pgn.join("\n"));
+const elo = Bun.spawnSync(["bun", resolve(root, "extra", "tools", "elo.js"), "--anchor", "maia-1900=1755",
+  "--json", resolve(work, "fit.json"), resolve(work, "ladder.pgn")], { stdout: "inherit", stderr: "inherit" });
+if (elo.exitCode !== 0 || !existsSync(resolve(work, "fit.json"))) throw new Error("elo.js failed");
+const fit = JSON.parse(readFileSync(resolve(work, "fit.json"), "utf8"));
+const list = [...matches.values()].map(({ tags, ...m }) => ({ ...m, tags }));
+writeFileSync(resolve(import.meta.dir, "pencil-ladder.json"), JSON.stringify({
+  anchor: fit.anchor, concurrency: 14, games: fit.games, ratings: fit.ratings, gaps: fit.gaps,
+  settings: Object.fromEntries([...levelOf].map(([name, level]) => [level, name])), matches: list }, null, 2) + "\n");
+console.log(`wrote pencil-ladder.json: ${list.length} matches, ${fit.games} games`);

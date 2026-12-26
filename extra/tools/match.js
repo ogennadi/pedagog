@@ -18,6 +18,8 @@ Options:
   --engine PATH             Current Pedagog source (default: PEDAGOG_ENGINE or repo engine)
   --previous-engine PATH    Source for prev:<level> (default: PEDAGOG_PREVIOUS_ENGINE)
   --option NAME=VALUE       UCI option for current-engine Pedagog players (repeatable)
+  --skill-seeds A,B         Skill_Seed for the first and the second player, if Pedagog (e.g. 1,49):
+                            two levels with one seed share their blind spots, which widens their gap
   --time SECONDS            Fixed per-move time for Pedagog (cutechess st=N)
   --seed INTEGER            cutechess opening RNG seed (default: 1)
   --book none|FILE          none: start every game from the initial position; FILE: an EPD
@@ -33,7 +35,7 @@ Environment: CUTECHESS_CLI, LC0, MAIA_DIR, GAIA, STOCKFISH, PEDAGOG_ENGINE,
 PEDAGOG_PREVIOUS_ENGINE, PEDAGOG_OUTPUT_DIR, PEDAGOG_CONCURRENCY.`;
 
 const cli = parseCli(process.argv.slice(2), {
-  valued: ["--engine", "--previous-engine", "--time", "--seed", "--book", "--variant", "--concurrency", "--tag", "--out"],
+  valued: ["--engine", "--previous-engine", "--skill-seeds", "--time", "--seed", "--book", "--variant", "--concurrency", "--tag", "--out"],
   flags: ["--force"],
   repeated: ["--option"],
 });
@@ -46,6 +48,12 @@ const positional = cli.positional;
 const force = cli.values["--force"] === true;
 const engineOptions = cli.lists["--option"];
 if (engineOptions.some((value) => !/^[^=]+=.*$/.test(value))) throw usageError("--option expects NAME=VALUE");
+
+const skillSeedsValue = values.get("--skill-seeds");
+const skillSeeds = skillSeedsValue === undefined ? [] : skillSeedsValue.split(",").map(Number);
+if (skillSeedsValue !== undefined && (skillSeeds.length !== 2 || !skillSeeds.every((n) => Number.isSafeInteger(n) && n >= 1))) {
+  throw usageError("--skill-seeds expects two positive integers, A,B");
+}
 
 const [a, b, gamesArg] = positional;
 if (!a || !b || !gamesArg || positional.length !== 3) throw usageError("expected two players and an even game count");
@@ -93,7 +101,7 @@ const players = [];
 const usedArtifacts = new Map();
 usedArtifacts.set(cutechess, { kind: "cutechess-cli executable", path: cutechess });
 usedArtifacts.set(process.execPath, { kind: "Bun runtime", path: process.execPath });
-function engineArgs(spec) {
+function engineArgs(spec, side) {
   const previous = spec.startsWith("prev:");
   const playerSpec = previous ? spec.slice(5) : spec;
   const levelMatch = /^([LR])(\d+)(?:@(\d+))?$/.exec(playerSpec);
@@ -115,6 +123,7 @@ function engineArgs(spec) {
         : ["tc=inf"]; // every level is depth-limited
     const style = plain ? ["option.Aggressive=false"] : [];
     const extra = previous ? [] : engineOptions.map((option) => `option.${option}`);
+    if (skillSeeds.length) extra.push(`option.Skill_Seed=${skillSeeds[side]}`);
     return ["-engine", `name=${name}`, `cmd=${process.execPath}`, `arg=${source}`, "proto=uci", ...limit,
       `option.Skill_Level=${level}`, ...style, ...extra];
   }
@@ -158,7 +167,7 @@ function engineArgs(spec) {
   throw new Error(`unknown player spec: ${spec}`);
 }
 
-players.push(...engineArgs(a), ...engineArgs(b));
+players.push(...engineArgs(a, 0), ...engineArgs(b, 1));
 mkdirSync(outDir, { recursive: true });
 if (outputExists) {
   if (existsSync(pgn)) rmSync(pgn);
@@ -220,7 +229,8 @@ const metadata = {
   artifacts,
   git: { revision, dirty: status.exitCode !== 0 || status.stdout.toString().trim().length > 0 },
   runtime: { bun: Bun.version, platform: process.platform, architecture: process.arch, hardwareConcurrency: availableParallelism() },
-  configuration: { games, concurrency, fixedMoveTimeSeconds: fixedTime ?? null, engineOptions },
+  configuration: { games, concurrency, fixedMoveTimeSeconds: fixedTime ?? null, engineOptions,
+    ...(skillSeeds.length ? { skillSeeds } : {}) },
   durationSeconds: Math.round((Date.now() - started) / 1000),
 };
 writeFileSync(metadataPath, JSON.stringify(metadata, null, 2) + "\n", { flag: "wx" });

@@ -62,79 +62,77 @@ export function dataSheets({ root, lines, figcap, ref, escape, thousands, board 
   const pct = (x) => `${Math.round(100 * x)}%`;
   const row = (cells, cls = "") => `<tr${cls ? ` class="${cls}"` : ""}>${cells.map((c) => `<td>${c}</td>`).join("")}</tr>`;
   const sheet = (anchor, part, html) => ({ anchor, ...(part ? { part } : {}), html: `<style>${css}</style>${html}` });
-  // wins/losses/draws to a rating, given the opponent's; the score is clamped so a whitewash stays finite.
-  const rate = (opp, { wins, losses, draws }) => {
-    const n = wins + losses + draws;
-    const s = Math.min(Math.max((wins + draws / 2) / n, 0.5 / n), 1 - 0.5 / n);
-    return { n, s, elo: opp - 400 * Math.log10(1 / s - 1) };
-  };
 
-  // ---- The rating ladder: every level rated from Maia-1900 alone, in a chain (pencil-ladder.json).
+  // ---- The rating ladder: every level rated at once from games against Maia and other levels (pencil-ladder.json).
   function ladder() {
-    const chain = json("extra", "variants", "engine-book", "pencil-ladder.json");
+    const data = json("extra", "variants", "engine-book", "pencil-ladder.json");
     const table = Object.fromEntries(lines.flatMap((l) => {
-      const m = l.match(/vision:\s*(\d+),\s*checkVision:\s*(\d+)\s*\},\s*\/\/\s*(\d+)\s+(\d+)\s*$/);
-      return m ? [[Number(m[3]), { target: Number(m[4]) }]] : [];
+      const m = l.match(/depth:\s*(\d+),\s*vision:\s*(\d+),\s*checkVision:\s*(\d+)\s*\},\s*\/\/\s*(\d+)\s+(\d+)\s*$/);
+      return m ? [[Number(m[4]), { depth: Number(m[1]), vision: Number(m[2]), check: Number(m[3]), target: Number(m[5]) }]] : [];
     }));
-    // 95% margin of one link's rating difference, from its score and game count.
-    const margin = ({ n, s }) => 1.96 * (400 / Math.LN10) * Math.sqrt(s * (1 - s) / n) / (s * (1 - s));
-    const levels = [];
-    let opp = chain.maia, spread = 0;
-    for (const link of chain.links) {
-      if (!table[link.level]) throw new Error(`ladder: engine.ts has no LEVEL_SETTINGS row for level ${link.level}`);
-      const sum = (k) => link.runs.reduce((t, m) => t + m[k], 0);
-      const score = { wins: sum("wins"), losses: sum("losses"), draws: sum("draws") };
-      const r = rate(opp, score);
-      spread = Math.hypot(spread, margin(r));
-      levels.unshift({ level: link.level, ...table[link.level], opponent: link.opponent, opp, score, r, spread,
-        seeds: link.runs.map((m) => m.seed), minutes: sum("seconds") / 60 });
-      opp = r.elo;
-    }
-    const signed = (x) => `${x < 0 ? "&#8722;" : "+"}${Math.abs(Math.round(x))}`;
-    const n = (s) => s.wins + s.losses + s.draws;
-    const top = levels.at(-1);
-    const slow = levels.reduce((w, l) => l.minutes > w.minutes ? l : w);
-    // TUNING.md step 3 passes a link whose gap is within 30 Elo of the targets' gap.
-    const links = levels.filter((l) => l.opponent !== "maia-1900");
+    const rating = Object.fromEntries(data.ratings.map((r) => [r.player, r]));
+    const levels = Object.keys(table).map(Number).sort((a, b) => a - b).map((level) => {
+      const r = rating[`L${level}`];
+      if (!r) throw new Error(`ladder: pencil-ladder.json has no rating for level ${level}`);
+      const s = data.settings[`L${level}`], t = table[level];
+      if (s !== `${t.depth}-${t.vision}-${t.check}`) throw new Error(`ladder: level ${level} played ${s}, engine.ts has other settings`);
+      return { level, ...t, ...r };
+    });
+    const maias = data.ratings.filter((r) => r.player.startsWith("maia-"));
+    const named = (p) => p.startsWith("maia-") ? `Maia-${p.slice(5)}` : `level&nbsp;${p.slice(1)}`;
+    const signed = (x) => x < 0 ? `&#8722;${-x}` : `${x}`;
     const gap = (table[10].target - table[2].target) / 8;
-    const passed = links.filter((l) => Math.abs((l.opp - l.r.elo) - gap) <= 30);
-    const widest = links.reduce((w, l) => l.opp - l.r.elo > w.opp - w.r.elo ? l : w);
+    const gaps = levels.slice(1).map((l, i) => ({ level: l.level, size: l.elo - levels[i].elo }));
+    const passed = gaps.filter((g) => Math.abs(g.size - gap) <= 30);
+    const top = levels.at(-1);
+    const minutes = data.matches.reduce((t, m) => t + m.seconds, 0) / 60;
+    const n = (m) => m.wins + m.losses + m.draws;
+    const vsMaia = (level) => data.matches.filter((m) => [m.first, m.second].includes(`L${level}`) &&
+      [m.first, m.second].some((p) => p.startsWith("maia-"))).reduce((t, m) => t + n(m), 0);
+    const below = levels.filter((l) => vsMaia(l.level) < l.games / 4);
 
-    // Target (bar) and chain rating (dot with its 95% margin).
-    const all = levels.flatMap((l) => [l.r.elo - l.spread, l.r.elo + l.spread, l.target]);
-    const tick = Math.max(...all) - Math.min(...all) > 1200 ? 200 : 100;
-    const W = 330, H = 150, x0 = 34, y0 = 8;
+    // Target (bar) and fitted rating (dot with its 95% interval).
+    const all = levels.flatMap((l) => [l.lo, l.hi, l.target]);
+    const W = 330, H = 150, x0 = 34, y0 = 8, tick = 100;
     const lo = Math.floor(Math.min(...all) / tick) * tick, hi = Math.ceil(Math.max(...all) / tick) * tick;
     const y = (e) => y0 + H * (hi - e) / (hi - lo), x = (level) => x0 + 14 + (level - 2) * 32;
-    const dots = levels.map((l) => `<line x1="${x(l.level)}" y1="${y(l.r.elo + l.spread)}" x2="${x(l.level)}" y2="${y(l.r.elo - l.spread)}" stroke="#222" stroke-width="0.9"/>
+    const dots = levels.map((l) => `<line x1="${x(l.level)}" y1="${y(l.hi)}" x2="${x(l.level)}" y2="${y(l.lo)}" stroke="#222" stroke-width="0.9"/>
 <rect x="${x(l.level) - 3}" y="${y(l.target) - 0.6}" width="6" height="1.2" fill="#222"/>
-<circle cx="${x(l.level)}" cy="${y(l.r.elo)}" r="2.4" fill="#222"/>
+<circle cx="${x(l.level)}" cy="${y(l.elo)}" r="2.4" fill="#222"/>
 <text x="${x(l.level)}" y="${y0 + H + 11}" text-anchor="middle">${l.level}</text>`);
-    const ticks = Array.from({ length: (hi - lo) / tick + 1 }, (_, k) => lo + tick * k).map((e) =>
-      `<line x1="${x0 - 3}" y1="${y(e)}" x2="${x0}" y2="${y(e)}" stroke="#555" stroke-width="0.6"/><text x="${x0 - 5}" y="${y(e) + 2.5}" text-anchor="end">${e < 0 ? `&#8722;${-e}` : e}</text>`);
+    const ticks = Array.from({ length: (hi - lo) / tick + 1 }, (_, k) => lo + tick * k).filter((e) => e % 200 === 0).map((e) =>
+      `<line x1="${x0 - 3}" y1="${y(e)}" x2="${x0}" y2="${y(e)}" stroke="#555" stroke-width="0.6"/><text x="${x0 - 5}" y="${y(e) + 2.5}" text-anchor="end">${signed(e)}</text>`);
     const svg = `<svg class="bars" viewBox="0 0 ${W} ${H + 30}" width="${W}pt" height="${H + 30}pt">
 <line x1="${x0}" y1="${y0}" x2="${x0}" y2="${y0 + H}" stroke="#555" stroke-width="0.6"/>${ticks.join("")}
 ${dots.join("\n")}<text x="${(x(2) + x(10)) / 2}" y="${y0 + H + 24}" text-anchor="middle">level</text></svg>`;
 
-    const rows = levels.map((l) => row([`${l.level}`, l.opponent === "maia-1900" ? "Maia-1900" : `level ${l.opponent.slice(1)}`,
-      signed(l.opp).replace("+", ""), `${l.score.wins}-${l.score.losses}-${l.score.draws}`, pct(l.r.s), signed(l.r.elo - l.opp),
-      `<b>${signed(l.r.elo).replace("+", "")}</b>`, `&plusmn;${Math.round(l.spread)}`, l.target, l.minutes < 0.5 ? "&lt;1" : Math.round(l.minutes)]));
+    const rows = levels.map((l, i) => row([`${l.level}`, `${l.depth}`, `${l.vision}`, `${l.check}`, `${l.games}`, `${vsMaia(l.level)}`,
+      `<b>${l.elo}</b>`, `${l.lo}&ndash;${l.hi}`, `${l.target}`, i ? `${l.elo - levels[i - 1].elo}` : ""]));
+    const level = (p) => /^(L\d+|maia-\d+)$/.test(p);
+    const tried = data.ratings.filter((r) => !level(r.player)).length;
+    const shown = data.matches.filter((m) => level(m.first) && level(m.second));
+    const games = shown.map((m) => row([named(m.first), named(m.second), `${m.wins}-${m.losses}-${m.draws}`,
+      pct((m.wins + m.draws / 2) / n(m))])).join("\n");
     return sheet("const LEVEL_SETTINGS", "developing", `<h2>The ladder&rsquo;s matches</h2>
 ${svg}
-${figcap("ladderdata", `Each level&rsquo;s target (bar) and rating from Maia-1900 (dot, with its 95% margin). The targets are
+${figcap("ladderdata", `Each level&rsquo;s target (bar) and fitted rating (dot, with its 95% interval). The targets are
 in <code>LEVEL_SETTINGS</code> (line ${lineOf("const LEVEL_SETTINGS")}).`)}
-<table class="data"><tr><th>level</th><th class="l">opponent</th><th>rated</th><th>W-L-D</th><th>score</th><th>diff</th><th>rating</th>
-<th>95%</th><th>target</th><th>min</th></tr>
+<table class="data"><tr><th>level</th><th>depth</th><th>vision</th><th>check</th><th>games</th><th>vs Maia</th><th>rating</th>
+<th>95%</th><th>target</th><th>gap</th></tr>
 ${rows.join("\n")}</table>
-<p>Level&nbsp;10 played Maia-1900, rated ${chain.maia}, and scored ${pct(top.r.s)} in ${n(top.score)} games. Each lower level
-played the level above it, ${n(levels[0].score)} games a link. Each link is ${levels[0].seeds.length} runs of
-${n(levels[0].score) / levels[0].seeds.length} games, with cutechess seeds ${levels[0].seeds.join(", ")} (${ref("openbench")}).
-A rating adds its link&rsquo;s diff to the rating above it. So the 95% margin grows down the chain, to
-&plusmn;${Math.round(levels[0].spread)} at level&nbsp;${levels[0].level}. Level&nbsp;${slow.level}&rsquo;s link took longest,
-${Math.round(slow.minutes)}min at concurrency ${chain.concurrency}. The targets lie ${Math.round(gap)} apart.
-Step&nbsp;3 of <code>TUNING.md</code> passes a link within 30 of that gap. ${passed.length ? `${passed.length} of ${links.length} links pass` : `None of the ${links.length} links passes`}, so <code>LEVEL_SETTINGS</code> needs a retune. The widest
-gap is ${Math.round(widest.opp - widest.r.elo)}, from level&nbsp;${widest.level} to level&nbsp;${widest.level + 1}. Level&nbsp;1 is a random mover
-and has no rating. ${ref("match")} rates level&nbsp;10 again from its cached runs.</p>`);
+<p>Each level played Maia-1100, Maia-1500 or Maia-1900 and other levels. ${tried} other settings played in the
+tuning too: ${thousands(data.games)} games in ${data.matches.length} matches. <code>elo.js</code> fits all the games at
+once and holds Maia-1900 at ${data.anchor["maia-1900"]}. The fit puts ${maias.filter((m) => m.player !== "maia-1900").map((m) => `${named(m.player)} at ${m.elo}`).join(" and ")}.
+The 95% intervals come from 200 bootstrap samples of the games. Each side of a match has its own <code>Skill_Seed</code>,
+so two levels do not share one blind spot. A match stops after 24 games if one side scores over 85%. The matches took
+${Math.round(minutes)}min at concurrency ${data.concurrency}, with cutechess seeds per match (${ref("openbench")}).</p>
+<p>The targets lie ${Math.round(gap)} apart. ${passed.length} of the ${gaps.length} gaps lie within 30 of that.
+Level&nbsp;10 is at ${top.elo}, ${signed(top.elo - top.target)} from its target.${below.length ? ` Levels
+${below.map((l) => l.level).join(", ")} played under a quarter of their games against Maia, so their ratings rest
+mostly on games between levels.` : ""} Level&nbsp;1 is a random mover and has no rating. ${ref("match")} rates
+level&nbsp;10 again from its cached runs. The table below lists the ${shown.length} matches between levels and Maia.</p>
+<table class="data"><tr><th class="l">player</th><th class="l">opponent</th><th>W-L-D</th><th>score</th></tr>
+${games}</table>`);
   }
   // ---- OpenBench's 8-move book: why matches start from it.
   function openBench() {
@@ -173,7 +171,7 @@ ${[...rights.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([r, n]) =>
 </table>
 <p>The positions are ordinary openings, mostly level, with castling still to come in most: the book varies the game without
 handing either player a won position. A 400-game match uses 200 of them, so two matches with different seeds share few
-openings. Each ladder link plays four orders (${ref("ladderdata")}). <code>--book none</code> starts every game from the initial position, and
+openings. Each ladder match has its own seed (${ref("ladderdata")}). <code>--book none</code> starts every game from the initial position, and
 <code>--book FILE</code> plays another EPD in order, as Chess960 matches must (<code>--variant 960</code>).</p>`);
   }
 

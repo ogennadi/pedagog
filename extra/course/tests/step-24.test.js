@@ -34,16 +34,16 @@ test("level 1 still mates in one", () => {
 
 test("each level searches to its own depth and ignores the clock", () => {
   const e = engine();
-  for (const [level, depth, best] of [[2, 2, "b1c3"], [5, 3, "g1f3"]]) {
+  for (const [level, depth, best] of [[2, 3, "g1f3"], [7, 4, "g1f3"]]) {
     e.uci(`setoption name Skill_Level value ${level}`, "setoption name Skill_Seed value 1");
     const { last, bestmove } = searched(e.uci("position startpos", "go wtime 10 btime 10"));
     expect([level, last.depth, bestmove]).toEqual([level, depth, best]);
   }
 });
 
-test("level 8, seed 1, plays b2b3 at depth 5 in 80596 nodes", () => {
+test("level 8, seed 1, plays b2b3 at depth 5 in 86781 nodes", () => {
   const e = engine();
   e.uci("setoption name Skill_Level value 8", "setoption name Skill_Seed value 1");
   const { last, bestmove } = searched(e.uci("position startpos", "go"));
-  expect([last.depth, last.nodes, bestmove]).toEqual([5, 80596, "b2b3"]);
+  expect([last.depth, last.nodes, bestmove]).toEqual([5, 86781, "b2b3"]);
 }, 60000);

@@ -607,7 +607,7 @@ April 2006 <span class="url">backscattering.de/chess/uci</span></p>`,
     };
   }
 
-  // ---- Same blunders every time: how seesMove() decides, one blind spot in a real level-3 game, and how the
+  // ---- Same blunders every time: how seesMove() decides, one blind spot in a real level-2 game, and how the
   // seed forks the games. The engine runs in a VM with its clock stopped at 0, so no search is cut short.
   function determinism() {
     const host = () => {
@@ -626,7 +626,7 @@ April 2006 <span class="url">backscattering.de/chess/uci</span></p>`,
     }, c.parseFen(c.STANDARD_START_FEN));
     const SEED = c.DEFAULT_SEED;
     const unseenIn = (p, level) => c.overlookedRootMoves(p, c.skillFor(level, SEED), c.legalMoves(p)).map(uci);
-    const LEVEL = 3, skill = c.skillFor(LEVEL, SEED);
+    const LEVEL = 2, skill = c.skillFor(LEVEL, SEED);
     const game = (seed, plies) => {
       const g = host();
       g.uci(`setoption name Skill_Level value ${LEVEL}`);
@@ -839,7 +839,7 @@ another move. A fixed <code>go depth</code> or <code>go nodes</code> always repe
 <span class="nobr">945 + (n &#8722; 2) &times; 101.25</span>, so ${target} for level ${LEVEL}. A level is measured by playing
 a rated opponent and turning the score into a rating difference.</p>
 <p>Level ${LEVEL}&rsquo;s opponent is Maia-1900, an Lc0 network trained on games of people rated 1900. Its rating is ${opp} by
-definition. Every other level is rated in a chain from level ${LEVEL} (${ref("ladderdata")}).</p>
+definition. Every level is also rated from games against Maia-1100, Maia-1500 and other levels (${ref("ladderdata")}).</p>
 <p>${fig("match")} Level ${LEVEL}&rsquo;s match: ${cache.runs.length} runs of ${rate(first).n} games, each opening played with
 both colours. <code>match.js</code> (left) writes a PGN and a JSON holding the cutechess command it ran (right, seed
 ${first.seed}). <code>tc=inf</code> sends <code>go infinite</code>, and a level stops at its own depth, so the games
