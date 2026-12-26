@@ -31,7 +31,7 @@ type Rank = number;
       17-18  type   a MoveType */
 type Move = number;
 const NO_MOVE: Move = 0;
-/** How a move is made: 0 normal, en passant or castling. */
+/** How a move is made: 0 normal, en passant, or castling. */
 type MoveType = number;
 const FLAG_EP: MoveType = 1, FLAG_CASTLE: MoveType = 2;
 /** A 0x88 square, rank * 16 + file: a1 0, b1 1 .. h1 7, a2 16 ..
@@ -126,7 +126,7 @@ function toSq(move: Move): Square {
 function promoType(move: Move): PieceType {
   return (move >> 14) & 7;
 }
-/* Returns the kind of `move`: 0 (normal), FLAG_EP or FLAG_CASTLE. */
+/* Returns the kind of `move`: 0 (normal), FLAG_EP, or FLAG_CASTLE. */
 function moveType(move: Move): MoveType {
   return (move >> 17) & 3;
 }
@@ -199,14 +199,14 @@ const CASTLE_ROOK_TO: readonly Square[] =
   [makeSquare(5, 0), makeSquare(3, 0), makeSquare(5, 7), makeSquare(3, 7)];
 
 /* The scratch copy of a position that playMove() turns into the next
-   one. Its board, piece counts and king squares change together:
+   one. Its board, piece counts, and king squares change together:
    lift() and put() keep them in step. */
 class Scratch {
   readonly board: Board;
   readonly pieceCount: PieceCounts;
   readonly kingSq: [Square, Square];
 
-  /* Copies `pos`: its board, piece counts and king squares. */
+  /* Copies `pos`: its board, piece counts, and king squares. */
   constructor(pos: Position) {
     this.board = pos.board.slice();
     this.pieceCount = pos.pieceCount.slice();
@@ -244,7 +244,7 @@ function playMove(pos: Position, move: Move): Position {
   let epSquare = NO_SQUARE, capturedPiece = EMPTY;
   let halfmoveClock = pos.halfmoveClock + 1;
 
-  // Step 2. Move the pieces: castle, or capture, move and promote.
+  // Step 2. Move the pieces: castle, or capture, move, and promote.
   if (type === FLAG_CASTLE) {
     const right = castlingRight(us, to > from);
     const king = scratch.lift(from), rook = scratch.lift(to);
@@ -303,7 +303,7 @@ function inCheck(pos: Position): boolean {
 }
 
 /* Returns true if `a` and `b` are the same position for repetition: the
-   same pieces on the same squares, castling rights and en passant
+   same pieces on the same squares, castling rights, and en passant
    square. (isDraw() only compares positions with the same side to
    move.) */
 function samePosition(a: Position, b: Position): boolean {
@@ -394,12 +394,12 @@ const PAWN_CAPTURE_OFFSETS: readonly (readonly number[])[] =
 const SLIDER_RAYS: readonly (readonly [PieceType, readonly number[]])[] =
   [[BISHOP, BISHOP_OFFSETS], [ROOK, ROOK_OFFSETS]];
 
-/* Returns true if `pieceType` is a slider: bishop, rook or queen. */
+/* Returns true if `pieceType` is a slider: bishop, rook, or queen. */
 function isSlider(pieceType: PieceType): boolean {
   return pieceType === BISHOP || pieceType === ROOK || pieceType === QUEEN;
 }
 
-/* Returns the moves of the knight, bishop, rook, queen or king of the
+/* Returns the moves of the knight, bishop, rook, queen, or king of the
    side to move on `from`: along each of its offsets, a step (or, for a
    slider, a slide) to an empty square or onto an enemy piece. */
 function pieceMoves(pos: Position, from: Square): Move[] {
@@ -421,7 +421,7 @@ function pieceMoves(pos: Position, from: Square): Move[] {
 }
 
 /* Returns the moves of the side to move's pawn on `from`: a push, a
-   double push from its first rank, captures and en passant. A move to
+   double push from its first rank, captures, and en passant. A move to
    the last rank is four promotions, queen first. */
 function pawnMoves(pos: Position, from: Square): Move[] {
   const board = pos.board, us = pos.sideToMove, them = opponent(us);
@@ -451,7 +451,7 @@ function pawnMoves(pos: Position, from: Square): Move[] {
 }
 
 /* Returns the side to move's castling moves, king takes rook: for each
-   right it still has, the squares between king, rook and where they
+   right it still has, the squares between king, rook, and where they
    land empty, and the king's path not attacked. */
 function castlingMoves(pos: Position): Move[] {
   const board = pos.board, us = pos.sideToMove, them = opponent(us);
@@ -493,7 +493,7 @@ function generateMoves(pos: Position): Move[] {
 
 /* ---- Attacks ----------------------------------------------------- */
 /* Returns true if square `sq` of `board` is attacked by colour `by`.
-   Looks outward from it: a pawn, knight or king of that colour at the
+   Looks outward from it: a pawn, knight, or king of that colour at the
    right offset, or, along each ray, a slider that moves this way (or a
    queen) as the first piece met. */
 function isSquareAttacked(board: Board, sq: Square, by: Colour): boolean {
@@ -536,7 +536,7 @@ function perft(pos: Position, depth: number): number {
 }
 
 /* Prints the perft count to `depth` after each legal move of `pos`,
-   then the total, the time and the speed. */
+   then the total, the time, and the speed. */
 function perftDivide(
   pos: Position, depth: number, chess960: boolean, io: Io,
 ): void {
@@ -670,7 +670,7 @@ interface Session {
   readonly chess960: boolean;
 }
 
-/** How uciCommand talks to the world: output, a clock and a stop request. */
+/** How uciCommand talks to the world: output, a clock, and a stop request. */
 interface Io {
   out(line: string): void;
   now(): Millis;
@@ -751,7 +751,7 @@ function identify(io: Io): void {
 }
 
 /* Returns the session after "setoption name <name> value <value>".
-   Hash, Threads and unknown options leave it as it is. */
+   Hash, Threads, and unknown options leave it as it is. */
 function setOption(session: Session, tokens: readonly string[]): Session {
   const nameAt = tokens.indexOf("name"), valueAt = tokens.indexOf("value");
   const name = tokens
@@ -807,7 +807,7 @@ function printBoard(
 
 /* ---- Start-up and I/O -------------------------------------------- */
 
-// Just enough of the hosts' APIs for the type checker: Bun, a worker
+// Just enough of the hosts' APIs for the type checker: Bun, a worker,
 // and the page. (Declarations only; they vanish with the types.)
 declare const Bun: { readonly isMainThread: boolean; readonly main: string };
 declare const process: {

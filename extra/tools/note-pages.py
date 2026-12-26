@@ -52,7 +52,7 @@ def number(page, n, font):
 
 
 def is_index(page):
-    """Whether the page's running head is "Index" (the figures, positions and declarations indexes)."""
+    """Whether the page's running head is "Index" (the figures, positions, and declarations indexes)."""
     head = page.get_text("text", clip=pymupdf.Rect(0, 0, page.rect.width, TOP_MARGIN - 4))
     return "Index" in head.split()
 

@@ -69,7 +69,7 @@ function identify(io: Io): void {
 }
 
 /* Returns the session after "setoption name <name> value <value>".
-   Hash, Threads and unknown options leave it as it is. */
+   Hash, Threads, and unknown options leave it as it is. */
 function setOption(session: Session, tokens: readonly string[]): Session {
   const nameAt = tokens.indexOf("name"), valueAt = tokens.indexOf("value");
   const name = tokens

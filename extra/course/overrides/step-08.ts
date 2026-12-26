@@ -12,7 +12,7 @@ function playMove(pos: Position, move: Move): Position {
   let epSquare = NO_SQUARE, capturedPiece = EMPTY;
   let halfmoveClock = pos.halfmoveClock + 1;
 
-  // Step 2. Move the pieces: capture, move and promote.
+  // Step 2. Move the pieces: capture, move, and promote.
   if (scratch.board[to] !== EMPTY) {
     capturedPiece = scratch.lift(to);
     halfmoveClock = 0;

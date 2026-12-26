@@ -31,7 +31,7 @@ type Rank = number;
       17-18  type   a MoveType */
 type Move = number;
 const NO_MOVE: Move = 0;
-/** How a move is made: 0 normal, en passant or castling. */
+/** How a move is made: 0 normal, en passant, or castling. */
 type MoveType = number;
 const FLAG_EP: MoveType = 1, FLAG_CASTLE: MoveType = 2;
 /** A 0x88 square, rank * 16 + file: a1 0, b1 1 .. h1 7, a2 16 ..
@@ -124,7 +124,7 @@ function toSq(move: Move): Square {
 function promoType(move: Move): PieceType {
   return (move >> 14) & 7;
 }
-/* Returns the kind of `move`: 0 (normal), FLAG_EP or FLAG_CASTLE. */
+/* Returns the kind of `move`: 0 (normal), FLAG_EP, or FLAG_CASTLE. */
 function moveType(move: Move): MoveType {
   return (move >> 17) & 3;
 }
@@ -191,14 +191,14 @@ function isKingside(right: Right): boolean {
 }
 
 /* The scratch copy of a position that playMove() turns into the next
-   one. Its board, piece counts and king squares change together:
+   one. Its board, piece counts, and king squares change together:
    lift() and put() keep them in step. */
 class Scratch {
   readonly board: Board;
   readonly pieceCount: PieceCounts;
   readonly kingSq: [Square, Square];
 
-  /* Copies `pos`: its board, piece counts and king squares. */
+  /* Copies `pos`: its board, piece counts, and king squares. */
   constructor(pos: Position) {
     this.board = pos.board.slice();
     this.pieceCount = pos.pieceCount.slice();
@@ -234,7 +234,7 @@ function playMove(pos: Position, move: Move): Position {
   let epSquare = NO_SQUARE, capturedPiece = EMPTY;
   let halfmoveClock = pos.halfmoveClock + 1;
 
-  // Step 2. Move the pieces: capture, move and promote.
+  // Step 2. Move the pieces: capture, move, and promote.
   if (scratch.board[to] !== EMPTY) {
     capturedPiece = scratch.lift(to);
     halfmoveClock = 0;
@@ -285,12 +285,12 @@ const PIECE_OFFSETS: readonly (readonly number[])[] = [
 const PAWN_CAPTURE_OFFSETS: readonly (readonly number[])[] =
   PAWN_STEP.map((step) => [step - 1, step + 1]);
 
-/* Returns true if `pieceType` is a slider: bishop, rook or queen. */
+/* Returns true if `pieceType` is a slider: bishop, rook, or queen. */
 function isSlider(pieceType: PieceType): boolean {
   return pieceType === BISHOP || pieceType === ROOK || pieceType === QUEEN;
 }
 
-/* Returns the moves of the knight, bishop, rook, queen or king of the
+/* Returns the moves of the knight, bishop, rook, queen, or king of the
    side to move on `from`: along each of its offsets, a step (or, for a
    slider, a slide) to an empty square or onto an enemy piece. */
 function pieceMoves(pos: Position, from: Square): Move[] {
@@ -312,7 +312,7 @@ function pieceMoves(pos: Position, from: Square): Move[] {
 }
 
 /* Returns the moves of the side to move's pawn on `from`: a push, a
-   double push from its first rank, captures and en passant. A move to
+   double push from its first rank, captures, and en passant. A move to
    the last rank is four promotions, queen first. */
 function pawnMoves(pos: Position, from: Square): Move[] {
   const board = pos.board, us = pos.sideToMove, them = opponent(us);

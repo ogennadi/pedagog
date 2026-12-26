@@ -70,9 +70,9 @@ table.session td.t { width: auto; padding-right: 1.4em; }
 `;
 
 const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-// Typographic quotes in prose: a quote opens after a space, bracket or dash and closes otherwise, so an
+// Typographic quotes in prose: a quote opens after a space, bracket, or dash and closes otherwise, so an
 // apostrophe is a closing single quote. Each quote, and each hex number such as 0x88, gets a face that sits
-// better in Cambria text (.q and .hexnum). Tags, code and preformatted text are left alone.
+// better in Cambria text (.q and .hexnum). Tags, code, and preformatted text are left alone.
 const QUOTE_ENTITIES = { "&ldquo;": "\u201C", "&rdquo;": "\u201D", "&lsquo;": "\u2018", "&rsquo;": "\u2019" };
 const curly = (html) => html.split(/(<code>[\s\S]*?<\/code>|<pre[\s\S]*?<\/pre>|<svg[\s\S]*?<\/svg>|<[^>]*>)/).map((part, i) =>
   i % 2 === 1 ? part : part
@@ -404,7 +404,7 @@ ${PAGE.sideways ? `<h1 class="illum"><b>P</b>edagog</h1>` : "<h1>P&#8202;E&#8202
 ${rows}${withNotes ? `
 <tr><td></td><td><a href="#figures">Figures</a></td><td class="about"><a href="#figures">Every other figure</a></td><td></td></tr>
 <tr><td></td><td><a href="#positions">Positions</a></td><td class="about"><a href="#positions">Every board diagram, with its FEN</a></td><td></td></tr>` : ""}
-<tr><td></td><td><a href="#index">Index</a></td><td class="about"><a href="#index">Types, classes and functions</a></td><td></td></tr></table>
+<tr><td></td><td><a href="#index">Index</a></td><td class="about"><a href="#index">Types, classes, and functions</a></td><td></td></tr></table>
 </section>`;
 }
 
@@ -435,7 +435,7 @@ function indexPage() {
     `<li><a href="#L${d.line}"><span class="name">${escape(d.name)}</span>${d.within ? `<span class="in">&nbsp;in ${escape(d.within)}()</span>` : ""}<span class="dots"></span><span class="at">${d.line}</span></a></li>`]);
   return `<section class="index" style="page: index">
 <h2 id="index">Index</h2>
-<p class="intro">Types, classes, methods and functions; numbers are lines of engine.ts.</p>
+<p class="intro">Types, classes, methods, and functions; numbers are lines of engine.ts.</p>
 <div class="cols">${"<span>line</span>".repeat(3)}</div>
 <ul>${items.join("\n")}</ul>
 </section>`;

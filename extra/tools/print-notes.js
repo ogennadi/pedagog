@@ -1,6 +1,6 @@
 // Note pages for the printed engine.ts, used by print-engine.js. Each note is one page and names the text
 // it annotates (its anchor); note-pages.py puts it right after the page where that text is printed.
-// The board diagrams, legal-move counts and sample output come from running engine.ts at build time.
+// The board diagrams, legal-move counts, and sample output come from running engine.ts at build time.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -67,7 +67,7 @@ export function notes(root, lines) {
     const info = out.filter((l) => l.startsWith("info depth 6 ")).at(-1);
     const best = out.find((l) => l.startsWith("bestmove "));
     if (!info || !best) throw new Error(`fifty-move note: no search result for ${fen}`);
-    // Nodes, speed and time vary from run to run and only widen the line.
+    // Nodes, speed, and time vary from run to run and only widen the line.
     const short = info.replace(/ nodes \d+ nps \d+ time \d+/, " …");
     return { fen, out: [...out.filter((l) => !l.startsWith("info ") && l !== best), short, best], best: best.split(" ")[1] };
   });
@@ -400,7 +400,7 @@ that square destroys, so <code>makeMove()</code> updates the rights with two AND
       html: `<h2>The piece-square tables <span class="at">lines ${start + 1}&ndash;${lineOf("const [PSQ_MG, PSQ_EG]")}</span></h2>
 <p><code>psqBonus()</code> gives a white piece&rsquo;s bonus in centipawns on each square, once for the middlegame and once
 for the endgame. <code>evaluate()</code> adds it to the piece&rsquo;s <code>VALUE</code> and uses one table, never a blend.
-It uses the endgame table when the knights, bishops, rooks and queens of both sides are worth <code>ENDGAME_MATERIAL</code>
+It uses the endgame table when the knights, bishops, rooks, and queens of both sides are worth <code>ENDGAME_MATERIAL</code>
 (2200) or less. At the start they are worth 6200.
 Plain green squares add and hatched red squares subtract; the deeper the shade, the bigger the number (on one scale per piece);
 outlined squares are where the piece most wants to be. Black uses the same tables upside down.</p>
@@ -464,7 +464,7 @@ ${diagram("White pawn captures", "P", [15, 17], false)}
 ${diagram("Black pawn captures", "p", [-17, -15], false)}
 ${rays()}
 </div>
-<p>Knights and kings add each offset once; bishops, rooks and queens keep adding it
+<p>Knights and kings add each offset once; bishops, rooks, and queens keep adding it
 (&middot;) until they leave the board or reach a piece (<code>isSlider()</code>). <code>PIECE_OFFSETS</code> is indexed by
 piece type, so its pawn slot is empty: pawns are generated apart, pushing by <code>up</code> (+16 or &#8722;16) and
 capturing with <code>PAWN_CAPTURE_OFFSETS</code>. <code>isSquareAttacked()</code> uses the same tables backwards: a
@@ -481,7 +481,7 @@ entry of its own, since its rays are the bishop&rsquo;s and the rook&rsquo;s tog
   function bench() {
     const about = [
       ["Start position", "20 legal moves; perft 5 is 4,865,609."],
-      ["Kiwipete", "Peter McKenzie&rsquo;s perft position: castling both ways, en passant, pins and promotions in one. The usual first stress test of a move generator."],
+      ["Kiwipete", "Peter McKenzie&rsquo;s perft position: castling both ways, en passant, pins, and promotions in one. The usual first stress test of a move generator."],
       ["Perft position 3", "From the Chess Programming Wiki. Kings and rooks share ranks: checks, discovered checks, and after e4 an en passant capture that would expose Black&rsquo;s king."],
       ["Perft position 4", "White is in check from the b6 bishop. Pawns promote for both sides; only Black can castle."],
       ["Perft position 5", "From the Chess Programming Wiki, where it &ldquo;caught bugs in many engines&rdquo;: d7 promotes on d8 or by capturing on c8, and the f2 knight forks Qd1 and Rh1."],
@@ -490,7 +490,7 @@ entry of its own, since its rays are the bishop&rsquo;s and the rook&rsquo;s tog
       ["Sicilian Dragon, Yugoslav Attack", "Kings castled on opposite wings, so both sides race their pawns at the other king."],
       ["Pawn ending", "Locked pawns and two kings: few moves, a small tree, and nothing for the evaluation but material and squares."],
       ["Back-rank mate", "1.Rd8# mates at once: a check that mate scoring works (&ldquo;score mate 1&rdquo;)."],
-      ["Central tension", "Pawns facing on d4, e4, d5 and e5, and Black to move, so the bench also searches for Black."],
+      ["Central tension", "Pawns facing on d4, e4, d5, and e5, and Black to move, so the bench also searches for Black."],
       ["Bratko&ndash;Kopec 1", "1&hellip;Qd1+! 2.Kxd1 Bg4+ 3.Kc1 (or Ke1) Rd1#. Pedagog finds it at depth 6 but not at the bench&rsquo;s depth 5: the mate is only seen when the side to move at depth 0 is asked for its moves, one ply past Rd1."],
     ];
     const cells = fens.map((fen, i) => {
@@ -512,7 +512,7 @@ at full strength. The node counts are this build&rsquo;s, the signature OpenBenc
     };
   }
 
-  // ---- Beyond UCI: the d, perft and bench commands and their output.
+  // ---- Beyond UCI: the d, perft, and bench commands and their output.
   function sampleOutput() {
     const anchorLine = lineOf("function perft(");
     const split = sample.findIndex((l) => l.startsWith("fen ")) + 1;
@@ -773,7 +773,7 @@ moves in both: ${ua.map((m) => sanAfter(orders[0], m)).join(", ")}.</p>
 <p>${fig("fork")} Level ${LEVEL} plays itself from the start, by seed. Seed ${SEED} plays one game twice. Another seed
 multiplies every key by another number, so it plays another game from its first different blind spot (bold).</p>
 <table class="fork">${forkRows.join("")}</table>
-<p>A player can learn an opponent&rsquo;s blind spots. A reported blunder replays from its FEN, level and seed.
+<p>A player can learn an opponent&rsquo;s blind spots. A reported blunder replays from its FEN, level, and seed.
 The <code>bench</code> command prints the same node count on every machine. Only the clock can break this: a search
 that time stops before the level&rsquo;s depth (${Math.max(...c.LEVEL_SETTINGS.map((s) => s.depth))} plies at most) may choose
 another move. A fixed <code>go depth</code> or <code>go nodes</code> always repeats.</p>`,
@@ -840,7 +840,7 @@ another move. A fixed <code>go depth</code> or <code>go nodes</code> always repe
 <span class="nobr">945 + (n &#8722; 2) &times; 101.25</span>, so ${target} for level ${LEVEL}. A level is measured by playing
 a rated opponent and turning the score into a rating difference.</p>
 <p>Level ${LEVEL}&rsquo;s opponent is Maia-1900, an Lc0 network trained on games of people rated 1900. Its rating is ${opp} by
-definition. Every level is also rated from games against Maia-1100, Maia-1500 and other levels (${ref("ladderdata")}).</p>
+definition. Every level is also rated from games against Maia-1100, Maia-1500, and other levels (${ref("ladderdata")}).</p>
 <p>${fig("match")} Level ${LEVEL}&rsquo;s match: ${cache.runs.length} runs of ${rate(first).n} games, each opening played with
 both colours. <code>match.js</code> (left) writes a PGN and a JSON holding the cutechess command it ran (right, seed
 ${first.seed}). <code>tc=inf</code> sends <code>go infinite</code>, and a level stops at its own depth, so the games
@@ -970,7 +970,7 @@ ${pair(late, "e2", "fifty99", "Clock 99: only a pawn move keeps the win, e2e3")}
   const positionIndex = numbered.flatMap((h, k) =>
     [...h.matchAll(new RegExp(String.raw`<!--POS:(.*?)-->[\s\S]*?${NUM}<\/span>([\s\S]*?)<\/p>`, "g"))]
       .map((m) => ({ word: m[2], n: m[3], order: k * 1e6 + m.index, fen: m[1], caption: plain(m[4]), k })));
-  // Every other figure: its caption runs from the number to the end of the heading, paragraph or figcaption.
+  // Every other figure: its caption runs from the number to the end of the heading, paragraph, or figcaption.
   const boards = new Set(positionIndex.map((p) => p.n));
   const figureIndex = numbered.flatMap((h, k) =>
     [...h.matchAll(new RegExp(String.raw`${NUM}<\/span>([\s\S]*?)<\/(?:p|h3|div|figcaption|caption)>`, "g"))]

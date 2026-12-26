@@ -1,10 +1,10 @@
 // Writes pencil-ladder.json, the book's record of how the levels of engine.ts are rated (extra/variants/
-// engine-pencil/TUNING.md, "Maia anchors"). Each level played Maia-1100, -1500 or -1900 and other levels,
+// engine-pencil/TUNING.md, "Maia anchors"). Each level played Maia-1100, -1500, or -1900 and other levels,
 // each side with its own Skill_Seed. The games were played by the tuner in extra/tools/out/pm2, as
 //   bun extra/tools/match.js L5 prev:L5 24 --engine cfg-A.ts --previous-engine cfg-B.ts --seed S \
 //     --skill-seeds K,K+48 --concurrency 14 --out extra/tools/out/pm2 --tag A_B_sS-a
 // where cfg-A.ts is engine.ts with every level's row set to config A ("depth-vision-checkVision").
-// A Maia side is named maia-1100, maia-1500 or maia-1900, with MAIA_DIR and LC0 set.
+// A Maia side is named maia-1100, maia-1500, or maia-1900, with MAIA_DIR and LC0 set.
 // A match that scores 15-85% in its first 24 games goes on as tag -b, with seed S + 100.
 // Level 10's runs against Maia-1900 come from extra/tools/out/pencil-tune (L10-c86-a..d).
 // This script names each config by its level, or by its settings if no level uses it. It fits every

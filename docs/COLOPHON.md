@@ -29,7 +29,7 @@ Pedagog is the third generation of a single-file UCI engine.
 
 **September 2026: the potato drafts.** Nine drafts went from a
 random-move stub to potato9, a 3060-line JavaScript engine. potato9 plays
-Chess960, shows the top 5 moves and runs in a browser worker. Its
+Chess960, shows the top 5 moves, and runs in a browser worker. Its
 Skill_Level uses only a centipawn-loss budget. A Bradley-Terry fit
 (`fit-elo.py`) set its levels on a linear Elo scale.
 
@@ -54,7 +54,7 @@ tried other styles of play.
 **December 2026: the book and Pencil.** The printed book went from 6x9
 to Letter. Pencil became the main engine: a level is a depth and a set of
 overlooked moves. A 25-step course builds Pencil from an empty file. The
-levels were retuned against Maia-1100, Maia-1500 and Maia-1900.
+levels were retuned against Maia-1100, Maia-1500, and Maia-1900.
 
 ## Part III — An aggressive style
 

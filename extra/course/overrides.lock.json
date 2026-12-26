@@ -1,14 +1,14 @@
 {
   "moveToUci": "2d4b74538642",
   "generateMoves": "43dac01f15a0",
-  "playMove": "e8b8406ac620",
+  "playMove": "328d9a9264dd",
   "Session": "126a3406ff03",
   "newSession": "fe157e9cd64d",
   "uciCommand": "29b8add1b480",
   "identify": "cc0cd3dba944",
-  "setOption": "0711efb129d3",
+  "setOption": "7f4539aeafe7",
   "go": "8465d148eb49",
-  "startup": "9bc8439f3d93",
+  "startup": "43df2e84904d",
   "evaluate": "cbfc687c73ab",
   "think": "a1209da4d7c2",
   "Search": "1dabc8d3fa9d"

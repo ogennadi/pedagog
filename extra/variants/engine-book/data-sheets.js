@@ -1,5 +1,5 @@
 // The manual's pages on the project's data: OpenBench's opening book, the rating ladder's
-// matches, the perft suites and where the piece-square numbers come from. Every number is read from the files
+// matches, the perft suites, and where the piece-square numbers come from. Every number is read from the files
 // at build time; `root` is the staged copy of the repository (engine-book/build-pdf.js copies in what is read).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -211,12 +211,12 @@ fits every game at once, so a level that never met Maia still gets a rating thro
 between neighbours measure the gaps; games against Maia fix where the whole ladder sits.</p>
 ${graphSvg}
 ${figcap("tunegraph", `Every pair that played in the tuning. A mark is a player at its fitted rating: Maia (top row,
-squares), a level (middle row) or another setting tried (bottom row). A line is a pair&rsquo;s matches; its width grows
+squares), a level (middle row), or another setting tried (bottom row). A line is a pair&rsquo;s matches; its width grows
 with the games. Maia-1900 alone has a fixed rating, ${data.anchor["maia-1900"]}.`)}
 <table class="data"><tr><th>level</th><th>depth</th><th>vision</th><th>check</th><th>games</th><th>vs Maia</th><th>rating</th>
 <th>95%</th><th>target</th><th>gap</th></tr>
 ${rows.join("\n")}</table>
-<p>Each level played Maia-1100, Maia-1500 or Maia-1900 and other levels. ${tried} other settings played in the
+<p>Each level played Maia-1100, Maia-1500, or Maia-1900 and other levels. ${tried} other settings played in the
 tuning too: ${thousands(data.games)} games in ${data.matches.length} matches. <code>elo.js</code> fits all the games at
 once and holds Maia-1900 at ${data.anchor["maia-1900"]}. The fit puts ${maias.filter((m) => m.player !== "maia-1900").map((m) => `${named(m.player)} at ${m.elo}`).join(" and ")}.
 The 95% intervals come from 200 bootstrap samples of the games. Each side of a match has its own <code>Skill_Seed</code>,
@@ -295,7 +295,7 @@ Two suites check <code>engine.ts</code> this way. The <code>bench</code> node co
 <table class="data"><tr><th class="l">step-12.test.js (bun test)</th><th>depth</th><th>nodes</th></tr>
 ${testRows.join("\n")}
 ${f960Row}</table>
-${figcap("perfttests", `The perft positions in <code>extra/course/tests/step-12.test.js</code>: the start, Kiwipete and perft
+${figcap("perfttests", `The perft positions in <code>extra/course/tests/step-12.test.js</code>: the start, Kiwipete, and perft
 positions 3&ndash;6 of the Chess Programming Wiki, then one Chess960 position. Each test also checks that <code>perft()</code>
 leaves the position unchanged. <code>bun extra/course/run.js 25 engine.ts</code> runs them against <code>engine.ts</code>.`)}
 <p>The second suite is <code>uci-diff.js</code>. Its scripts hold ${diffPerfts} <code>perft</code> commands. It compares their
@@ -358,7 +358,7 @@ ${figcap("psqterms", `Each piece&rsquo;s bonus, term by term, in centipawns, wit
 computed from <code>psqBonus()</code> (<span class="srcln">line ${start + 1}</span>). <code>c</code> is the ring a square is on (${ref("rings")}).`)}
 <p>Every number here is a multiple of 10, so a person can add up <code>evaluate()</code> by hand.
 <code>VALUE</code> (line ${lineOf("const VALUE")}) gives ${value.join(", ")} for pawn to queen, in both phases.
-These are the textbook 1, 3, 3, 5 and 9 points, times 100. Each bonus turns a rule from chess teaching into arithmetic.
+These are the textbook 1, 3, 3, 5, and 9 points, times 100. Each bonus turns a rule from chess teaching into arithmetic.
 Minor pieces go to the centre, and pawns go forward in the endgame. Rooks go to the seventh rank.
 The king stays on a wing in the middlegame and walks to the centre in the endgame.
 No bonus is bigger than ${Math.max(...all.map(Math.abs))}, so a pawn (${value[0]}) outweighs every one.

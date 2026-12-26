@@ -25,7 +25,7 @@ const GROUPS = ({ call, made, is }) => [
       { kinds: ["StringLiteral", "TemplateExpression", "TemplateHead", "TemplateMiddle", "TemplateTail", "TemplateSpan"],
         line: is("TemplateExpression") }],
     ["true  false\nnull  undefined", `<code>null</code>: no value, on purpose. <code>undefined</code>: none given (a missing
-      property, element or argument).`, { kinds: ["TrueKeyword", "FalseKeyword", "NullKeyword", "UndefinedKeyword"],
+      property, element, or argument).`, { kinds: ["TrueKeyword", "FalseKeyword", "NullKeyword", "UndefinedKeyword"],
       line: is("NullKeyword") }],
     ["/^[+-]?\\d+$/.test(s)", `A regular expression, and whether <code>s</code> matches it. <code>^ $</code>: start and end;
       <code>\\d+</code>: digits; <code>\\s+</code>: a run of spaces.`, { kinds: ["RegularExpressionLiteral"] }],
@@ -56,7 +56,7 @@ const GROUPS = ({ call, made, is }) => [
     ['"key" in o', "Whether object <code>o</code> has that property.", { kinds: ["InKeyword"] }],
   ]],
   ["Bits", [
-    ["a & b   a | b\na ^ b   ~a", `And, or, xor and not, bit by bit, on the number as a 32-bit signed integer.`,
+    ["a & b   a | b\na ^ b   ~a", `And, or, xor, and not, bit by bit, on the number as a 32-bit signed integer.`,
       { kinds: ["AmpersandToken", "BarToken", "CaretToken"] }],
     ["x << 4   x >> 4\nx >>> 4   x >>> 0", `Shifts. <code>&gt;&gt;</code> copies the sign bit in from the left; <code>&gt;&gt;&gt;</code>
       brings in 0s, so its result is never negative: <code>x &gt;&gt;&gt; 0</code> is <code>x</code> unsigned.`,
@@ -134,7 +134,7 @@ const GROUPS = ({ call, made, is }) => [
     ["x: number\nf(s: string): boolean", `A type: of a variable, a parameter, what a function returns. The checker
       (<code>tsc</code>) rejects code that breaks one.`, { kinds: ["NumberKeyword", "StringKeyword", "BooleanKeyword"], line: (n) => ts.isParameter(n) && !!n.type }],
     ["void   never\nunknown   object", `Returns nothing; never returns (it exits or throws); anything, to be checked
-      before use; anything not a number, string or boolean.`, { kinds: ["VoidKeyword", "NeverKeyword", "UnknownKeyword",
+      before use; anything not a number, string, or boolean.`, { kinds: ["VoidKeyword", "NeverKeyword", "UnknownKeyword",
       "ObjectKeyword"] }],
     ["type Score = number;", "A name for a type. <code>Score</code> and <code>number</code> are interchangeable; the name says what the number means.",
       { kinds: ["TypeAliasDeclaration"] }],

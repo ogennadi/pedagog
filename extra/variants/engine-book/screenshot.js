@@ -1,6 +1,6 @@
 // The manual's one screenshot of the web app:  bun extra/variants/engine-book/screenshot.js [WIDTHxHEIGHT [OUT.png [URL]]]
 // Serves the app (extra/tools/serve.js) on a spare port, opens it in headless Edge or Chrome through the DevTools
-// protocol, waits for it to settle and writes a picture of its first screen, at twice the size, to web-app.png
+// protocol, waits for it to settle, and writes a picture of its first screen, at twice the size, to web-app.png
 // beside this file. The book uses the PNG as it is; run this again after the app changes.
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

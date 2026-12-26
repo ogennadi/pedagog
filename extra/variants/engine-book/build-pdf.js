@@ -48,7 +48,7 @@ const PATCHES = [
   // How the layout could be arrived at is this book's own note (notes-book.js).
   ['The bits of a square are drawn in ${ref("square")}.</p>',
     'The bits of a square are drawn in ${ref("square")}; how one might arrive at the layout, in ${ref("mk8")}&ndash;${ref("mkbits")}.</p>'],
-  // A whole 32-bit value (no fields to tint) is printed as its bits in bytes: no cells, tints or rules.
+  // A whole 32-bit value (no fields to tint) is printed as its bits in bytes: no cells, tints, or rules.
   ["  const bitTable = (width, fields, rows) => {", `  const bitTable = (width, fields, rows) => {
     if (fields.length === 1 && fields[0][2] === "" && fields[0][0] === width - 1 && fields[0][1] === 0) {
       const bits = (v) => Array.from({ length: width }, (_, i) => (v >>> (width - 1 - i)) & 1).join("")
@@ -157,7 +157,7 @@ function markDefinitions(scanned) {
   return marked;
 }
 const { uses, topLevel } = identifierUses();
-// Each use of a top-level function, class, type or constant, or of a method, as the line it is declared on (per
+// Each use of a top-level function, class, type, or constant, or of a method, as the line it is declared on (per
 // character of the source, 0 elsewhere), resolved by TypeScript so that a local of the same name is not linked;
 // and the top-level names, for <code>NAME</code> in prose.
 function identifierUses() {
@@ -420,7 +420,7 @@ const notesPatches = [
     + '<span class="disp"><i>c</i> = 1 &#8722; <span class="fl">&lfloor;</span><span class="frac"><span>max(|2<i>f</i> &#8722; 7|, |2<i>r</i> &#8722; 7|) &#8722; 1</span><span>2</span></span><span class="fl">&rfloor;</span></span>'
     + 'Files and ranks count from 0: <i>f</i> = 0&hellip;7 for a&hellip;h, '
     + '<i>r</i> = 0&hellip;7 for ranks 1&hellip;8, so <i>r</i> is one less than the rank. <i>undeveloped</i> = &#8722;10 if <i>r</i> = 0, else 0. '
-    + 'In the endgame, knights, bishops, queens and the king score by ring alone, so their tables below are these rings scaled.`)}</div></div>\n'
+    + 'In the endgame, knights, bishops, queens, and the king score by ring alone, so their tables below are these rings scaled.`)}</div></div>\n'
     + '<div class="psq">${groups.join("")}</div>\n<p class="small">'],
   ["const sheets = [...noproseSheets(", "const codeOrder = [...dataSheets({ root, lines, figcap, ref, escape, thousands, board }), ...noproseSheets("],
   [".sort((a, b) => lineOf(a.anchor) - lineOf(b.anchor));",
@@ -491,8 +491,8 @@ const printerPatches = [
   ['<span class="at">line ${seg.start + 1}</span></h2>',
     '<span class="at">${noted[s.id] ? noteLink(noted[s.id].k, `notes p.&nbsp;${noted[s.id].page}`) : ""}</span></h2>'],
   ["${linkDefs(render())}", "${linkDefs(render(pages))}"],
-  ['Types, classes and functions</a></td><td></td></tr></table>',
-    'Types, classes and functions</a></td><td></td></tr></table>${lineTargets(notesData.html, codeIds(render()))}'],
+  ['Types, classes, and functions</a></td><td></td></tr></table>',
+    'Types, classes, and functions</a></td><td></td></tr></table>${lineTargets(notesData.html, codeIds(render()))}'],
   ["${curlyProse(linkDefs(notesBody, NOTE_LINK)).replace(/<section class=\"note\">/g,\n"
     + "  '$&<div class=\"note-mark\">NOTESTARTMARK</div>')}",
   "${curlyProse(linkDefs(linkLines(notesBody, NOTE_LINK, codeIds(render())), NOTE_LINK)).replace(/<section class=\"note\">/g,\n"

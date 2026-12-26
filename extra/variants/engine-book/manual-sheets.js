@@ -46,13 +46,13 @@ ${sh(`# Windows (PowerShell)
 powershell -c "irm bun.sh/install.ps1 | iex"
 # macOS and Linux
 curl -fsSL https://bun.sh/install | bash`)}
-<p>Then fetch the repository and its one package, <code>typescript</code> (used by the tests, the web app and the
+<p>Then fetch the repository and its one package, <code>typescript</code> (used by the tests, the web app, and the
 type check, not by the engine):</p>
 ${sh(`git clone https://github.com/ogennadi/pedagog
 cd pedagog
 bun install
 bun run check     # type-check engine.ts
-bun test          # rules, perft, search and UCI tests`)}
+bun test          # rules, perft, search, and UCI tests`)}
 <h3>A program for a chess GUI</h3>
 <p>Most GUIs (Arena, Cute Chess, BanksiaGUI, Lucas Chess) want an executable. Bun builds one with the runtime inside:</p>
 ${sh(`bun build --compile engine.ts --outfile pedagog.exe`)}
@@ -146,7 +146,7 @@ function readingCode() {
   return page(`<h2>Reading the listing</h2>
 <p>The code is set in full, in the order of the file, in three sections; the notes on a section follow its code.
 Each section opens on a right-hand page with its call tree and a list of its figures and tables. The numbers in the margin are line numbers; the prose between <code>/*</code> and
-<code>*/</code> is the file&rsquo;s own comments. The index at the back lists every type, class and function, with its
+<code>*/</code> is the file&rsquo;s own comments. The index at the back lists every type, class, and function, with its
 page.</p>`);
 }
 
@@ -164,7 +164,7 @@ bun build --compile engine.ts --outfile pedagog.exe   # for a chess GUI
 bun run web                         # the web app on localhost:8080`)}
 <p><code>setoption name Skill_Level value N</code> sets its strength, from 1 (random moves) to 10 (about 1755 Elo).</p>
 <h3>This book</h3>
-<p>The code follows, in three sections: S1 Search, S2 Chess Rules and S3 UCI. Each opens on a right-hand page with
+<p>The code follows, in three sections: S1 Search, S2 Chess Rules, and S3 UCI. Each opens on a right-hand page with
 its call tree and a list of its figures; the notes on a section come after its code. A note&rsquo;s
 &ldquo;line N&rdquo; is a link to that line, and a section heading&rsquo;s &ldquo;notes p. N&rdquo; to its first
 note. The appendices cover using the engine (Appendix A), the development tools (B), features it leaves out (C), and the
@@ -201,11 +201,11 @@ export function manualBook(codeOrder, { engine, escape, lines, figcap }) {
   const appendix = (number, title, about, short) => ({ ...opener(number, title, about), entry: { number, title, about: short } });
   return [
     { ...quickStart(), place: "front", head: "Quick start",
-      entry: { number: "", title: "Quick start", about: "Install, test and play" } },
+      entry: { number: "", title: "Quick start", about: "Install, test, and play" } },
     ...works,
     ...back("Appendix A  Using", [appendix("A", "Using", "Installing Pedagog, running it in a terminal or a chess GUI, and the web app.", "Install, run, the web app"),
       install(), running({ engine, escape }), webApp(), readingCode()]),
-    ...back("Appendix B  Developing", [appendix("B", "Developing", "The tools for changing the engine and measuring what a change does.", "Tools, matches and measurements"),
+    ...back("Appendix B  Developing", [appendix("B", "Developing", "The tools for changing the engine and measuring what a change does.", "Tools, matches, and measurements"),
       devEnv(), ...developing]),
     ...back("Appendix C  Extending", [appendix("C", "Extending", "Popular features Pedagog leaves out, and how each could be added.", "Features left out, and how to add them"),
       extendingIntro(), ...EXTENSIONS.map((x) => extension(x, escape))]),

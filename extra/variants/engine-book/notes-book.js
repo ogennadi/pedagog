@@ -88,14 +88,14 @@ ${figcap("edges", `Steps from the edge. Each grid is the 0x88 board around the p
 labelled with the number a step lands on. Bold cells are one step away: on the board they show the square, off it
 the nonzero <code>sq &amp; 0x88</code> that <code>onBoard()</code> rejects. A step left from file a wraps into the
 row below (a1 + 15 = 0x0F, right half); a step below rank 1 is negative, so bit 7 is set. Below, the knight&rsquo;s
-eight steps from h1, each placed in the direction it moves: up, down, left or right.`)}
+eight steps from h1, each placed in the direction it moves: up, down, left, or right.`)}
 <div class="compass">${arithmetic}</div>`;
 }
 
 // A sheet's part, if any, is for the manual (engine-book), which sorts sheets into parts; this book ignores it.
 // A small run of each dev tool, in order (elo.js and blunders.py read the match's games; plot.py draws the
 // project's ladder, as two levels from a 20-game match make no curve), made when
-// the book is built and kept in the figure cache until a tool, the engine or a command changes. They run from
+// the book is built and kept in the figure cache until a tool, the engine, or a command changes. They run from
 // the repo root in a scratch directory, shown as out/. head/tail trim long output; input is a UCI session.
 const DEVTOOL_SAMPLES = {
   "match.js": { cmd: "bun extra/tools/match.js L2 L4 20 --time 0.05 \\\n  --seed 7 --tag sample --out out" },
@@ -644,7 +644,7 @@ the move at the look, so a position with key 0 gives the same move under every s
 <p class="lead"><b>Smaller costs.</b></p>
 <ul>
 <li><b>Coarser knobs.</b> Visions run in 97ths. One step of vision is about 14&nbsp;Elo (<code>TUNING.md</code>).</li>
-<li><b>A thinner key.</b> ${code("handKey()")} leaves out the side to move, the castling rights and the en passant square.
+<li><b>A thinner key.</b> ${code("handKey()")} leaves out the side to move, the castling rights, and the en passant square.
 The key is a sum, so moves that change it alike lead to the same key. Every one-step pawn push does this. The
 from-square term pulls these moves apart. At its worst seed, Pencil still sees or misses all of a position&rsquo;s pushes
 together in 40% of positions. Independent looks give 34% (<code>TUNING.md</code>).</li>
@@ -980,7 +980,7 @@ ${figcap("repetition", `<code>isDraw()</code> after ${SAN.map((s, i) => i % 2 ? 
 Each position points to the one before (arrows); white circles have White to move, black circles Black. It walks
 back two plies at a time, so only positions with the same side to move are compared, at most
 <code>halfmoveClock</code> plies (${reach} here): ${SAN[1]} was a pawn move, and nothing before a pawn move or
-capture can come back. ${hit.back} plies back, <code>samePosition()</code> finds the board, castling rights and en
+capture can come back. ${hit.back} plies back, <code>samePosition()</code> finds the board, castling rights, and en
 passant square all equal.`)}
 <p>One earlier occurrence is enough, not the rule&rsquo;s three. Inside the search a position that has been reached
 before can be reached again: whatever the side that repeats it gains, it can repeat it again, so the line is worth
@@ -1028,7 +1028,7 @@ people. That cost 85&nbsp;Elo, and depth&nbsp;6 won it back. So each level uses 
 target rating.</li>
 </ul>
 <p>The visions began as the previous engine&rsquo;s, out of 1024, brought to 97ths. Pencil then tuned each level&rsquo;s
-depth and visions in games against Maia-1100, Maia-1500 and Maia-1900 (${ref("ladderdata")},
+depth and visions in games against Maia-1100, Maia-1500, and Maia-1900 (${ref("ladderdata")},
 <code>engine-pencil/TUNING.md</code>). Levels 2&ndash;9 search 5 plies at most.</p>
 <style>table.knobs th.group { color: #111; border-bottom: 0.6pt solid #999; text-align: center; padding-right: 0.9em; }
 table.knobs .from { border-left: 0.6pt solid #999; padding-left: 0.9em; }</style>
@@ -1036,7 +1036,7 @@ table.knobs .from { border-left: 0.6pt solid #999; padding-left: 0.9em; }</style
 <tr><th></th><th class="group" colspan="3">set per level</th><th class="group from" colspan="4">worked out</th></tr>
 <tr><th>level</th><th>depth</th><th>vision</th><th>check vision</th><th class="from">capture vision</th><th>quiet move</th><th>capture</th><th>check</th></tr>
 ${rows.join("\n")}</table>
-${figcap("knobs", `<code>LEVEL_SETTINGS</code> sets the depth, the vision and the check vision.
+${figcap("knobs", `<code>LEVEL_SETTINGS</code> sets the depth, the vision, and the check vision.
 <code>skillFor()</code> works out the capture vision. Each chance of noticing a move is its vision divided by ${c.LOOK_MOD}.`)}
 <h3>One-knob engines</h3>
 <p>Most engines weaken with one number, and make their mistakes by choosing, not by overlooking:</p>
@@ -1065,7 +1065,7 @@ extra/variants/engine-simplehuman/README.md</p>`,
         id: "toolmatch", name: "match.js",
         what: `Plays a match between two players through cutechess-cli and writes a PGN plus a JSON record of the run
 (command, seed, hashes of engines and book, result, duration). Players are levels of this engine (<code>L3</code>),
-of an earlier one (<code>prev:L3</code>), Maia, Gaia or Stockfish.`,
+of an earlier one (<code>prev:L3</code>), Maia, Gaia, or Stockfish.`,
         uses: [
           ["Rating a level in the retune (1a58032): level 10 against Maia, 1000 games",
             "bun extra/tools/match.js L10 maia-1900 1000 \\\n  --engine cand-L10-v1024.ts --seed 4 \\\n  --tag L10-v1024-vs-maia1900"],

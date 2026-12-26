@@ -31,7 +31,7 @@ type Rank = number;
       17-18  type   a MoveType */
 type Move = number;
 const NO_MOVE: Move = 0;
-/** How a move is made: 0 normal, en passant or castling. */
+/** How a move is made: 0 normal, en passant, or castling. */
 type MoveType = number;
 const FLAG_EP: MoveType = 1, FLAG_CASTLE: MoveType = 2;
 /** A 0x88 square, rank * 16 + file: a1 0, b1 1 .. h1 7, a2 16 ..
@@ -122,7 +122,7 @@ function toSq(move: Move): Square {
 function promoType(move: Move): PieceType {
   return (move >> 14) & 7;
 }
-/* Returns the kind of `move`: 0 (normal), FLAG_EP or FLAG_CASTLE. */
+/* Returns the kind of `move`: 0 (normal), FLAG_EP, or FLAG_CASTLE. */
 function moveType(move: Move): MoveType {
   return (move >> 17) & 3;
 }
