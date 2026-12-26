@@ -106,6 +106,84 @@ export function dataSheets({ root, lines, figcap, ref, escape, thousands, board 
 <line x1="${x0}" y1="${y0}" x2="${x0}" y2="${y0 + H}" stroke="#555" stroke-width="0.6"/>${ticks.join("")}
 ${dots.join("\n")}<text x="${(x(2) + x(10)) / 2}" y="${y0 + H + 24}" text-anchor="middle">level</text></svg>`;
 
+    // ---- How a level is placed: every rated setting by vision, a line per depth, the targets across.
+    const levelOfSetting = Object.fromEntries(Object.entries(data.settings).map(([lv, s]) => [s, Number(lv.slice(1))]));
+    const points = data.ratings.filter((r) => !r.player.startsWith("maia-")).map((r) => {
+      const s = data.settings[r.player] ?? r.player;
+      const [depth, vision, check] = s.split("-").map(Number);
+      return { depth, vision, check, elo: r.elo, level: levelOfSetting[s] };
+    });
+    const depths = [...new Set(points.map((p) => p.depth))].sort();
+    const shape = (d, px, py, filled) => {
+      const f = filled ? "#222" : "#fff", s = `stroke="#222" stroke-width="0.8" fill="${f}"`;
+      return { 3: `<circle cx="${px}" cy="${py}" r="2.6" ${s}/>`,
+        4: `<rect x="${px - 2.4}" y="${py - 2.4}" width="4.8" height="4.8" ${s}/>`,
+        5: `<path d="M${px} ${py - 3}L${px + 2.9} ${py + 2.2}L${px - 2.9} ${py + 2.2}Z" ${s}/>`,
+        6: `<path d="M${px} ${py - 3.2}L${px + 3} ${py}L${px} ${py + 3.2}L${px - 3} ${py}Z" ${s}/>` }[d];
+    };
+    const PW = 330, PH = 190, px0 = 34, py0 = 8, pRight = 300;
+    const vlo = Math.min(...points.map((p) => p.vision)) - 2, vhi = 98;
+    const elos = [...points.map((p) => p.elo), ...levels.map((l) => l.target)];
+    const plo = Math.floor(Math.min(...elos) / 100) * 100, phi = Math.ceil(Math.max(...elos) / 100) * 100;
+    const pxv = (v) => px0 + 6 + (pRight - px0 - 12) * (v - vlo) / (vhi - vlo), pye = (e) => py0 + PH * (phi - e) / (phi - plo);
+    const fitLine = (d) => {
+      const ps = points.filter((p) => p.depth === d);
+      const vs = ps.map((p) => p.vision);
+      if (Math.max(...vs) - Math.min(...vs) < 2) return "";
+      const mv = vs.reduce((t, v) => t + v, 0) / ps.length, me = ps.reduce((t, p) => t + p.elo, 0) / ps.length;
+      const b = ps.reduce((t, p) => t + (p.vision - mv) * (p.elo - me), 0) / ps.reduce((t, p) => t + (p.vision - mv) ** 2, 0);
+      const [a1, a2] = [Math.min(...vs), Math.max(...vs)];
+      return `<line x1="${pxv(a1)}" y1="${pye(me + b * (a1 - mv))}" x2="${pxv(a2)}" y2="${pye(me + b * (a2 - mv))}" stroke="#777" stroke-width="1"/>`;
+    };
+    const targetLines = levels.map((l) => `<line x1="${px0}" y1="${pye(l.target)}" x2="${pRight}" y2="${pye(l.target)}" stroke="#999" stroke-width="0.6" stroke-dasharray="3 2"/>
+<text x="${pRight + 3}" y="${pye(l.target) + 2.8}">L${l.level} ${l.target}</text>`);
+    const marks = [...points].sort((p, q) => (p.level ? 1 : 0) - (q.level ? 1 : 0)).map((p) => shape(p.depth, pxv(p.vision), pye(p.elo), Boolean(p.level)) +
+      (p.level ? `<text x="${pxv(p.vision) - 5}" y="${pye(p.elo) + 3}" text-anchor="end" font-weight="bold">${p.level}</text>` : ""));
+    const vticks = [];
+    for (let v = Math.ceil(vlo / 5) * 5; v <= vhi; v += 5) vticks.push(`<line x1="${pxv(v)}" y1="${py0 + PH}" x2="${pxv(v)}" y2="${py0 + PH + 3}" stroke="#555" stroke-width="0.6"/><text x="${pxv(v)}" y="${py0 + PH + 12}" text-anchor="middle">${v}</text>`);
+    const eticks = [];
+    for (let e = plo; e <= phi; e += 200) eticks.push(`<line x1="${px0 - 3}" y1="${pye(e)}" x2="${px0}" y2="${pye(e)}" stroke="#555" stroke-width="0.6"/><text x="${px0 - 5}" y="${pye(e) + 2.5}" text-anchor="end">${e}</text>`);
+    const legend = depths.map((d, i) => `${shape(d, px0 + 12 + 46 * i, py0 + 6, false)}<text x="${px0 + 18 + 46 * i}" y="${py0 + 9}">depth ${d}</text>`).join("");
+    const placeSvg = `<svg class="bars" viewBox="0 0 ${PW + 34} ${PH + 34}" width="${PW + 34}pt" height="${PH + 34}pt">
+<line x1="${px0}" y1="${py0}" x2="${px0}" y2="${py0 + PH}" stroke="#555" stroke-width="0.6"/><line x1="${px0}" y1="${py0 + PH}" x2="${pRight}" y2="${py0 + PH}" stroke="#555" stroke-width="0.6"/>
+${eticks.join("")}${vticks.join("")}${targetLines.join("\n")}${depths.map(fitLine).join("")}
+${marks.join("\n")}${legend}<text x="${(px0 + pRight) / 2}" y="${py0 + PH + 25}" text-anchor="middle">vision</text></svg>`;
+    const full = Object.fromEntries(points.filter((p) => p.vision === 97 && p.check === 97).map((p) => [p.depth, p.elo]));
+    const plyGains = Object.keys(full).map(Number).filter((d) => full[d + 1]).map((d) => ({ from: d, gain: full[d + 1] - full[d] }));
+    const spread5 = points.filter((p) => p.depth === 5 && p.vision >= 90).map((p) => p.check);
+
+    // ---- Who played whom: a mark per player at its rating, a line per pair, as wide as its games.
+    const kind = (p) => p.startsWith("maia-") ? 0 : /^L\d+$/.test(p) ? 1 : 2;
+    const pairs = new Map();
+    for (const m of data.matches) {
+      const k = [m.first, m.second].sort().join(" ");
+      pairs.set(k, (pairs.get(k) ?? 0) + n(m));
+    }
+    const most = Math.max(...pairs.values());
+    const GW = 330, gx0 = 14, rowY = [30, 84, 138];
+    const glo = Math.floor(Math.min(...data.ratings.map((r) => r.elo)) / 100) * 100;
+    const ghi = Math.ceil(Math.max(...data.ratings.map((r) => r.elo)) / 100) * 100;
+    const gx = (e) => gx0 + (GW - 2 * gx0) * (e - glo) / (ghi - glo);
+    const at = (p) => [gx(rating[p].elo), rowY[kind(p)]];
+    const edges = [...pairs].map(([k, games]) => {
+      const [p, q] = k.split(" "), [x1, y1] = at(p), [x2, y2] = at(q);
+      const w = (0.3 + 2.4 * Math.sqrt(games / most)).toFixed(2);
+      const bend = y1 === y2 ? (kind(p) === 2 ? 1 : -1) * Math.min(26, 6 + Math.abs(x2 - x1) / 4) : 0;
+      return `<path d="M${x1} ${y1}Q${(x1 + x2) / 2} ${(y1 + y2) / 2 + bend} ${x2} ${y2}" fill="none" stroke="#888" stroke-opacity="0.55" stroke-width="${w}"/>`;
+    });
+    const maiaOrder = data.ratings.filter((r) => kind(r.player) === 0).sort((a, b) => a.elo - b.elo).map((r) => r.player);
+    const nodes = data.ratings.map((r) => {
+      const [cx, cy] = at(r.player);
+      if (kind(r.player) === 0) return `<rect x="${cx - 4}" y="${cy - 4}" width="8" height="8" fill="#222"/><text x="${cx}" y="${cy - 7 - 10 * (maiaOrder.indexOf(r.player) % 2)}" text-anchor="middle">Maia-${r.player.slice(5)}</text>`;
+      if (kind(r.player) === 1) return `<circle cx="${cx}" cy="${cy}" r="5.2" fill="#222"/><text x="${cx}" y="${cy + 2.9}" text-anchor="middle" fill="#fff" font-size="7.5">${r.player.slice(1)}</text>`;
+      return `<circle cx="${cx}" cy="${cy}" r="2.2" fill="#fff" stroke="#222" stroke-width="0.7"/>`;
+    });
+    const gticks = [];
+    for (let e = Math.ceil(glo / 200) * 200; e <= ghi; e += 200) gticks.push(`<line x1="${gx(e)}" y1="154" x2="${gx(e)}" y2="157" stroke="#555" stroke-width="0.6"/><text x="${gx(e)}" y="166" text-anchor="middle">${e}</text>`);
+    const graphSvg = `<svg class="bars" viewBox="0 0 ${GW} 180" width="${GW}pt" height="180pt">
+${edges.join("\n")}${nodes.join("\n")}<line x1="${gx0}" y1="154" x2="${GW - gx0}" y2="154" stroke="#555" stroke-width="0.6"/>${gticks.join("")}
+<text x="${GW / 2}" y="177" text-anchor="middle">fitted rating</text></svg>`;
+
     const rows = levels.map((l, i) => row([`${l.level}`, `${l.depth}`, `${l.vision}`, `${l.check}`, `${l.games}`, `${vsMaia(l.level)}`,
       `<b>${l.elo}</b>`, `${l.lo}&ndash;${l.hi}`, `${l.target}`, i ? `${l.elo - levels[i - 1].elo}` : ""]));
     const level = (p) => /^(L\d+|maia-\d+)$/.test(p);
@@ -117,6 +195,24 @@ ${dots.join("\n")}<text x="${(x(2) + x(10)) / 2}" y="${y0 + H + 24}" text-anchor
 ${svg}
 ${figcap("ladderdata", `Each level&rsquo;s target (bar) and fitted rating (dot, with its 95% interval). The targets are
 in <code>LEVEL_SETTINGS</code> (line ${lineOf("const LEVEL_SETTINGS")}).`)}
+<p>A tuner places each level in two steps. First it rates settings at each depth, from low vision to high. Then it puts
+each level where its target meets the ratings of the shallowest depth that reaches it, and plays the levels again to
+check them. ${ref("tuneplace")} shows every setting the tuning rated. At visions 97/97 a ply adds
+${plyGains.map((g) => `${g.gain} (depth ${g.from} to ${g.from + 1})`).join(" and ")}, more than a level&rsquo;s gap, so the
+depths overlap and the shallower depth is chosen: it plays faster. At depth&nbsp;5 and visions 90&ndash;97 the
+check vision ran from ${Math.min(...spread5)} to ${Math.max(...spread5)}, which spreads the triangles: a missed check is
+often a missed mate. <code>extra/tools/tune-pencil.js</code> runs both steps as one command.</p>
+${placeSvg}
+${figcap("tuneplace", `Each setting the tuning rated, at its vision and fitted rating. The shape gives the depth. A grey line
+is a straight-line fit of one depth&rsquo;s settings. A dashed line is a level&rsquo;s target. Filled marks are the
+levels as played, with their numbers.`)}
+<p>No one match gives a rating. ${ref("tunegraph")} shows how the matches tie the players together. <code>elo.js</code>
+fits every game at once, so a level that never met Maia still gets a rating through the players it did meet. Games
+between neighbours measure the gaps; games against Maia fix where the whole ladder sits.</p>
+${graphSvg}
+${figcap("tunegraph", `Every pair that played in the tuning. A mark is a player at its fitted rating: Maia (top row,
+squares), a level (middle row) or another setting tried (bottom row). A line is a pair&rsquo;s matches; its width grows
+with the games. Maia-1900 alone has a fixed rating, ${data.anchor["maia-1900"]}.`)}
 <table class="data"><tr><th>level</th><th>depth</th><th>vision</th><th>check</th><th>games</th><th>vs Maia</th><th>rating</th>
 <th>95%</th><th>target</th><th>gap</th></tr>
 ${rows.join("\n")}</table>
