@@ -55,54 +55,55 @@ const SQUARES: readonly Square[] = Array.from({ length: 64 },
 */
 
 /* ---- Pieces ------------------------------------------------------ */
-/* The other colour. */
+/* Returns the other colour. */
 function opponent(colour: Colour): Colour {
   return colour === WHITE ? BLACK : WHITE;
 }
-/* The type of `piece`, PAWN to KING (EMPTY for an empty square). */
+/* Returns the type of `piece`, PAWN to KING (EMPTY for an empty square). */
 function typeOf(piece: Piece): PieceType {
   return piece & 7;
 }
-/* The colour of `piece`, which must not be EMPTY. */
+/* Returns the colour of `piece`, which must not be EMPTY. */
 function colourOf(piece: Piece): Colour {
   return (piece >> 3) as Colour;
 }
-/* The piece of `pieceType` and `colour`, packed: type | colour << 3. */
+/* Returns the piece of `pieceType` and `colour`, packed: type | colour << 3. */
 function makePiece(pieceType: PieceType, colour: Colour): Piece {
   return pieceType | (colour << 3);
 }
 
 /* ---- Squares ----------------------------------------------------- */
-/* The file of `sq`, 0 (a) to 7 (h). */
+/* Returns the file of `sq`, 0 (a) to 7 (h). */
 function fileOf(sq: Square): File {
   return sq & 7;
 }
-/* The rank of `sq`, 0 (rank 1) to 7 (rank 8). */
+/* Returns the rank of `sq`, 0 (rank 1) to 7 (rank 8). */
 function rankOf(sq: Square): Rank {
   return sq >> 4;
 }
-/* The square on `file` and `rank`. */
+/* Returns the square on `file` and `rank`. */
 function makeSquare(file: File, rank: Rank): Square {
   return rank * 16 + file;
 }
-/* Is `sq` on the board? Off-board 0x88 squares have bit 3 or 7 set. */
+/* Returns true if `sq` is on the board. Off-board 0x88 squares have bit
+   3 or 7 set. */
 function onBoard(sq: Square): boolean {
   return (sq & 0x88) === 0;
 }
-/* The same square seen from black's side: a1 <-> a8. */
+/* Returns the same square seen from black's side: a1 <-> a8. */
 function flipRank(sq: Square): Square {
   return makeSquare(fileOf(sq), 7 - rankOf(sq));
 }
-/* The index of `sq` from 0 (a1) to 63 (h8). */
+/* Returns the index of `sq` from 0 (a1) to 63 (h8). */
 function index64(sq: Square): Index64 {
   return rankOf(sq) * 8 + fileOf(sq);
 }
 
-/* The algebraic name of `sq`, such as "e4". */
+/* Returns the algebraic name of `sq`, such as "e4". */
 function squareName(sq: Square): string {
   return FILE_NAMES[fileOf(sq)] + RANK_NAMES[rankOf(sq)];
 }
-/* The square named by `str`, such as "e4". */
+/* Returns the square named by `str`, such as "e4". */
 function parseSquare(str: string): Square {
   return makeSquare(FILE_NAMES.indexOf(str[0]), RANK_NAMES.indexOf(str[1]));
 }

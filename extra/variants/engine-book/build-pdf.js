@@ -233,10 +233,10 @@ function linkDefs(html, base = "") {`],
     + 'import { engineAppendix } from "../variants/engine-book/appendix/engines-appendix.js";\n'
     + "const appendix = engineAppendix();"],
   ["<style>${CSS}</style></head><body>", "<style>${CSS}${appendix.css}</style></head><body>"],
-  ["${withNotes ? listingsIndex(pages)", "${appendix.html}\n${withNotes ? listingsIndex(pages)"],
-  ['<tr><td></td><td><a href="#listings">Listings</a>', '<tr><td></td><td><a href="#appendix">Appendix</a></td>'
+  ["${withNotes ? figuresIndex(pages)", "${appendix.html}\n${withNotes ? figuresIndex(pages)"],
+  ['<tr><td></td><td><a href="#figures">Figures</a>', '<tr><td></td><td><a href="#appendix">Appendix</a></td>'
     + '<td class="about"><a href="#appendix">Chal, Gaia, Lc0/Maia, Patricia, Sapeli, Stockfish</a></td><td></td></tr>\n'
-    + '<tr><td></td><td><a href="#listings">Listings</a>'],
+    + '<tr><td></td><td><a href="#figures">Figures</a>'],
   // The sideways draft's illuminated title: a boxed blackletter P, then "edagog" in Centaur.
   ['"<h1>P&#8202;E&#8202;D&#8202;A&#8202;G&#8202;O&#8202;G</h1>"', '`<h1 class="illum"><b>P</b>edagog</h1>`'],
   ["margin: 1.6in 0 0.15in; }", "margin: 1.6in 0 0.15in; }\n"
@@ -443,6 +443,8 @@ const TOC_CSS = `.toc td { white-space: nowrap; }
 .toc tr.code + tr:not(.code) td { padding-top: 0.9em; }
 .toc tr:not(.code) td.at { color: #888; }
 .toc tr.code td:last-child { border-left: 0.6pt solid #999; padding-left: 0.8em; }
+.toc th { padding: 0 0.6em 0 0; }
+.toc th:last-child { padding-right: 6.6pt; /* 0.6em of the 11pt code rows */ }
 .toc th:nth-child(4), .toc td:nth-child(4) { padding-right: 0.8em; }`;
 // The notes' prose a size up (11pt, 9.9pt after the zoom), its captions and tables as they were; the bench
 // positions six to a page, two across, so their boards are larger. A note runs on after the one before it
@@ -459,10 +461,9 @@ section.note .positions .board { width: 1.75in; height: 1.75in; }
 section.note.run { break-before: auto; margin-top: 2.2em; }
 section.note > :is(h2, h3), section.note > p:has(+ :not(p, ul, ol, h2, h3)) { break-after: avoid; }`;
 const printerPatches = [
-  // note-pages.py's pages file: each note's page, and each figure's, table's and listing's (pages.labels).
+  // note-pages.py's pages file: each note's page, and each figure's and table's (pages.labels).
   ['pages: JSON.parse(readFileSync(pagesPath, "utf8")) };',
     'pages: ((d) => Object.assign(d.notes, { labels: d.labels, sections: d.sections }))(JSON.parse(readFileSync(pagesPath, "utf8"))) };'],
-  ['<td class="at">${pages[l.k] ?? "00"}</td>', '<td class="at">${pages.labels?.[`Listing ${l.n}`] ?? pages[l.k] ?? "00"}</td>'],
   ["function titlePage() {", "const entryRows = (pages, place) => notesData.entries.filter((e) => e.place === place)\n"
     + "  .map((e) => `<tr class=\"${place}\"><td class=\"sid\">${noteLink(e.k, e.number)}</td><td>${noteLink(e.k, e.title)}</td><td class=\"about\">${noteLink(e.k, e.about)}</td>`\n"
     + "    + `<td class=\"at\">${pages[e.k] ? noteLink(e.k, pages[e.k]) : \"\"}</td><td></td></tr>\\n`).join(\"\");\nfunction titlePage(pages = []) {"],
@@ -501,7 +502,7 @@ const printerPatches = [
     "sideways: Boolean(PAGE.sideways), book: PAGE.size !== \"letter\", opens: notesData.openers,\n"
     + "        place: notesData.place, heads: notesData.heads, entries: notesData.entries }));"],
   // One index of figures, boards among them, in figure order.
-  ["listingsIndex(pages) + figuresIndex(pages) + positionsIndex(pages)", "listingsIndex(pages) + figuresIndex(pages)"],
+  ["figuresIndex(pages) + positionsIndex(pages)", "figuresIndex(pages)"],
   ["  const rows = notesData.figures.map((f) =>\n"
     + '    `<tr><td class="lbl">${f.word}&nbsp;${f.n}</td><td>${f.caption}</td><td class="at">${pages[f.k] ?? "00"}</td></tr>`);',
   "  const all = [...notesData.figures, ...notesData.positions].sort((a, b) => a.order - b.order);\n"
@@ -536,7 +537,7 @@ const notePagesPatches = [
     '    note_page = {n: p for p, (kind, _, n) in enumerate(order) if kind == "note"}\n'
     + '    note_at = {k: note_page[note_starts[k][0]] for ks in after.values() for k in ks}\n'
     + '    label_at = labels_at(target, order, note_at, note_starts, anchors_file.get("links", []))'],
-  // A row that cites a figure, table or listing links to it, and the indexes give its page (labels_at below).
+  // A row that cites a figure or table links to it, and the indexes give its page (labels_at below).
   ['"page": note_at[k], "to": pymupdf.Point(0, 0)})', '"page": label_at[label][0], "to": pymupdf.Point(0, label_at[label][1])})'],
   ['json.dump([note_at[k] + 1 if k in note_at else None for k in range(len(anchors))], out)',
     'json.dump({"notes": [note_at[k] + 1 if k in note_at else None for k in range(len(anchors))],\n'
@@ -570,7 +571,7 @@ const notePagesPatches = [
   // The bookmarks (book_outline below).
   ["    outline(target, order)", "    book_outline(target, order, anchors_file, at)"],
   ["def main(", `def labels_at(target, order, note_at, note_starts, links):
-    """Where each figure, table and listing landed, (page, y): the first line, from its note's first page to the
+    """Where each figure and table landed, (page, y): the first line, from its note's first page to the
     next page of code, that starts with its label; its note's start if none does."""
     found = {}
     for entry in links:

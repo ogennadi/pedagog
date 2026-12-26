@@ -1,7 +1,7 @@
 
-/* The position after `move`, legal or not, with no test of king
-   safety (makeMove() adds it in step 10). `pos` itself is not
-   changed. Step 11 adds castling. */
+/* Returns the position after `move`, legal or not, with no test of king
+   safety (makeMove() adds it in step 10). `pos` itself is not changed.
+   Step 11 adds castling. */
 function playMove(pos: Position, move: Move): Position {
   const from = fromSq(move), to = toSq(move);
   const promotion = promoType(move), type = moveType(move);

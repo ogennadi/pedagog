@@ -26,36 +26,37 @@ const BOARD_SIZE = 128;
 const SQUARES: readonly Square[] = undefined!; // TODO
 
 /* ---- Squares ----------------------------------------------------- */
-/* The file of `sq`, 0 (a) to 7 (h). */
+/* Returns the file of `sq`, 0 (a) to 7 (h). */
 function fileOf(sq: Square): File {
   throw new Error("TODO: fileOf");
 }
-/* The rank of `sq`, 0 (rank 1) to 7 (rank 8). */
+/* Returns the rank of `sq`, 0 (rank 1) to 7 (rank 8). */
 function rankOf(sq: Square): Rank {
   throw new Error("TODO: rankOf");
 }
-/* The square on `file` and `rank`. */
+/* Returns the square on `file` and `rank`. */
 function makeSquare(file: File, rank: Rank): Square {
   throw new Error("TODO: makeSquare");
 }
-/* Is `sq` on the board? Off-board 0x88 squares have bit 3 or 7 set. */
+/* Returns true if `sq` is on the board. Off-board 0x88 squares have bit
+   3 or 7 set. */
 function onBoard(sq: Square): boolean {
   throw new Error("TODO: onBoard");
 }
-/* The same square seen from black's side: a1 <-> a8. */
+/* Returns the same square seen from black's side: a1 <-> a8. */
 function flipRank(sq: Square): Square {
   throw new Error("TODO: flipRank");
 }
-/* The index of `sq` from 0 (a1) to 63 (h8). */
+/* Returns the index of `sq` from 0 (a1) to 63 (h8). */
 function index64(sq: Square): Index64 {
   throw new Error("TODO: index64");
 }
 
-/* The algebraic name of `sq`, such as "e4". */
+/* Returns the algebraic name of `sq`, such as "e4". */
 function squareName(sq: Square): string {
   throw new Error("TODO: squareName");
 }
-/* The square named by `str`, such as "e4". */
+/* Returns the square named by `str`, such as "e4". */
 function parseSquare(str: string): Square {
   throw new Error("TODO: parseSquare");
 }

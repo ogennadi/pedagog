@@ -6,8 +6,8 @@ interface Session {
   readonly chess960: boolean;
 }
 
-/* The session a fresh engine starts in: the starting position, not
-   Chess960. */
+/* Returns the session a fresh engine starts in: the starting position,
+   not Chess960. */
 function newSession(): Session {
   return {
     pos: parseFen(STANDARD_START_FEN),
@@ -15,9 +15,9 @@ function newSession(): Session {
   };
 }
 
-/* Carry out one UCI command, and return the session it leaves.
-   "quit" is echoed back so the I/O layer knows the queue is drained.
-   Unknown commands are ignored. */
+/* Carries out one UCI command and returns the session it leaves. "quit"
+   is echoed back so the I/O layer knows the queue is drained. Unknown
+   commands are ignored. */
 function uciCommand(session: Session, line: string, io: Io): Session {
   const tokens = words(line);
   const { pos, chess960 } = session;
@@ -55,7 +55,7 @@ function uciCommand(session: Session, line: string, io: Io): Session {
   }
 }
 
-/* Answer "uci": the engine's name and author, then its options:
+/* Answers "uci": prints the engine's name and author, then its options:
      Hash          accepted, no effect: there is no transposition table
      Threads       accepted for OpenBench; always single-threaded
      UCI_Chess960  castling is written king-takes-rook */
@@ -68,8 +68,8 @@ function identify(io: Io): void {
   io.out("uciok");
 }
 
-/* The session after "setoption name <name> value <value>". Hash,
-   Threads and unknown options leave it as it is. */
+/* Returns the session after "setoption name <name> value <value>".
+   Hash, Threads and unknown options leave it as it is. */
 function setOption(session: Session, tokens: readonly string[]): Session {
   const nameAt = tokens.indexOf("name"), valueAt = tokens.indexOf("value");
   const name = tokens

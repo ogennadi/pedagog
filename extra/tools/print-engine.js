@@ -52,21 +52,12 @@ body section.title .toc { grid-area: 2 / 2; align-self: start; margin: 0; width:
 const SIDEWAYS_NOTES_CSS = `
 section.note > :is(p, ul, ol) { max-width: 36em; }
 section.note h3 { font-size: 13pt; }
-p.figcap, table.cmp caption, table.cmp th, table.zkey caption, .diagrams figcaption, .psq figcaption, ol.cmp-notes,
-  p.cmp-key, p.credit, .ref, .small, .url, pre.out.small, table.session td.n { font-size: 8.5pt; }
-table.cmp td pre, table.session pre, pre.in, pre.out, pre.ops, .dpair pre.in { font-size: 9.5pt; }
+p.figcap, table.zkey caption, .diagrams figcaption, .psq figcaption, p.credit, .ref, .small, .url, pre.out.small, table.session td.n { font-size: 8.5pt; }
+table.session pre, pre.in, pre.out, pre.ops, .dpair pre.in { font-size: 9.5pt; }
 .dpair { --line: 11.4pt; --in-line: 11.4pt; }
-table.cmp { width: auto; }
-table.cmp.short { break-inside: avoid; }
-table.cmp tr.brk { break-before: page; }
-section.note > ol.cmp-notes { columns: 2; column-gap: 2em; max-width: none; margin-bottom: 0.2em; }
-ol.cmp-notes li { break-inside: avoid; }
 .dpair { display: grid; grid-template-columns: max-content max-content; column-gap: 2.2em; break-inside: avoid; }
 .zobknight { break-before: page; width: 5.4in; }
-table.cmp td.theirs { width: auto; }
-table.cmp td.theirs pre { white-space: pre-wrap; } /* the textbook side wraps so ours keeps its lines whole */
 svg.tree { width: 470pt; height: auto; margin-top: 0.3em; }
-table.cmp td { padding: 0.1em 1em 0.1em 0; }
 table.session td.t { width: auto; padding-right: 1.4em; }
 .positions { display: block; }
 .positions .six { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, auto); grid-auto-flow: column; gap: 0.7em 1.5em; break-inside: avoid; contain: paint; }
@@ -411,7 +402,6 @@ ${PAGE.sideways ? `<h1 class="illum"><b>P</b>edagog</h1>` : "<h1>P&#8202;E&#8202
 <h2 class="contents">Contents</h2>
 <table class="toc"><tr><th></th><th></th><th></th><th>line</th></tr>
 ${rows}${withNotes ? `
-<tr><td></td><td><a href="#listings">Listings</a></td><td class="about"><a href="#listings">Our code beside published versions</a></td><td></td></tr>
 <tr><td></td><td><a href="#figures">Figures</a></td><td class="about"><a href="#figures">Every other figure</a></td><td></td></tr>
 <tr><td></td><td><a href="#positions">Positions</a></td><td class="about"><a href="#positions">Every board diagram, with its FEN</a></td><td></td></tr>` : ""}
 <tr><td></td><td><a href="#index">Index</a></td><td class="about"><a href="#index">Types, classes and functions</a></td><td></td></tr></table>
@@ -454,18 +444,8 @@ function indexPage() {
 const withNotes = !process.argv.includes("--no-notes");
 const notesData = withNotes ? notes(root, lines) : null;
 
-// Indexes of the note pages' listings and board positions. `pages[k]` is the printed page of note k; it is known
+// The indexes of the note pages' figures and board positions. `pages[k]` is the printed page of note k; it is known
 // only once the notes are placed, so the first pass prints "00" and a second pass the real numbers.
-function listingsIndex(pages) {
-  const rows = notesData.listings.map((l) =>
-    `<tr><td class="lbl">Listing&nbsp;${l.n}</td><td>${l.ours}</td><td class="about">${l.theirs}</td><td class="at">${pages[l.k] ?? "00"}</td></tr>`);
-  return `<section class="index notes-index" style="page: index">
-<h2 id="listings">Listings</h2>
-<p class="intro">Our code beside a published version of it; numbers are pages.</p>
-<table>${rows.join("\n")}</table>
-</section>`;
-}
-
 function positionsIndex(pages) {
   const rows = notesData.positions.map((p) =>
     `<tr><td class="lbl">${p.word}&nbsp;${p.n}</td><td>${p.caption}</td><td class="fen">${escape(p.fen)}</td><td class="at">${pages[p.k] ?? "00"}</td></tr>`);
@@ -563,7 +543,7 @@ const mainHtml = (pages = []) => `<!doctype html>
 <style>${CSS}</style></head><body>
 ${titlePage()}
 ${linkDefs(render())}
-${withNotes ? listingsIndex(pages) + figuresIndex(pages) + positionsIndex(pages) : ""}
+${withNotes ? figuresIndex(pages) + positionsIndex(pages) : ""}
 ${indexPage()}
 </body></html>
 `;
@@ -637,11 +617,10 @@ if (!process.argv.includes("--html-only")) {
     print(htmlPath, printed);
     if (withNotes) {
       // Each note page goes right after the code page it annotates.
-      const { anchors, listings, positions, figures } = notesData;
+      const { anchors, positions, figures } = notesData;
       const notesPdf = resolve(outDir, `notes${PAGE.suffix}.pdf`), anchorsPath = resolve(outDir, `notes${PAGE.suffix}.json`);
       const pagesPath = resolve(outDir, `note-pages${PAGE.suffix}.json`);
-      const links = [...listings.map((l) => ({ label: `Listing ${l.n}`, k: l.k })),
-        ...[...positions, ...figures].map((p) => ({ label: `${p.word} ${p.n}`, k: p.k }))];
+      const links = [...positions, ...figures].map((p) => ({ label: `${p.word} ${p.n}`, k: p.k }));
       writeFileSync(anchorsPath, JSON.stringify({ anchors, lines, clean: cleanBreaks(), links,
         top: PAGE.margin[0] * 72, right: PAGE.margin[1] * 72, bottom: PAGE.margin[2] * 72, left: PAGE.margin[3] * 72,
         lineHeight: PAGE.code * 1.17, noteLink: NOTE_LINK,
@@ -662,7 +641,7 @@ if (!process.argv.includes("--html-only")) {
       print(htmlPath, printed);
       const second = merge();
       if (JSON.stringify(second.pages) !== JSON.stringify(first.pages)) {
-        console.error("warning: note pages moved between passes; the listings and positions indexes may be off");
+        console.error("warning: note pages moved between passes; the figures and positions indexes may be off");
       }
       rmSync(printed, { force: true });
       rmSync(notesPdf, { force: true });

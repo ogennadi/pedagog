@@ -1,5 +1,5 @@
 
-/* Choose a move for `pos`: for now, the one that leaves the best
+/* Returns the Result for the move from `pos` that leaves the best
    evaluation for us, one move ahead (`limits` waits for step 18). `io`
    supplies the clock and `onInfo(result)`, called with the result.
    Ensures: pv is empty when there is no legal move, else starts with

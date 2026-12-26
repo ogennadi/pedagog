@@ -112,12 +112,12 @@ interface SearchIo {
 
 const STOPPED: Line = { score: 0, pv: NO_LINE };
 
-/* Choose a move for `pos` within `limits` (from limitsFor()), playing
-   as `skill` (from skillFor()). `io` supplies the clock, `now()`; a
-   stop request, `shouldStop()`; and `onInfo(result)`, called after
-   every finished depth. Returns the last finished depth's Result (a
-   depth cut short by a stop is thrown away). Ensures: pv is empty
-   when there is no legal move, else starts with a legal move from
+/* Returns the Result of the last finished depth of a search of `pos`
+   within `limits` (from limitsFor()), played as `skill` (from
+   skillFor()). A depth cut short by a stop is thrown away. `io`
+   supplies the clock, `now()`; a stop request, `shouldStop()`; and
+   `onInfo(result)`, called after every finished depth. Ensures: pv is
+   empty when there is no legal move, else starts with a legal move from
    depth 1 or more; that move is the one to play. */
 function think(
   pos: Position, limits: Limits, skill: Skill, io: SearchIo,
@@ -179,7 +179,7 @@ class Search {
   stopped = false;
   rootDepth = 0;
 
-  /* A search with no nodes counted yet. */
+  /* Makes a search with no nodes counted yet. */
   constructor(
     limits: Limits, skill: Skill, io: SearchIo,
     unseen: readonly Move[], startTime: Millis,
@@ -191,19 +191,20 @@ class Search {
     this.startTime = startTime;
   }
 
-  /* One iteration of think(): the root searched to `depth`. */
+  /* Returns the best line from the root `pos`, searched to `depth`: one
+     iteration of think(). */
   root(pos: Position, depth: number): Line {
     this.rootDepth = depth;
     return this.search(pos, -INF, INF, depth, 0);
   }
 
-  /* Find the score of `pos` for the side to move, and the line of
+  /* Returns the score of `pos` for the side to move, and the line of
      best play behind it, by negamax with alpha-beta. `draft` is the
-     depth left to search, in plies; `ply`, the distance from the
-     root. The score is exact inside the window alpha..beta, a bound
-     outside it. Requires -INF <= alpha < beta <= INF, ply < MAX_PLY.
-     Ensures: a line, if any, starts with a legal, noticed move, and
-     its score beats alpha. Once stopped, STOPPED: throw the line away. */
+     depth left to search, in plies; `ply`, the distance from the root.
+     The score is exact inside the window alpha..beta, a bound outside
+     it. Requires -INF <= alpha < beta <= INF, ply < MAX_PLY. Ensures: a
+     line, if any, starts with a legal, noticed move, and its score
+     beats alpha. Once stopped, STOPPED: throw the line away. */
   search(
     pos: Position, alpha: Score, beta: Score, draft: number, ply: number,
   ): Line {
@@ -253,17 +254,17 @@ class Search {
     return { score: bestScore, pv };
   }
 
-  /* Does the player fail to notice `move`, made at `ply` and leading
-     to `next`? At the root, think() chose the overlooked moves in
-     advance; at any other ply, seesMove() decides. */
+  /* Returns true if the player fails to notice `move`, made at `ply`
+     and leading to `next`. At the root, think() chose the overlooked
+     moves in advance; at any other ply, seesMove() decides. */
   overlooks(next: Position, move: Move, ply: number): boolean {
     return ply === 0
       ? this.unseen.includes(move)
       : !seesMove(next, this.skill, move);
   }
 
-  /* Count a node and say whether to stop. The limits are checked
-     every 1024 nodes from depth 2 on. */
+  /* Counts a node, then returns true if the search must stop. The
+     limits are checked every 1024 nodes from depth 2 on. */
   countNodeAndCheckStop(): boolean {
     this.nodes++;
     const checkNow = this.rootDepth > 1 && this.nodes % 1024 === 0;
@@ -271,8 +272,8 @@ class Search {
     return this.stopped;
   }
 
-  /* Has the node limit or the hard time limit been reached, or a stop
-     been asked for? */
+  /* Returns true if the node limit or the hard time limit is reached,
+     or if a stop is asked for. */
   limitReached(): boolean {
     return (this.limits.nodes > 0 && this.nodes >= this.limits.nodes) ||
       this.io.now() - this.startTime >= this.limits.hardMs ||
@@ -281,12 +282,12 @@ class Search {
 }
 
 /* ---- Move ordering ----------------------------------------------- */
-/* Captures (and promotions) first, then the quiet moves. Each group
-   goes by the square moved from, a1, b1 ... h8, then the square moved
-   to, the same way, then queen, rook, bishop, knight promotions:
-   an order that can be followed by hand, which matters as the first
-   of equal moves is kept. Castling goes to its rook's square. Returns
-   a new array. */
+/* Returns the moves as a new array: captures (and promotions) first,
+   then the quiet moves. Each group goes by the square moved from, a1,
+   b1 ... h8, then the square moved to, the same way, then queen, rook,
+   bishop, knight promotions: an order that can be followed by hand,
+   which matters as the first of equal moves is kept. Castling goes to
+   its rook's square. */
 function orderMoves(pos: Position, moves: readonly Move[]): Move[] {
   const byBoard = (a: Move, b: Move) =>
     index64(fromSq(a)) - index64(fromSq(b)) ||
@@ -341,10 +342,10 @@ interface Skill extends LevelSettings {
   readonly seed: number;           // 1..SEED_MAX
 }
 
-/* The skill for a Skill_Level (clamped to 1..SKILL_MAX) and a
-   Skill_Seed (wrapped into 1..SEED_MAX, so any whole number is a
-   seed): its level's settings. A capture is noticed as often as with
-   two looks at the vision, a second chance: v x (2 - v / 97). */
+/* Returns the skill for a Skill_Level (clamped to 1..SKILL_MAX) and a
+   Skill_Seed (wrapped into 1..SEED_MAX, so any whole number is a seed):
+   its level's settings. A capture is noticed as often as with two looks
+   at the vision, a second chance: v x (2 - v / 97). */
 function skillFor(level: number, seed: number): Skill {
   const clamped = Math.min(SKILL_MAX, Math.max(1, Math.trunc(level)));
   const settings = LEVEL_SETTINGS[clamped - 1];
@@ -357,14 +358,13 @@ function skillFor(level: number, seed: number): Skill {
   });
 }
 
-/* Does the player notice `move`? `after` is the position the move
-   leads to, so its key, whether it gives check and what it captured
-   are known. The move gets one look, 0..96: the key after it plus
-   the square of its from-square's number (a1 = 1 ... h8 = 64),
+/* Returns true if the player notices `move`. `after` is the position
+   the move leads to, so its key, whether it gives check and what it
+   captured are known. The move gets one look, 0..96: the key after it
+   plus the square of its from-square's number (a1 = 1 ... h8 = 64),
    glanced at. Moves that change the key alike (every one-step pawn
-   push) still look different, and squaring keeps neighbouring
-   squares' looks apart for every seed. Each kind of move has its own
-   vision:
+   push) still look different, and squaring keeps neighbouring squares'
+   looks apart for every seed. Each kind of move has its own vision:
      check    the check vision (even if it also captures)
      capture  the capture vision
      quiet    the vision */
@@ -377,8 +377,8 @@ function seesMove(after: Position, skill: Skill, move: Move): boolean {
   return look < skill.vision;
 }
 
-/* The root moves the player overlooks; none if it would overlook
-   them all. */
+/* Returns the root moves the player overlooks; none if it would
+   overlook them all. */
 function overlookedRootMoves(
   pos: Position, skill: Skill, rootMoves: readonly Move[],
 ): Move[] {
@@ -387,9 +387,9 @@ function overlookedRootMoves(
   return unseen.length === rootMoves.length ? [] : unseen;
 }
 
-/* Level 1: a random legal move from `moves`, unless one mates on the
-   spot: the one at the look, counting round the moves in orderMoves()
-   order from 0. */
+/* Returns the level 1 move: a random legal move from `moves`, unless
+   one mates on the spot. The random move is the one at the look,
+   counting round the moves in orderMoves() order from 0. */
 function mateOrRandomMove(
   pos: Position, skill: Skill, moves: readonly Move[],
 ): Move {
@@ -398,17 +398,17 @@ function mateOrRandomMove(
     ordered[glance(handKey(pos), skill.seed) % ordered.length];
 }
 
-/* A look, 0..96: `key` times the seed, mod 97. By hand, mod 97 is
-   easy because 100 = 97 + 3: abcd becomes 3 x ab + cd, until under 97
-   (2209 -> 3 x 22 + 9 = 75). */
+/* Returns a look, 0..96: `key` times the seed, mod 97. By hand, mod 97
+   is easy because 100 = 97 + 3: abcd becomes 3 x ab + cd, until under
+   97 (2209 -> 3 x 22 + 9 = 75). */
 function glance(key: number, seed: number): number {
   return (key * seed) % LOOK_MOD;
 }
 
-/* A key for `pos` that can be worked out by hand: each piece's code
-   (P = 1 ... K = 6, p = 9 ... k = 14) times its square's number
-   (a1 = 1 ... h8 = 64), summed, mod 97. A move changes it by
-   code x (to - from), less a captured piece's code x its square. */
+/* Returns a key for `pos` that can be worked out by hand: each piece's
+   code (P = 1 ... K = 6, p = 9 ... k = 14) times its square's number
+   (a1 = 1 ... h8 = 64), summed, mod 97. A move changes it by code
+   x (to - from), less a captured piece's code x its square. */
 function handKey(pos: Position): number {
   let key = 0;
   for (const sq of SQUARES) key += pos.board[sq] * (index64(sq) + 1);
@@ -428,9 +428,9 @@ const VALUE: readonly number[] = [0, 100, 300, 300, 500, 900, 0];
    apply; above it, the middlegame ones. A hard switch: no blend. */
 const ENDGAME_MATERIAL = 2200;
 
-/* Bonus for a white piece of `pieceType` on file f, rank r (0 = rank
-   1), as [middlegame, endgame]. `c` runs from -2 on the rim to +1 on
-   the four centre squares. */
+/* Returns the bonus for a white piece of `pieceType` on file f, rank r
+   (0 = rank 1), as [middlegame, endgame]. `c` runs from -2 on the rim
+   to +1 on the four centre squares. */
 function psqBonus(
   pieceType: PieceType, f: File, r: Rank,
 ): readonly [mg: Score, eg: Score] {
@@ -454,9 +454,9 @@ function psqBonus(
   }
 }
 
-/* psqBonus() for every piece and square, looked up as
-   [piece * 64 + index64(sq)] and signed by colour: white as is,
-   black mirrored and negated. */
+/* Returns psqBonus() for every piece and square, looked up as
+   [piece * 64 + index64(sq)] and signed by colour: white as is, black
+   mirrored and negated. */
 function pieceSquareTables(): readonly [mg: PsqTable, eg: PsqTable] {
   const mgTable = new Int16Array(16 * 64), egTable = new Int16Array(16 * 64);
   for (let pieceType = PAWN; pieceType <= KING; pieceType++) {
@@ -475,9 +475,9 @@ function pieceSquareTables(): readonly [mg: PsqTable, eg: PsqTable] {
 
 const [PSQ_MG, PSQ_EG] = pieceSquareTables();
 
-/* Static evaluation of `pos`, in centipawns for the side to move:
-   material plus the middlegame or the endgame bonuses, by how much
-   material other than pawns is left. */
+/* Returns the static evaluation of `pos`, in centipawns for the side to
+   move: material plus the middlegame or the endgame bonuses, by how
+   much material other than pawns is left. */
 function evaluate(pos: Position): Score {
   const board = pos.board;
   let material = 0, pieces = 0; // material: white minus black
@@ -502,85 +502,86 @@ function evaluate(pos: Position): Score {
 */
 
 /* ---- Pieces ------------------------------------------------------ */
-/* The other colour. */
+/* Returns the other colour. */
 function opponent(colour: Colour): Colour {
   return colour === WHITE ? BLACK : WHITE;
 }
-/* The type of `piece`, PAWN to KING (EMPTY for an empty square). */
+/* Returns the type of `piece`, PAWN to KING (EMPTY for an empty square). */
 function typeOf(piece: Piece): PieceType {
   return piece & 7;
 }
-/* The colour of `piece`, which must not be EMPTY. */
+/* Returns the colour of `piece`, which must not be EMPTY. */
 function colourOf(piece: Piece): Colour {
   return (piece >> 3) as Colour;
 }
-/* The piece of `pieceType` and `colour`, packed: type | colour << 3. */
+/* Returns the piece of `pieceType` and `colour`, packed: type | colour << 3. */
 function makePiece(pieceType: PieceType, colour: Colour): Piece {
   return pieceType | (colour << 3);
 }
 
 /* ---- Squares ----------------------------------------------------- */
-/* The file of `sq`, 0 (a) to 7 (h). */
+/* Returns the file of `sq`, 0 (a) to 7 (h). */
 function fileOf(sq: Square): File {
   return sq & 7;
 }
-/* The rank of `sq`, 0 (rank 1) to 7 (rank 8). */
+/* Returns the rank of `sq`, 0 (rank 1) to 7 (rank 8). */
 function rankOf(sq: Square): Rank {
   return sq >> 4;
 }
-/* The square on `file` and `rank`. */
+/* Returns the square on `file` and `rank`. */
 function makeSquare(file: File, rank: Rank): Square {
   return rank * 16 + file;
 }
-/* Is `sq` on the board? Off-board 0x88 squares have bit 3 or 7 set. */
+/* Returns true if `sq` is on the board. Off-board 0x88 squares have bit
+   3 or 7 set. */
 function onBoard(sq: Square): boolean {
   return (sq & 0x88) === 0;
 }
-/* The same square seen from black's side: a1 <-> a8. */
+/* Returns the same square seen from black's side: a1 <-> a8. */
 function flipRank(sq: Square): Square {
   return makeSquare(fileOf(sq), 7 - rankOf(sq));
 }
-/* The index of `sq` from 0 (a1) to 63 (h8). */
+/* Returns the index of `sq` from 0 (a1) to 63 (h8). */
 function index64(sq: Square): Index64 {
   return rankOf(sq) * 8 + fileOf(sq);
 }
 
 /* ---- Moves ------------------------------------------------------- */
-/* The square `move` starts from. */
+/* Returns the square `move` starts from. */
 function fromSq(move: Move): Square {
   return move & 127;
 }
-/* The square `move` goes to. For castling, the rook's square. */
+/* Returns the square `move` goes to. For castling, the rook's square. */
 function toSq(move: Move): Square {
   return (move >> 7) & 127;
 }
-/* The piece type `move` promotes to, or 0. */
+/* Returns the piece type `move` promotes to, or 0. */
 function promoType(move: Move): PieceType {
   return (move >> 14) & 7;
 }
-/* The kind of `move`: 0 (normal), FLAG_EP or FLAG_CASTLE. */
+/* Returns the kind of `move`: 0 (normal), FLAG_EP or FLAG_CASTLE. */
 function moveType(move: Move): MoveType {
   return (move >> 17) & 3;
 }
-/* The four parts of a move packed into one number: `from` in bits
-   0-6, `to` in 7-13, `promo` in 14-16, `type` in 17-18. */
+/* Returns the four parts of a move packed into one number: `from` in
+   bits 0-6, `to` in 7-13, `promo` in 14-16, `type` in 17-18. */
 function encodeMove(
   from: Square, to: Square, promo: PieceType, type: MoveType,
 ): Move {
   return from | (to << 7) | (promo << 14) | (type << 17);
 }
 
-/* The algebraic name of `sq`, such as "e4". */
+/* Returns the algebraic name of `sq`, such as "e4". */
 function squareName(sq: Square): string {
   return FILE_NAMES[fileOf(sq)] + RANK_NAMES[rankOf(sq)];
 }
-/* The square named by `str`, such as "e4". */
+/* Returns the square named by `str`, such as "e4". */
 function parseSquare(str: string): Square {
   return makeSquare(FILE_NAMES.indexOf(str[0]), RANK_NAMES.indexOf(str[1]));
 }
 
-/* Does `move` take a piece or promote? Castling ("king takes own
-   rook") does not count. */
+/* Returns true if `move` takes a piece or promotes. Castling ("king
+   takes own rook") does not count. */
 function isCapture(pos: Position, move: Move): boolean {
   return moveType(move) !== FLAG_CASTLE &&
     (pos.board[toSq(move)] !== EMPTY || moveType(move) === FLAG_EP ||
@@ -619,15 +620,15 @@ interface Position {
   readonly previous: Position | null;
 }
 
-/* The kingside or queenside castling Right of `colour`. */
+/* Returns the kingside or queenside castling Right of `colour`. */
 function castlingRight(colour: Colour, kingside: boolean): Right {
   return colour * 2 + (kingside ? 0 : 1);
 }
-/* Is `right` among `rights`? */
+/* Returns true if `right` is among `rights`. */
 function hasRight(rights: Rights, right: Right): boolean {
   return ((rights >> right) & 1) !== 0;
 }
-/* Is `right` a kingside right? */
+/* Returns true if `right` is a kingside right. */
 function isKingside(right: Right): boolean {
   return right % 2 === 0;
 }
@@ -646,14 +647,14 @@ class Scratch {
   readonly pieceCount: PieceCounts;
   readonly kingSq: [Square, Square];
 
-  /* A copy of `pos`: its board, piece counts and king squares. */
+  /* Copies `pos`: its board, piece counts and king squares. */
   constructor(pos: Position) {
     this.board = pos.board.slice();
     this.pieceCount = pos.pieceCount.slice();
     this.kingSq = [pos.kingSq[0], pos.kingSq[1]];
   }
 
-  /* Take the piece off square `sq` and return its value. */
+  /* Takes the piece off square `sq` and returns its value. */
   lift(sq: Square): Piece {
     const piece = this.board[sq];
     this.board[sq] = EMPTY;
@@ -662,7 +663,7 @@ class Scratch {
     return piece;
   }
 
-  /* Put `piece` on the empty square `sq`. */
+  /* Puts `piece` on the empty square `sq`. */
   put(sq: Square, piece: Piece): void {
     this.board[sq] = piece;
     this.pieceCount[piece]++;
@@ -670,10 +671,10 @@ class Scratch {
   }
 }
 
-/* The position after `move`, legal or not: chess's moves, with no
-   test of king safety (makeMove() adds it). `pos` itself is not
-   changed. Movement rules are the generator's responsibility, not validated
-   here. */
+/* Returns the position after `move`, legal or not: chess's moves, with
+   no test of king safety (makeMove() adds it). `pos` itself is not
+   changed. Movement rules are the generator's responsibility, not
+   validated here. */
 function playMove(pos: Position, move: Move): Position {
   const from = fromSq(move), to = toSq(move);
   const promotion = promoType(move), type = moveType(move);
@@ -718,8 +719,8 @@ function playMove(pos: Position, move: Move): Position {
   };
 }
 
-/* The position after `move`, or null if the move leaves our king in
-   check. A side with no king (as in horde) is never in check. */
+/* Returns the position after `move`, or null if the move leaves our
+   king in check. A side with no king (as in horde) is never in check. */
 function makeMove(pos: Position, move: Move): Position | null {
   const next = playMove(pos, move);
   const king = next.kingSq[pos.sideToMove];
@@ -728,28 +729,30 @@ function makeMove(pos: Position, move: Move): Position | null {
   return attacked ? null : next;
 }
 
-/* makeMove() for a move the caller already knows is legal. */
+/* Returns the position after `move`, which the caller knows is legal. */
 function makeLegalMove(pos: Position, move: Move): Position {
   const next = makeMove(pos, move);
   if (next === null) throw new Error("illegal move " + move);
   return next;
 }
 
-/* Is the side to move in check? Not if it has no king. */
+/* Returns true if the side to move is in check. A side with no king is
+   never in check. */
 function inCheck(pos: Position): boolean {
   const us = pos.sideToMove, king = pos.kingSq[us];
   return king !== NO_SQUARE && isSquareAttacked(pos.board, king, opponent(us));
 }
 
-/* Does the legal `move` checkmate at once? */
+/* Returns true if the legal `move` checkmates at once. */
 function givesMate(pos: Position, move: Move): boolean {
   const after = makeLegalMove(pos, move);
   return legalMoves(after).length === 0 && inCheck(after);
 }
 
-/* Whether `a` and `b` are the same position for repetition: the same
-   pieces on the same squares, castling rights and en passant square.
-   (isDraw() only compares positions with the same side to move.) */
+/* Returns true if `a` and `b` are the same position for repetition: the
+   same pieces on the same squares, castling rights and en passant
+   square. (isDraw() only compares positions with the same side to
+   move.) */
 function samePosition(a: Position, b: Position): boolean {
   if (a.castlingRights !== b.castlingRights) return false;
   if (a.epSquare !== b.epSquare) return false;
@@ -759,11 +762,11 @@ function samePosition(a: Position, b: Position): boolean {
   return true;
 }
 
-/* Draw by the fifty-move rule or by repetition (once is enough inside
-   the search). Repetitions are looked
+/* Returns true if `pos` is drawn by the fifty-move rule or by
+   repetition (once is enough inside the search). Repetitions are looked
    for among earlier positions with the same side to move, 2, 4, 6...
-   plies back, but not past the last capture or pawn move, nor past
-   the first position (gamePly plies back). */
+   plies back, but not past the last capture or pawn move, nor past the
+   first position (gamePly plies back). */
 function drawnByRule(pos: Position): boolean {
   if (pos.halfmoveClock >= 100) return true;
   const reach = Math.min(pos.halfmoveClock, pos.gamePly);
@@ -774,12 +777,12 @@ function drawnByRule(pos: Position): boolean {
   return false;
 }
 
-/* A draw in chess: by rule (drawnByRule()), or by insufficient
-   material (bare kings, or a single minor piece). */
+/* Returns true if `pos` is a draw in chess: by rule (drawnByRule()), or
+   by insufficient material (bare kings, or a single minor piece). */
 function isDraw(pos: Position): boolean {
   if (drawnByRule(pos)) return true;
   const n = pos.pieceCount;
-  /* How many pieces of `pieceType` both sides have. */
+  /* Returns the number of pieces of `pieceType` that both sides have. */
   function count(pieceType: PieceType): number {
     return n[makePiece(pieceType, WHITE)] + n[makePiece(pieceType, BLACK)];
   }
@@ -788,8 +791,8 @@ function isDraw(pos: Position): boolean {
 }
 
 /* ---- Move notation ----------------------------------------------- */
-/* UCI moves are "e2e4", "e7e8q". Castling is "e1g1" in standard chess
-   and king-takes-rook ("e1h1") in Chess960. */
+/* Returns the UCI text of `move`, such as "e2e4" or "e7e8q". Castling
+   is "e1g1" in standard chess and king-takes-rook ("e1h1") in Chess960. */
 function moveToUci(move: Move, chess960: boolean): string {
   const from = fromSq(move);
   const kingColour: Colour = rankOf(from) === 0 ? WHITE : BLACK;
@@ -801,8 +804,8 @@ function moveToUci(move: Move, chess960: boolean): string {
   return squareName(from) + squareName(to) + promotion;
 }
 
-/* The legal move of pos written as `str`, or NO_MOVE. Castling is
-   accepted in either notation. */
+/* Returns the legal move of pos written as `str`, or NO_MOVE. Castling
+   is accepted in either notation. */
 function parseMove(pos: Position, str: string, chess960: boolean): Move {
   for (const move of legalMoves(pos)) {
     if (moveToUci(move, chess960) === str) return move;
@@ -812,7 +815,7 @@ function parseMove(pos: Position, str: string, chess960: boolean): Move {
   return NO_MOVE;
 }
 
-/* The legal moves of pos, as a new array. */
+/* Returns the legal moves of pos, as a new array. */
 function legalMoves(pos: Position): Move[] {
   return generateMoves(pos)
     .filter((move) => makeMove(pos, move) !== null);
@@ -838,13 +841,13 @@ const PAWN_CAPTURE_OFFSETS: readonly (readonly number[])[] =
 const SLIDER_RAYS: readonly (readonly [PieceType, readonly number[]])[] =
   [[BISHOP, BISHOP_OFFSETS], [ROOK, ROOK_OFFSETS]];
 
-/* Does `pieceType` keep stepping along its rays: bishop, rook or queen? */
+/* Returns true if `pieceType` is a slider: bishop, rook or queen. */
 function isSlider(pieceType: PieceType): boolean {
   return pieceType === BISHOP || pieceType === ROOK || pieceType === QUEEN;
 }
 
-/* The moves of the knight, bishop, rook, queen or king of the side to
-   move on `from`: along each of its offsets, a step (or, for a
+/* Returns the moves of the knight, bishop, rook, queen or king of the
+   side to move on `from`: along each of its offsets, a step (or, for a
    slider, a slide) to an empty square or onto an enemy piece. */
 function pieceMoves(pos: Position, from: Square): Move[] {
   const board = pos.board, them = opponent(pos.sideToMove);
@@ -864,9 +867,9 @@ function pieceMoves(pos: Position, from: Square): Move[] {
   return moves;
 }
 
-/* The moves of the side to move's pawn on `from`: a push, a double
-   push from its first rank, captures and en passant. A move to the
-   last rank is four promotions, queen first. */
+/* Returns the moves of the side to move's pawn on `from`: a push, a
+   double push from its first rank, captures and en passant. A move to
+   the last rank is four promotions, queen first. */
 function pawnMoves(pos: Position, from: Square): Move[] {
   const board = pos.board, us = pos.sideToMove, them = opponent(us);
   const up = PAWN_STEP[us];
@@ -894,9 +897,9 @@ function pawnMoves(pos: Position, from: Square): Move[] {
   return moves;
 }
 
-/* The side to move's castling moves, king takes rook: for each right
-   it still has, the squares between king, rook and where they land
-   empty, and the king's path not attacked. */
+/* Returns the side to move's castling moves, king takes rook: for each
+   right it still has, the squares between king, rook and where they
+   land empty, and the king's path not attacked. */
 function castlingMoves(pos: Position): Move[] {
   const board = pos.board, us = pos.sideToMove, them = opponent(us);
   const moves: Move[] = [];
@@ -919,8 +922,8 @@ function castlingMoves(pos: Position): Move[] {
   return moves;
 }
 
-/* The pseudo-legal moves of pos for the side to move, as a new array:
-   each piece's, square by square, then castling. King safety is
+/* Returns the pseudo-legal moves of pos for the side to move, as a new
+   array: each piece's, square by square, then castling. King safety is
    checked by makeMove(). */
 function generateMoves(pos: Position): Move[] {
   const moves: Move[] = [];
@@ -936,9 +939,9 @@ function generateMoves(pos: Position): Move[] {
 }
 
 /* ---- Attacks ----------------------------------------------------- */
-/* Is square `sq` of `board` attacked by colour `by`? Looks outward
-   from it: a pawn, knight or king of that colour at the right
-   offset, or, along each ray, a slider that moves this way (or a
+/* Returns true if square `sq` of `board` is attacked by colour `by`.
+   Looks outward from it: a pawn, knight or king of that colour at the
+   right offset, or, along each ray, a slider that moves this way (or a
    queen) as the first piece met. */
 function isSquareAttacked(board: Board, sq: Square, by: Colour): boolean {
   const pawn = makePiece(PAWN, by), knight = makePiece(KNIGHT, by);
@@ -968,7 +971,7 @@ function isSquareAttacked(board: Board, sq: Square, by: Colour): boolean {
 }
 
 /* ---- Perft ------------------------------------------------------- */
-/* The number of leaf nodes of `pos` to `depth`. */
+/* Returns the number of leaf nodes of `pos` to `depth`. */
 function perft(pos: Position, depth: number): number {
   if (depth === 0) return 1;
   let count = 0;
@@ -979,7 +982,7 @@ function perft(pos: Position, depth: number): number {
   return count;
 }
 
-/* Print the perft count to `depth` after each legal move of `pos`,
+/* Prints the perft count to `depth` after each legal move of `pos`,
    then the total, the time and the speed. */
 function perftDivide(
   pos: Position, depth: number, chess960: boolean, io: Io,
@@ -1004,8 +1007,8 @@ function perftDivide(
 const STANDARD_START_FEN =
   "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
-/* A new position from a FEN string, with no earlier positions. A side
-   may have no king. */
+/* Returns a new position from a FEN string, with no earlier positions.
+   A side may have no king. */
 function parseFen(fen: string): Position {
   const parts = words(fen);
   const board = new Int8Array(BOARD_SIZE), pieceCount = new Int8Array(16);
@@ -1037,12 +1040,12 @@ function parseFen(fen: string): Position {
   };
 }
 
-/* Interpret the FEN castling field for a loaded board and king
-   squares. */
+/* Returns the castling rights and Castle that the FEN castling field
+   gives, for a loaded board and king squares. */
 function castlingFromFen(board: Board, kingSq: KingSquares, field: string):
   { castlingRights: Rights; castle: Castle } {
-  // The first file, walking from `edge` towards `kingFile`, that holds
-  // `rook` on `rank`; -1 if there is none.
+  // Returns the first file, walking from `edge` towards `kingFile`,
+  // that holds `rook` on `rank`; -1 if there is none.
   const outermostRook = (
     rank: Rank, rook: Piece, edge: File, kingFile: File,
   ): File => {
@@ -1076,8 +1079,8 @@ function castlingFromFen(board: Board, kingSq: KingSquares, field: string):
   return { castlingRights, castle: { castlingRookSquare, castlingRightsMask } };
 }
 
-/* The FEN string for pos. Castling rights are written as file letters
-   only for Chess960 rooks that are not in the corners. */
+/* Returns the FEN string for pos. Castling rights are written as file
+   letters only for Chess960 rooks that are not in the corners. */
 function toFen(pos: Position, chess960: boolean): string {
   let fen = "";
   for (let rank = 7; rank >= 0; rank--) {
@@ -1134,24 +1137,24 @@ type GoNumber = typeof GO_NUMBERS[number];
 /** A parsed "go" command: whichever of the numbers it gave, plus infinite. */
 type Go =
   { readonly [K in GoNumber]?: number } & { readonly infinite?: boolean };
-/* Is `word` one of the numbered fields of a "go" command? */
+/* Returns true if `word` is a numbered field of a "go" command. */
 function isGoNumber(word: string): word is GoNumber {
   return (GO_NUMBERS as readonly string[]).includes(word);
 }
 
-/* The words of a line, split at runs of whitespace. */
+/* Returns the words of a line, split at runs of whitespace. */
 function words(line: string): string[] {
   return line.trim().split(/\s+/);
 }
 
-/* `text` as a whole decimal integer, or `fallback` if it is not one. */
+/* Returns `text` as a whole decimal integer, or `fallback` if it is not one. */
 function toInteger(text: string | undefined, fallback: number): number {
   return text !== undefined && /^[+-]?\d+$/.test(text)
     ? Number(text) : fallback;
 }
 
-/* The session a fresh engine starts in: the starting position, at
-   SKILL_MAX, not Chess960. */
+/* Returns the session a fresh engine starts in: the starting position,
+   at SKILL_MAX, not Chess960. */
 function newSession(): Session {
   return {
     pos: parseFen(STANDARD_START_FEN),
@@ -1160,9 +1163,9 @@ function newSession(): Session {
   };
 }
 
-/* Carry out one UCI command, and return the session it leaves.
-   "quit" is echoed back so the I/O layer knows the queue is drained.
-   Unknown commands are ignored. */
+/* Carries out one UCI command and returns the session it leaves. "quit"
+   is echoed back so the I/O layer knows the queue is drained. Unknown
+   commands are ignored. */
 function uciCommand(session: Session, line: string, io: Io): Session {
   const tokens = words(line);
   const { pos, chess960 } = session;
@@ -1200,7 +1203,7 @@ function uciCommand(session: Session, line: string, io: Io): Session {
   }
 }
 
-/* Answer "uci": the engine's name and author, then its options:
+/* Answers "uci": prints the engine's name and author, then its options:
      Hash          accepted, no effect: there is no transposition table
      Threads       accepted for OpenBench; always single-threaded
      UCI_Chess960  castling is written king-takes-rook
@@ -1219,8 +1222,8 @@ function identify(io: Io): void {
   io.out("uciok");
 }
 
-/* The session after "setoption name <name> value <value>". Hash,
-   Threads and unknown options leave it as it is. */
+/* Returns the session after "setoption name <name> value <value>".
+   Hash, Threads and unknown options leave it as it is. */
 function setOption(session: Session, tokens: readonly string[]): Session {
   const nameAt = tokens.indexOf("name"), valueAt = tokens.indexOf("value");
   const name = tokens
@@ -1242,8 +1245,8 @@ function setOption(session: Session, tokens: readonly string[]): Session {
   return session;
 }
 
-/* Answer "go ...": search the session's position within the limits
-   the command gives, report each depth, then the best move ("0000"
+/* Answers "go ...": searches the session's position within the limits
+   the command gives, reports each depth, then the best move ("0000"
    when there is no legal move). */
 function go(session: Session, tokens: readonly string[], io: Io): void {
   const { pos, skill, chess960 } = session;
@@ -1258,9 +1261,9 @@ function go(session: Session, tokens: readonly string[], io: Io): void {
   io.out("bestmove " + best);
 }
 
-/* A new position from the arguments of a UCI "position" command:
-   "startpos" or "fen <FEN>", optionally followed by "moves ...". An
-   unknown move is skipped. */
+/* Returns a new position from the arguments of a UCI "position"
+   command: "startpos" or "fen <FEN>", optionally followed by
+   "moves ...". An unknown move is skipped. */
 function parsePosition(spec: string, chess960: boolean): Position {
   const tokens = words(spec);
   const movesAt = tokens.indexOf("moves");
@@ -1274,8 +1277,8 @@ function parsePosition(spec: string, chess960: boolean): Position {
   }, parseFen(fen));
 }
 
-/* The numbers of a "go" command, e.g. { wtime: 60000, winc: 1000 }.
-   Unknown words are skipped. */
+/* Returns the numbers of a "go" command, e.g. { wtime: 60000,
+   winc: 1000 }. Unknown words are skipped. */
 function parseGo(tokens: readonly string[]): Go {
   let go: Go = {};
   for (let i = 1; i < tokens.length; i++) {
@@ -1289,12 +1292,12 @@ function parseGo(tokens: readonly string[]): Go {
   return go;
 }
 
-/* Is `score` a mate score rather than an evaluation? */
+/* Returns true if `score` is a mate score, not an evaluation. */
 function isMateScore(score: Score): boolean {
   return Math.abs(score) >= MATE - MAX_PLY;
 }
 
-/* The UCI "info" line for one finished depth of think(). */
+/* Returns the UCI "info" line for one finished depth of think(). */
 function infoLine(result: Result, chess960: boolean): string {
   const { depth, score, nodes, elapsed, pv } = result;
   const nps = elapsed > 0 ? Math.floor(nodes * 1000 / elapsed) : 0;
@@ -1313,8 +1316,8 @@ const NO_TIME_LIMIT: Millis = 2 ** 31 - 1; // about 25 days
 const MOVE_OVERHEAD: Millis = 20;
 const TIME_RESERVE: Millis = 1000;   // the first second is never spent
 
-/* The search limits for a "go" command `go`, with `side` to move,
-   playing at `level`. */
+/* Returns the search limits for a "go" command `go`, with `side` to
+   move, playing at `level`. */
 function limitsFor(go: Go, side: Colour, level: number): Limits {
   const untimed: Limits = {
     depth: go.depth || MAX_PLY, nodes: go.nodes ?? 0,
@@ -1338,7 +1341,7 @@ function limitsFor(go: Go, side: Colour, level: number): Limits {
   return { ...untimed, softMs: Math.min(planned, hardMs), hardMs };
 }
 
-/* The "d" command: the board and its FEN. */
+/* Prints the board and its FEN: the "d" command. */
 function printBoard(
   pos: Position, chess960: boolean, out: (line: string) => void,
 ): void {
@@ -1364,7 +1367,7 @@ declare const process: {
 declare const console: { log(line: string): void } & AsyncIterable<string>;
 declare const performance: { now(): number };
 
-/* Milliseconds from a high-resolution clock. */
+/* Returns the time in milliseconds from a high-resolution clock. */
 function now(): Millis {
   return performance.now();
 }

@@ -8,13 +8,12 @@ class Search {
     return this.search(pos, -INF, INF, depth, 0);
   }
 
-  /* Find the score of `pos` for the side to move, and the line of
+  /* Returns the score of `pos` for the side to move, and the line of
      best play behind it, by negamax with alpha-beta. `draft` is the
-     depth left to search, in plies; `ply`, the distance from the
-     root. The score is exact inside the window alpha..beta, a bound
-     outside it. Requires -INF <= alpha < beta <= INF, ply < MAX_PLY.
-     Ensures: a line, if any, starts with a legal move, and its score
-     beats alpha. */
+     depth left to search, in plies; `ply`, the distance from the root.
+     The score is exact inside the window alpha..beta, a bound outside
+     it. Requires -INF <= alpha < beta <= INF, ply < MAX_PLY. Ensures: a
+     line, if any, starts with a legal move, and its score beats alpha. */
   search(
     pos: Position, alpha: Score, beta: Score, draft: number, ply: number,
   ): Line {

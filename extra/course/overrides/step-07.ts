@@ -1,6 +1,6 @@
 
-/* The pseudo-legal moves of pos for the side to move, as a new array:
-   each piece's, square by square. Step 11 adds castling. */
+/* Returns the pseudo-legal moves of pos for the side to move, as a new
+   array: each piece's, square by square. Step 11 adds castling. */
 function generateMoves(pos: Position): Move[] {
   const moves: Move[] = [];
   for (const sq of SQUARES) {

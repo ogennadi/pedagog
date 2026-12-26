@@ -378,16 +378,17 @@ that square destroys, so <code>makeMove()</code> updates the rights with two AND
           : "";
         return `<rect x="${f}" y="${7 - r}" width="1" height="1" fill="${fill}"/>${hatch}${text}`;
       }).join("");
-      const rings = best.map(({ f, r }) => `<rect x="${f + 0.06}" y="${7 - r + 0.06}" width="0.88" height="0.88" fill="none" stroke="#000" stroke-width="0.09"/>`).join("");
+      const rings = best.length === values.filter((s) => s.v !== null).length ? "" : best.map(({ f, r }) => `<rect x="${f + 0.06}" y="${7 - r + 0.06}" width="0.88" height="0.88" fill="none" stroke="#000" stroke-width="0.09"/>`).join("");
       const grid = Array.from({ length: 7 }, (_, i) => `M${i + 1} 0V8M0 ${i + 1}H8`).join("");
       const labels = [..."12345678"].map((n, r) => `<text x="-0.32" y="${7 - r + 0.62}" class="lab">${n}</text>`).join("") +
         [...files].map((c, f) => `<text x="${f + 0.5}" y="8.55" class="lab">${c}</text>`).join("");
       const names = best.map(({ f, r }) => files[f] + (r + 1));
       const sameRank = best.length === 8 && best.every((s) => s.r === best[0].r);
-      const where = sameRank ? `all of rank ${best[0].r + 1}` : names.join(" ");
+      const summary = !rings ? `${top} on every square`
+        : `best ${sameRank ? `all of rank ${best[0].r + 1}` : names.join(" ")} (${top > 0 ? "+" : ""}${top})`;
       return `<figure><svg viewBox="-0.6 -0.05 8.7 8.75">${cells}<path d="${grid}" stroke="#bbb" stroke-width="0.03"/>` +
         `<rect width="8" height="8" fill="none" stroke="#000" stroke-width="0.05"/>${rings}${labels}</svg>` +
-        `<figcaption>${phase ? "endgame" : "middlegame"} &middot; best ${where} (${top > 0 ? "+" : ""}${top})</figcaption></figure>`;
+        `<figcaption>${phase ? "endgame" : "middlegame"} &middot; ${summary}</figcaption></figure>`;
     };
     const groups = pieces.map(([type, c, name], i) => {
       const all = squares.filter(([, r]) => valid(type, r)).flatMap(([f, r]) => psqBonus(type, f, r).map(Math.abs));
@@ -933,142 +934,11 @@ ${pair(late, "e2", "fifty99", "Clock 99: only a pawn move keeps the win, e2e3")}
     };
   }
 
-  // ---- Textbook beside ours: a published outline of an algorithm on the left, our lines on the right, row by
-  // row. Our lines are read from engine.ts, so a page fails to build if the code drifts. A line ending "…" is a
-  // prefix. Marks: = the same step, ≈ the same step done differently, + ours only, − theirs only.
-  // The first engine.ts line at or after line `from` (wrapping round) that starts with `text`, trimmed. `text`'s
-  // own leading spaces set the indentation shown. "}" is the brace that closes the declaration at line `from`.
-  function ours(text, from) {
-    const elided = text.endsWith("…");
-    const prefix = (elided ? text.slice(0, -1) : text).trim();
-    const indent = text.length - text.trimStart().length;
-    if (prefix === "}") {
-      const close = lines[from - 1].match(/^ */)[0] + "}";
-      if (!lines.slice(from).some((l) => l === close)) throw new Error(`comparison: no closing brace after line ${from}`);
-      return " ".repeat(indent) + "}";
-    }
-    const order = [...lines.keys()].map((k) => (k + from - 1) % lines.length);
-    const at = order.find((k) => lines[k].trim().startsWith(prefix));
-    if (at === undefined) throw new Error(`comparison: no engine.ts line starting "${prefix}"`);
-    return " ".repeat(indent) + (elided ? `${prefix} …` : lines[at].trim());
-  }
-  function comparison({ title, anchor, at, theirsName, oursName, prose, rows, closing, parts, credit, after = "" }) {
-    const marks = { "=": "=", "~": "&#8776;", "+": "+", "-": "&#8722;", " ": "" };
-    let noteCount = 0;
-    const notes = [];
-    const table = (part) => {
-      // A "break" entry in the rows starts the next row on a new page in the sideways book.
-      const entries = [...part.rows, part.closing ?? [" ", [], ["}"]]];
-      const rows = entries.filter((r) => r !== "break");
-      const breakBefore = new Set(entries.flatMap((r, i) => r === "break" ? [entries.slice(0, i).filter((e) => e !== "break").length] : []));
-      const body = rows.map(([mark, theirs, ourLines, note], i) => {
-        const n = note ? (notes.push(note), ++noteCount) : 0;
-        const left = theirs.map(escape).join("\n");
-        const right = ourLines.map((t) => escape(ours(t, lineOf(part.at)))).join("\n");
-        return `<tr class="m${mark === "+" ? "plus" : mark === "-" ? "minus" : mark === "=" ? "same" : "diff"}${breakBefore.has(i) ? " brk" : ""}">` +
-          `<td class="mark">${marks[mark]}${n ? `<sup>${n}</sup>` : ""}</td>` +
-          `<td class="theirs"><pre>${left}</pre></td><td class="ours"><pre>${right}</pre></td></tr>`;
-      }).join("\n");
-      // Lines as printed, counting a long textbook line as the several it wraps to.
-      const height = rows.reduce((sum, [, theirs, ourLines]) =>
-        sum + Math.max(theirs.reduce((n, t) => n + Math.ceil(Math.max(t.length, 1) / 45), 0), ourLines.length, 1), 0);
-      // A short listing is kept on one page where the page is short (the sideways book).
-      return `<!--LST:${part.oursName}|${part.theirsName}--><table class="cmp${height <= 16 ? " short" : ""}"><caption><span class="fig">Listing&nbsp;@@LST@@</span></caption>` +
-        `<tr><th></th><th>${part.theirsName}</th><th>${part.oursName}</th></tr>\n${body}</table>`;
-    };
-    const tables = parts ?? [{ at, theirsName, oursName, rows, closing }];
-    const where = tables.length > 1 ? `lines ${tables.map((p) => lineOf(p.at)).join(", ")}` : `line ${lineOf(tables[0].at)}`;
-    return {
-      anchor,
-      html: `<h2>${title} <span class="at">${where}</span></h2>
-${prose}
-${tables.map(table).join("\n")}
-<p class="cmp-key">= the same step &#160; &#8776; the same step, done differently &#160; + ours only &#160; &#8722; theirs
-only.</p>
-<ol class="cmp-notes">${notes.map((t) => `<li>${t}</li>`).join("")}</ol>
-${after}<p class="credit">${credit}</p>`,
-    };
-  }
-
-  const WIKI = (page) => `Left: pseudocode from Wikipedia, &ldquo;${page}&rdquo;, CC BY-SA 4.0.`;
-
-  function searchCompare() {
-    return comparison({
-      title: "<code>search()</code> beside the textbook",
-      anchor: "const overlookedAll",
-      at: "  search(",
-      theirsName: "Negamax with alpha&ndash;beta (Wikipedia)",
-      oursName: "<code>Search.search()</code>",
-      prose: `<p>Wikipedia&rsquo;s negamax with alpha&ndash;beta pruning is the shape most engines start from. Ours keeps
-every step of it, adds what a real game needs (a clock, draws, mate, legality), and adds the skill&rsquo;s blind spots.</p>`,
-      rows: [
-        ["~", ["function negamax(node, depth, α, β, color) is"],
-          ["search(", "  pos: Position, alpha: Score, beta: Score, draft: number, ply: number,", "): Line {"],
-          "<code>draft</code> is Wikipedia&rsquo;s <code>depth</code>. No <code>color</code>: <code>evaluate()</code> already scores for the side to move. <code>ply</code> counts from the root, for mate scores and the skill. A <code>Line</code> is the score and the moves that lead to it."],
-        ["+", [], ["if (this.countNodeAndCheckStop()) return STOPPED;"], "Node count, clock and stop request."],
-        ["+", [], ["if (ply > 0 && isDraw(pos)) return { score: DRAW, pv: NO_LINE };"], "Repetition and the fifty-move rule."],
-        ["~", ["if depth = 0 or node is a terminal node then", "    return color × the heuristic value of node"],
-          ["const atLeaf = draft === 0 || ply >= MAX_PLY - 1;", "if (atLeaf) return { score: evaluate(pos), pv: NO_LINE };"],
-          "Also a leaf at the ply cap. Terminal nodes (mate, stalemate) are found after the loop, when no move was legal."],
-        ["~", ["childNodes := generateMoves(node)", "childNodes := orderMoves(childNodes)", "value := −∞"],
-          ["let bestScore = -INF, pv = NO_LINE;", "let legalMoveCount = 0;"],
-          "Generating and ordering happen in the <code>for</code> line below. Besides the value we keep the line and count legal moves."],
-        "break",
-        ["=", ["foreach child in childNodes do"], ["for (const move of orderMoves(pos, generateMoves(pos))) {"]],
-        ["+", [], ["const next = makeMove(pos, move);", "if (next === null) continue;", "legalMoveCount++;"],
-          "Moves are pseudo-legal; <code>makeMove()</code> returns null when the king would be left in check."],
-        ["+", [], ["if (this.overlooks(next, move, ply)) continue;"], "The skill level: a move the player does not see is not searched."],
-        ["~", ["value := max(value, −negamax(child, depth − 1, −β, −α, −color))"],
-          ["const child = this.search(next, -beta, -Math.max(alpha, bestScore),", "  draft - 1, ply + 1);", "if (this.stopped) return STOPPED;",
-            "const score = -child.score;", "if (score > bestScore) {", "  bestScore = score;"],
-          "The same recursive call; <code>max</code> becomes an <code>if</code> so the line can follow the best move. A stopped search unwinds at once."],
-        ["~", ["α := max(α, value)"], ["  if (score > alpha) {", "    pv = [move, ...child.pv];"],
-          "α is not stored: it is always <code>max(alpha, bestScore)</code>, worked out where it is passed down (we never reassign a parameter). A move that beats alpha brings its line, the principal variation."],
-        ["=", ["if α ≥ β then", "    break (* cut-off *)"], ["    if (score >= beta) break;"]],
-        ["+", [], ["if (legalMoveCount === 0)", "  return { score: inCheck(pos) ? -MATE + ply : DRAW, pv: NO_LINE };"],
-          "Checkmate or stalemate. <code>-MATE + ply</code> makes a nearer mate score higher for the winner."],
-        ["+", [], ["const overlookedAll = bestScore === -INF;", "if (overlookedAll)", "  return { score: evaluate(pos), pv: NO_LINE };"],
-          "The skill overlooked every legal move: judge the position as it stands."],
-        ["=", ["return value"], ["return { score: bestScore, pv };"],
-          null],
-      ],
-      credit: `${WIKI("Negamax")} Both are fail-soft: the score returned may lie outside alpha..beta.`,
-    });
-  }
-
-  function perftCompare() {
-    return comparison({
-      title: "<code>perft()</code> beside the textbook",
-      anchor: "function perftDivide(",
-      at: "function perft(",
-      theirsName: "Perft, pseudo-legal moves (Chess Programming Wiki)",
-      oursName: "<code>perft()</code>",
-      prose: `<p>The Chess Programming Wiki&rsquo;s perft for a pseudo-legal move generator is ours line for line, except that
-we copy positions instead of making and unmaking moves on one board.</p>`,
-      rows: [
-        ["~", ["u64 Perft(int depth)", "{"], ["function perft(pos: Position, depth: number): number {"],
-          "The position is an argument, not a global board: copy-make."],
-        ["-", ["  MOVE move_list[256];", "  int n_moves, i;"], [], "Our move list is a new array from <code>generateMoves()</code>."],
-        ["~", ["  u64 nodes = 0;"], [], "Ours is declared after the depth test, below."],
-        ["=", ["  if (depth == 0)", "    return 1ULL;"], ["  if (depth === 0) return 1;"]],
-        ["~", [], ["  let count = 0;"]],
-        ["=", ["  n_moves = GenerateMoves(move_list);", "  for (i = 0; i < n_moves; i++) {"], ["  for (const move of generateMoves(pos)) {"]],
-        ["~", ["    MakeMove(move_list[i]);"], ["    const next = makeMove(pos, move);"], "Returns a new position; <code>pos</code> is unchanged."],
-        ["~", ["    if (!IsIncheck())", "      nodes += Perft(depth - 1);"], ["    if (next !== null) count += perft(next, depth - 1);"],
-          "<code>makeMove()</code> does the in-check test itself and returns null for an illegal move."],
-        ["-", ["    UndoMove(move_list[i]);"], [], "Nothing to undo: the old position was never changed."],
-        ["=", ["  return nodes;"], ["  return count;"]],
-      ],
-      closing: ["=", ["}"], ["}"]],
-      credit: "Left: C from &ldquo;Perft&rdquo;, Chess Programming Wiki (chessprogramming.org), Pseudo Legal Moves, CC BY-SA 3.0.",
-    });
-  }
-
   const sheets = [boardLayout(), bitsPacked(), bitsCastling(), depthPly(), determinism(), levelRating(),
-    psqTables(), startPosition(), enPassant(), castling(), fiftyMove(), searchCompare(), perftCompare(),
+    psqTables(), startPosition(), enPassant(), castling(), fiftyMove(),
     offsets(), uciSession(), sampleOutput(), bench()]
     .sort((a, b) => lineOf(a.anchor) - lineOf(b.anchor));
-  // Figures, tables and listings are numbered by chapter (Fig. 2.3, Table A.1) when a sheet names one, else straight
+  // Figures and tables are numbered by chapter (Fig. 2.3, Table A.1) when a sheet names one, else straight
   // through. A figure's panels, fig("key/a"), share its number; ref("key") cites the whole figure.
   const counts = new Map();
   const next = (series, chapter) => {
@@ -1083,7 +953,6 @@ we copy positions instead of making and unmaking moves on one board.</p>`,
     return numbers.get(key);
   };
   const numbered = sheets.map((s) => s.html
-    .replace(/@@LST@@/g, () => next("Listing", s.chapter))
     .replace(/@@FIG:(\w+)(?:\/([a-z]))?@@/g, (_, key, panel) =>
       (panel && numbers.has(key) ? numbers.get(key) : label(key, s.chapter)) + (panel ?? "")))
     .map((h) => h.replace(/@@REF:(\w+)(?:\/([a-z]))?@@/g, (_, key, panel) => {
@@ -1093,13 +962,11 @@ we copy positions instead of making and unmaking moves on one board.</p>`,
   // Cambria's en dash is barely longer than a hyphen; ranges (0–15, files a–h) get a wider one, like TeX's --.
   const html = numbered.map((h) => `<section class="note">\n${h}\n</section>`).join("\n")
     .replace(/(\d|\b[a-h])&ndash;(?=\d|[a-h]\b)/g, '$1<span class="range">&ndash;</span>');
-  // For the index pages: every listing and every board, with the note (k) it is on.
+  // For the index pages: every board and figure, with the note (k) it is on.
   // Keeps <code>, so the index sets identifiers such as makePiece() in the code face.
   const plain = (h) => h.replace(/<(?!\/?code>)[^>]*>/g, "").replace(/\s+/g, " ").trim();
   // Each entry: word ("Fig." or "Table"), n (its number, such as 2.3 or 2.3a), and order, its place in the book.
   const NUM = String.raw`(Fig\.|Table)&nbsp;([0-9A-Z]+(?:\.\d+)?[a-z]?)`;
-  const listingIndex = numbered.flatMap((h, k) => [...h.matchAll(/<!--LST:(.*?)\|(.*?)-->[\s\S]*?Listing&nbsp;([0-9A-Z.]+)/g)]
-    .map(([, ours, theirs, n]) => ({ n, ours, theirs, k })));
   const positionIndex = numbered.flatMap((h, k) =>
     [...h.matchAll(new RegExp(String.raw`<!--POS:(.*?)-->[\s\S]*?${NUM}<\/span>([\s\S]*?)<\/p>`, "g"))]
       .map((m) => ({ word: m[2], n: m[3], order: k * 1e6 + m.index, fen: m[1], caption: plain(m[4]), k })));
@@ -1116,7 +983,7 @@ we copy positions instead of making and unmaking moves on one board.</p>`,
     .filter((f) => !boards.has(f.n));
   return {
     html, anchors: sheets.map((s) => s.anchor), css: CSS,
-    listings: listingIndex, positions: positionIndex, figures: figureIndex,
+    positions: positionIndex, figures: figureIndex,
   };
 }
 
@@ -1265,21 +1132,8 @@ table.steps img { width: 16pt; height: 16pt; display: block; margin: auto; }
 /* The board drops below the two command lines (7.8pt type, 1.2 leading) to start level with rank 8. */
 .dpair > div:first-child { margin-top: calc(var(--in-lines, 2) * var(--in-line)); } /* the board's top at the output's */
 .dpair .diagram { grid-template-columns: 7pt calc(8 * var(--line)); grid-template-rows: calc(8 * var(--line)) var(--line); }
-table.cmp { border-collapse: collapse; width: 100%; margin: 0.5em 0 0.3em; }
-table.cmp caption { text-align: left; font-size: 8pt; margin-bottom: 0.2em; }
 .ops .to { font: 11pt Cambria, serif; line-height: 1; }
 .range { display: inline-block; transform: scaleX(1.25); margin: 0 0.08em; }
-table.cmp th { font-weight: normal; font-size: 8pt; color: #555; text-align: left; padding: 0 0.6em 0.2em 0; border-bottom: 0.6pt solid #999; }
-table.cmp td { vertical-align: top; padding: 0.22em 0.6em 0.22em 0; }
-table.cmp td pre { margin: 0; font-size: 7.2pt; line-height: 1.25; white-space: pre; }
-table.cmp td.mark { width: 1.6em; font-weight: bold; text-align: center; padding-right: 0.3em; }
-table.cmp td.mark sup { font-weight: normal; font-size: 6pt; }
-table.cmp td.theirs { width: 42%; color: #333; }
-table.cmp tr.mplus td.ours { background: #eee; }
-table.cmp tr.mminus td.theirs { background: #eee; }
-p.cmp-key { font-size: 7.5pt; color: #555; margin: 0.2em 0 0.4em; }
-ol.cmp-notes { font-size: 8pt; margin: 0.2em 0 0.4em; padding-left: 1.6em; }
-ol.cmp-notes li { margin: 0.1em 0; }
 p.credit { font-size: 7.5pt; color: #555; font-style: italic; }
 .dpair .board { width: calc(8 * var(--line)); height: calc(8 * var(--line)); }
 .dpair p.figcap { width: calc(7pt + 8 * var(--line)); }

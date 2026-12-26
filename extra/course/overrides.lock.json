@@ -1,15 +1,15 @@
 {
-  "moveToUci": "e2262a69699c",
-  "generateMoves": "457804acc10b",
-  "playMove": "941def3513c3",
+  "moveToUci": "2d4b74538642",
+  "generateMoves": "43dac01f15a0",
+  "playMove": "e8b8406ac620",
   "Session": "126a3406ff03",
-  "newSession": "3f539da00c49",
-  "uciCommand": "ac573b59ce25",
-  "identify": "e46a5de1f55b",
-  "setOption": "013e10a63846",
-  "go": "e991825723ee",
+  "newSession": "fe157e9cd64d",
+  "uciCommand": "29b8add1b480",
+  "identify": "cc0cd3dba944",
+  "setOption": "0711efb129d3",
+  "go": "8465d148eb49",
   "startup": "9bc8439f3d93",
-  "evaluate": "4af2c9bf9dd2",
-  "think": "6f1282c3a315",
-  "Search": "a5a2cf3f6ada"
+  "evaluate": "cbfc687c73ab",
+  "think": "a1209da4d7c2",
+  "Search": "1dabc8d3fa9d"
 }

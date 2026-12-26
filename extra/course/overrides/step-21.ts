@@ -1,10 +1,10 @@
 
-/* Choose a move for `pos` within `limits` (from limitsFor()). `io`
-   supplies the clock, `now()`; a stop request, `shouldStop()`; and
-   `onInfo(result)`, called after every finished depth. Returns the
-   last finished depth's Result (a depth cut short by a stop is thrown
-   away). Ensures: pv is empty when there is no legal move, else
-   starts with a legal move from depth 1 or more. */
+/* Returns the Result of the last finished depth of a search of `pos`
+   within `limits` (from limitsFor()). A depth cut short by a stop is
+   thrown away. `io` supplies the clock, `now()`; a stop request,
+   `shouldStop()`; and `onInfo(result)`, called after every finished
+   depth. Ensures: pv is empty when there is no legal move, else starts
+   with a legal move from depth 1 or more. */
 function think(pos: Position, limits: Limits, io: SearchIo): Result {
   const startTime = io.now();
   // Step 1. No legal move: nothing to search.
@@ -47,26 +47,27 @@ class Search {
   stopped = false;
   rootDepth = 0;
 
-  /* A search with no nodes counted yet. */
+  /* Makes a search with no nodes counted yet. */
   constructor(limits: Limits, io: SearchIo, startTime: Millis) {
     this.limits = limits;
     this.io = io;
     this.startTime = startTime;
   }
 
-  /* One iteration of think(): the root searched to `depth`. */
+  /* Returns the best line from the root `pos`, searched to `depth`: one
+     iteration of think(). */
   root(pos: Position, depth: number): Line {
     this.rootDepth = depth;
     return this.search(pos, -INF, INF, depth, 0);
   }
 
-  /* Find the score of `pos` for the side to move, and the line of
+  /* Returns the score of `pos` for the side to move, and the line of
      best play behind it, by negamax with alpha-beta. `draft` is the
-     depth left to search, in plies; `ply`, the distance from the
-     root. The score is exact inside the window alpha..beta, a bound
-     outside it. Requires -INF <= alpha < beta <= INF, ply < MAX_PLY.
-     Ensures: a line, if any, starts with a legal move, and its score
-     beats alpha. Once stopped, STOPPED: throw the line away. */
+     depth left to search, in plies; `ply`, the distance from the root.
+     The score is exact inside the window alpha..beta, a bound outside
+     it. Requires -INF <= alpha < beta <= INF, ply < MAX_PLY. Ensures: a
+     line, if any, starts with a legal move, and its score beats alpha.
+     Once stopped, STOPPED: throw the line away. */
   search(
     pos: Position, alpha: Score, beta: Score, draft: number, ply: number,
   ): Line {
@@ -112,8 +113,8 @@ class Search {
     return { score: bestScore, pv };
   }
 
-  /* Count a node and say whether to stop. The limits are checked
-     every 1024 nodes from depth 2 on. */
+  /* Counts a node, then returns true if the search must stop. The
+     limits are checked every 1024 nodes from depth 2 on. */
   countNodeAndCheckStop(): boolean {
     this.nodes++;
     const checkNow = this.rootDepth > 1 && this.nodes % 1024 === 0;
@@ -121,8 +122,8 @@ class Search {
     return this.stopped;
   }
 
-  /* Has the node limit or the hard time limit been reached, or a stop
-     been asked for? */
+  /* Returns true if the node limit or the hard time limit is reached,
+     or if a stop is asked for. */
   limitReached(): boolean {
     return (this.limits.nodes > 0 && this.nodes >= this.limits.nodes) ||
       this.io.now() - this.startTime >= this.limits.hardMs ||
@@ -130,8 +131,8 @@ class Search {
   }
 }
 
-/* Answer "go ...": search the session's position within the limits
-   the command gives, report each depth, then the best move ("0000"
+/* Answers "go ...": searches the session's position within the limits
+   the command gives, reports each depth, then the best move ("0000"
    when there is no legal move). */
 function go(session: Session, tokens: readonly string[], io: Io): void {
   const { pos, chess960 } = session;

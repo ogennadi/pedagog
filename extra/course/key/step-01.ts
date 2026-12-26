@@ -29,19 +29,19 @@ const PIECE_CHARS = ".PNBRQK..pnbrqk";
 */
 
 /* ---- Pieces ------------------------------------------------------ */
-/* The other colour. */
+/* Returns the other colour. */
 function opponent(colour: Colour): Colour {
   return colour === WHITE ? BLACK : WHITE;
 }
-/* The type of `piece`, PAWN to KING (EMPTY for an empty square). */
+/* Returns the type of `piece`, PAWN to KING (EMPTY for an empty square). */
 function typeOf(piece: Piece): PieceType {
   return piece & 7;
 }
-/* The colour of `piece`, which must not be EMPTY. */
+/* Returns the colour of `piece`, which must not be EMPTY. */
 function colourOf(piece: Piece): Colour {
   return (piece >> 3) as Colour;
 }
-/* The piece of `pieceType` and `colour`, packed: type | colour << 3. */
+/* Returns the piece of `pieceType` and `colour`, packed: type | colour << 3. */
 function makePiece(pieceType: PieceType, colour: Colour): Piece {
   return pieceType | (colour << 3);
 }

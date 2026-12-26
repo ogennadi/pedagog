@@ -1,6 +1,6 @@
 
-/* Static evaluation of `pos`, in centipawns for the side to move:
-   material. Step 16 adds where the pieces stand. */
+/* Returns the static evaluation of `pos`, in centipawns for the side to
+   move: material. Step 16 adds where the pieces stand. */
 function evaluate(pos: Position): Score {
   const board = pos.board;
   let material = 0; // white minus black

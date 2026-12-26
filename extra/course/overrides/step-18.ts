@@ -1,6 +1,7 @@
 
-/* Choose a move for `pos`: search it `limits.depth` plies deep. `io`
-   supplies the clock and `onInfo(result)`, called with the result.
+/* Returns the Result of a search of `pos`, `limits.depth` plies deep.
+   `io` supplies the clock and `onInfo(result)`, called with the
+   result.
    Ensures: pv is empty when there is no legal move, else starts with
    a legal move. */
 function think(pos: Position, limits: Limits, io: SearchIo): Result {
@@ -32,11 +33,11 @@ class Search {
     return this.search(pos, depth, 0);
   }
 
-  /* Find the score of `pos` for the side to move, and the line of
+  /* Returns the score of `pos` for the side to move, and the line of
      best play behind it, by negamax. `draft` is the depth left to
-     search, in plies; `ply`, the distance from the root. A move's
-     score is minus the score of the position it leads to, for the
-     opponent. Requires ply < MAX_PLY. */
+     search, in plies; `ply`, the distance from the root. A move's score
+     is minus the score of the position it leads to, for the opponent.
+     Requires ply < MAX_PLY. */
   search(pos: Position, draft: number, ply: number): Line {
     // Step 1. Count the node.
     this.nodes++;

@@ -55,54 +55,55 @@ const SQUARES: readonly Square[] = Array.from({ length: 64 },
 */
 
 /* ---- Pieces ------------------------------------------------------ */
-/* The other colour. */
+/* Returns the other colour. */
 function opponent(colour: Colour): Colour {
   return colour === WHITE ? BLACK : WHITE;
 }
-/* The type of `piece`, PAWN to KING (EMPTY for an empty square). */
+/* Returns the type of `piece`, PAWN to KING (EMPTY for an empty square). */
 function typeOf(piece: Piece): PieceType {
   return piece & 7;
 }
-/* The colour of `piece`, which must not be EMPTY. */
+/* Returns the colour of `piece`, which must not be EMPTY. */
 function colourOf(piece: Piece): Colour {
   return (piece >> 3) as Colour;
 }
-/* The piece of `pieceType` and `colour`, packed: type | colour << 3. */
+/* Returns the piece of `pieceType` and `colour`, packed: type | colour << 3. */
 function makePiece(pieceType: PieceType, colour: Colour): Piece {
   return pieceType | (colour << 3);
 }
 
 /* ---- Squares ----------------------------------------------------- */
-/* The file of `sq`, 0 (a) to 7 (h). */
+/* Returns the file of `sq`, 0 (a) to 7 (h). */
 function fileOf(sq: Square): File {
   return sq & 7;
 }
-/* The rank of `sq`, 0 (rank 1) to 7 (rank 8). */
+/* Returns the rank of `sq`, 0 (rank 1) to 7 (rank 8). */
 function rankOf(sq: Square): Rank {
   return sq >> 4;
 }
-/* The square on `file` and `rank`. */
+/* Returns the square on `file` and `rank`. */
 function makeSquare(file: File, rank: Rank): Square {
   return rank * 16 + file;
 }
-/* Is `sq` on the board? Off-board 0x88 squares have bit 3 or 7 set. */
+/* Returns true if `sq` is on the board. Off-board 0x88 squares have bit
+   3 or 7 set. */
 function onBoard(sq: Square): boolean {
   return (sq & 0x88) === 0;
 }
-/* The same square seen from black's side: a1 <-> a8. */
+/* Returns the same square seen from black's side: a1 <-> a8. */
 function flipRank(sq: Square): Square {
   return makeSquare(fileOf(sq), 7 - rankOf(sq));
 }
-/* The index of `sq` from 0 (a1) to 63 (h8). */
+/* Returns the index of `sq` from 0 (a1) to 63 (h8). */
 function index64(sq: Square): Index64 {
   return rankOf(sq) * 8 + fileOf(sq);
 }
 
-/* The algebraic name of `sq`, such as "e4". */
+/* Returns the algebraic name of `sq`, such as "e4". */
 function squareName(sq: Square): string {
   return FILE_NAMES[fileOf(sq)] + RANK_NAMES[rankOf(sq)];
 }
-/* The square named by `str`, such as "e4". */
+/* Returns the square named by `str`, such as "e4". */
 function parseSquare(str: string): Square {
   return makeSquare(FILE_NAMES.indexOf(str[0]), RANK_NAMES.indexOf(str[1]));
 }
@@ -139,15 +140,15 @@ interface Position {
   readonly previous: Position | null;
 }
 
-/* The kingside or queenside castling Right of `colour`. */
+/* Returns the kingside or queenside castling Right of `colour`. */
 function castlingRight(colour: Colour, kingside: boolean): Right {
   return colour * 2 + (kingside ? 0 : 1);
 }
-/* Is `right` among `rights`? */
+/* Returns true if `right` is among `rights`. */
 function hasRight(rights: Rights, right: Right): boolean {
   return ((rights >> right) & 1) !== 0;
 }
-/* Is `right` a kingside right? */
+/* Returns true if `right` is a kingside right. */
 function isKingside(right: Right): boolean {
   return right % 2 === 0;
 }
@@ -160,8 +161,8 @@ function isKingside(right: Right): boolean {
 const STANDARD_START_FEN =
   "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
-/* A new position from a FEN string, with no earlier positions. A side
-   may have no king. */
+/* Returns a new position from a FEN string, with no earlier positions.
+   A side may have no king. */
 function parseFen(fen: string): Position {
   const parts = words(fen);
   const board = new Int8Array(BOARD_SIZE), pieceCount = new Int8Array(16);
@@ -193,12 +194,12 @@ function parseFen(fen: string): Position {
   };
 }
 
-/* Interpret the FEN castling field for a loaded board and king
-   squares. */
+/* Returns the castling rights and Castle that the FEN castling field
+   gives, for a loaded board and king squares. */
 function castlingFromFen(board: Board, kingSq: KingSquares, field: string):
   { castlingRights: Rights; castle: Castle } {
-  // The first file, walking from `edge` towards `kingFile`, that holds
-  // `rook` on `rank`; -1 if there is none.
+  // Returns the first file, walking from `edge` towards `kingFile`,
+  // that holds `rook` on `rank`; -1 if there is none.
   const outermostRook = (
     rank: Rank, rook: Piece, edge: File, kingFile: File,
   ): File => {
@@ -232,8 +233,8 @@ function castlingFromFen(board: Board, kingSq: KingSquares, field: string):
   return { castlingRights, castle: { castlingRookSquare, castlingRightsMask } };
 }
 
-/* The FEN string for pos. Castling rights are written as file letters
-   only for Chess960 rooks that are not in the corners. */
+/* Returns the FEN string for pos. Castling rights are written as file
+   letters only for Chess960 rooks that are not in the corners. */
 function toFen(pos: Position, chess960: boolean): string {
   let fen = "";
   for (let rank = 7; rank >= 0; rank--) {
@@ -264,18 +265,18 @@ function toFen(pos: Position, chess960: boolean): string {
     `${pos.halfmoveClock} ${1 + Math.floor(pos.gamePly / 2)}`;
 }
 
-/* The words of a line, split at runs of whitespace. */
+/* Returns the words of a line, split at runs of whitespace. */
 function words(line: string): string[] {
   return line.trim().split(/\s+/);
 }
 
-/* `text` as a whole decimal integer, or `fallback` if it is not one. */
+/* Returns `text` as a whole decimal integer, or `fallback` if it is not one. */
 function toInteger(text: string | undefined, fallback: number): number {
   return text !== undefined && /^[+-]?\d+$/.test(text)
     ? Number(text) : fallback;
 }
 
-/* The "d" command: the board and its FEN. */
+/* Prints the board and its FEN: the "d" command. */
 function printBoard(
   pos: Position, chess960: boolean, out: (line: string) => void,
 ): void {

@@ -23,6 +23,39 @@ GitHub Copilot CLI agent (version 1.0.96), from 2026-11-10 13:00 to about
 The harness does not expose token counts; the session was long enough to be
 summarised (compacted) along the way.
 
+## History
+
+Pedagog is the third generation of a single-file UCI engine.
+
+**September 2026: the potato drafts.** Nine drafts went from a
+random-move stub to potato9, a 3060-line JavaScript engine. potato9 plays
+Chess960, shows the top 5 moves and runs in a browser worker. Its
+Skill_Level uses only a centipawn-loss budget. A Bradley-Terry fit
+(`fit-elo.py`) set its levels on a linear Elo scale.
+
+**October 2026: chess-engine-oge.** Claude Fable 5.1 wrote a
+1958-line engine from one brief in about 12h. The brief asked for 26 levels
+and a refactor "like in Chal". About 24,000 fastchess games measured 141 Elo
+per level. Level 19 equals Patricia Skill_Level 1.
+
+**October 2026: Pedagog Parts I and II.** The goal changed from strength to
+teaching. The engine copied Gaia's fixed-depth strength knobs, not the
+centipawn-loss budget. A level now plays the same on any machine.
+
+**October--November 2026: the catalog.** `engine-list` collected engine
+families and cached their source. `every-chess-engine` built engines from
+feature lists and used Pedagog as its minimal build.
+
+**November--December 2026: Part III and the variants.** Claude Opus 5.5 rewrote
+the engine in a functional style and moved it to TypeScript. The search lost
+quiescence and MVV-LVA; plain alpha-beta matched Maia-1900. Ten variants
+tried other styles of play.
+
+**December 2026: the book and Pencil.** The printed book went from 6x9
+to Letter. Pencil became the main engine: a level is a depth and a set of
+overlooked moves. A 25-step course builds Pencil from an empty file. The
+levels were retuned against Maia-1100, Maia-1500 and Maia-1900.
+
 ## Part III — An aggressive style
 
 ### What changed
