@@ -33,16 +33,21 @@ Chess960, shows the top 5 moves, and runs in a browser worker. Its
 Skill_Level uses only a centipawn-loss budget. A Bradley-Terry fit
 (`fit-elo.py`) set its levels on a linear Elo scale.
 
-**October 2026: chess-engine-oge.** Claude Fable 5.1 wrote a
-1958-line engine from one brief in about 12h. The brief asked for 26 levels
-and a refactor "like in Chal". About 24,000 fastchess games measured 141 Elo
-per level. Level 19 equals Patricia Skill_Level 1.
+**September--October 2026: the Patricia ladders.** Claude Fable 5.1 wrote
+four engines, each from one brief: `sunshine`, `gburus`, `slrp`, and
+`chess-engine-oge`. Each brief asked for a centipawn-loss budget and a level
+scale measured against Patricia 5.1. The levels grew from 10 to 26. sunshine
+wrote the first COLOPHON; the briefs then made it a rule to record the model,
+tokens, time, and full prompt. oge took about 12h and 24,000 fastchess games:
+141 Elo per level, and level 19 equals Patricia Skill_Level 1.
 
 **October 2026: Pedagog Parts I and II.** The goal changed from strength to
 teaching. The engine copied Gaia's fixed-depth strength knobs, not the
-centipawn-loss budget. A level now plays the same on any machine.
+centipawn-loss budget. A level now plays the same on any machine. `trinity`
+and `dora` compared board designs for readers; dora started from Pedagog
+commit `be39b8d`.
 
-**October--November 2026: the catalog.** `engine-list` collected engine
+**October--November 2026: the catalog.** `chess-engine-catalog` collected engine
 families and cached their source. `every-chess-engine` built engines from
 feature lists and used Pedagog as its minimal build.
 
@@ -51,8 +56,8 @@ the engine in a functional style and moved it to TypeScript. The search lost
 quiescence and MVV-LVA; plain alpha-beta matched Maia-1900. Ten variants
 tried other styles of play.
 
-**December 2026: the book and Pencil.** The printed book went from 6x9
-to Letter. Pencil became the main engine: a level is a depth and a set of
+**December 2026: the book and Pencil.** The printed book is Letter size.
+Pencil became the main engine: a level is a depth and a set of
 overlooked moves. A 25-step course builds Pencil from an empty file. The
 levels were retuned against Maia-1100, Maia-1500, and Maia-1900.
 
