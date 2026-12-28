@@ -71,6 +71,10 @@ try {
   }, 40, "the browser's DevTools port");
   const session = devtools(target.webSocketDebuggerUrl);
   await session.send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 2, mobile: false });
+  // The app in its light theme: a dark page costs a printer far more ink.
+  await session.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `localStorage.setItem("pedagog-prefs-v1", JSON.stringify({ theme: "light" }));`,
+  });
   await session.send("Page.enable");
   await session.send("Page.navigate", { url });
   await Bun.sleep(SETTLE_MS);

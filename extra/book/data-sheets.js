@@ -44,8 +44,8 @@ export function psqEquations(lines) {
 export function centreRings() {
   const ring = (f, r) => 1 - Math.floor((Math.max(Math.abs(2 * f - 7), Math.abs(2 * r - 7)) - 1) / 2);
   const cells = Array.from({ length: 64 }, (_, i) => [i % 8, Math.floor(i / 8)]).map(([f, r]) => {
-    const c = ring(f, r), shade = ["#fff", "#e6e6e6", "#bdbdbd", "#8a8a8a"][c + 2];
-    return `<rect x="${f}" y="${7 - r}" width="1" height="1" fill="${shade}"/><text x="${f + 0.5}" y="${7 - r + 0.68}" text-anchor="middle" font-size="0.55" font-family="Georgia, serif" fill="${c === 1 ? "#fff" : "#111"}">${c < 0 ? `&#8722;${-c}` : c}</text>`;
+    const c = ring(f, r), shade = ["#fff", "#ededed", "#d4d4d4", "#adadad"][c + 2];
+    return `<rect x="${f}" y="${7 - r}" width="1" height="1" fill="${shade}"/><text x="${f + 0.5}" y="${7 - r + 0.68}" text-anchor="middle" font-size="0.55" font-family="Georgia, serif" fill="#111">${c < 0 ? `&#8722;${-c}` : c}</text>`;
   }).join("");
   return `<svg viewBox="-0.05 -0.05 8.1 8.1" width="80pt" height="80pt" style="flex: none">${cells}
 <rect width="8" height="8" fill="none" stroke="#000" stroke-width="0.05"/></svg>`;

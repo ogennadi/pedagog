@@ -19,7 +19,7 @@ section.appendix .head th { font-weight: normal; color: #666; text-align: left; 
   padding: 0.12em 0.9em 0.12em 0; white-space: nowrap; }
 section.appendix .head td { padding: 0.12em 0; vertical-align: baseline; }
 section.appendix .head td.url { font: 7.6pt Consolas, monospace; }
-section.appendix img.logo { max-width: 1.3in; max-height: 1.1in; }
+section.appendix img.logo { max-width: 1.3in; max-height: 1.1in; filter: grayscale(1); }
 section.appendix p.from { font-size: 8pt; color: #666; margin: 0 0 0.3em; font-style: italic; }
 section.appendix .uci { font: 7pt/1.25 Consolas, monospace; margin: 0; }
 section.appendix pre.tree { font: 7pt/1.12 Consolas, monospace; margin: 0; }

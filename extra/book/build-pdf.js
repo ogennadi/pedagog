@@ -128,7 +128,7 @@ function inline(text) {`],
   ['@page ${t.id} {\n  @top-left { content: "Pedagog";', '@page ${t.id} {\n  @top-left { content: "// Pedagog";'],
   // Listings: keywords in plain weight; the name being defined (type, interface, class, function, method) in bold.
   [".kw { font-weight: bold; }", `.kw { font-weight: normal; }
-.dn { font-weight: bold; background: #e4e4e4; padding: 0 0.15em;
+.dn { font-weight: bold; background: #eee; padding: 0 0.15em;
   margin: 0 -0.15em; border-radius: 1.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 \${callTreeCss}
 .cmt { font: normal normal \${PAGE.code}pt Consolas, monospace; color: #9a9a9a; letter-spacing: 0; }
@@ -206,9 +206,9 @@ function identifierUses() {
   "  return html.replace(/<code>([A-Za-z_][\\w.]*)(\\([^<]*\\))?<\\/code>/g, (whole, name, call) => {\n"
     + "    const line = call ? declarationLine(name) : topLevel.get(name) ?? null;"],
   ["a.def { color: inherit; text-decoration: none; }", "a.def, a.use { color: inherit; text-decoration: none; }"],
-  // The call tree under each section heading sits in a pale panel, so it does not read as the first code.
+  // The call tree under each section heading sits in a ruled panel, so it does not read as the first code.
   [".prose { break-after: avoid; }", `.prose { break-after: avoid; }
-.srcbar + .prose { background: #f2f2f2; border: 0.5pt solid #bbb; border-radius: 2pt; padding: 0.1em 0.9em 0.55em;
+.srcbar + .prose { border: 0.5pt solid #bbb; border-radius: 2pt; padding: 0.1em 0.9em 0.55em;
   box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .srcbar + .prose + pre.code { margin-top: 1.6em; }
 .srcbar { display: flex; gap: 1pt; margin: -0.1em 0 0.7em var(--gutter); height: 8pt; line-height: 8pt; font-size: 6.5pt;

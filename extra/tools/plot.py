@@ -16,8 +16,10 @@ import matplotlib.pyplot as plt
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOCS = os.path.join(HERE, "..", "..", "docs")
-BG, INK, GREY, GRID = "#fcfcfb", "#3a3a38", "#8a8a86", "#e8e8e5"
-STYLES = [("L", "Pedagog (aggressive)", "#d6452a"), ("R", "Reference (plain)", "#2a78d6")]
+BG, INK, GREY, GRID = "#ffffff", "#3a3a38", "#8a8a86", "#e8e8e5"
+# Told apart in black and white: by shade and by marker, filled squares against open circles.
+STYLES = [("L", "\u25a0 Pedagog (aggressive)", "#1a1a1a", "s", True),
+          ("R", "\u25cb Reference (plain)", "#7a7a7a", "o", False)]
 LEVELS = range(2, 11)
 
 
@@ -50,7 +52,7 @@ def skill_curve(elo, path):
         a1.axhline(m["elo"], color=GREY, lw=0.7, ls=":")
         a1.text(1.75, m["elo"] + 6, f"{m['player']} {m['elo']}", color=GREY, fontsize=8)
     labels = []
-    for letter, label, colour in STYLES:
+    for letter, label, colour, mark, filled in STYLES:
         lv, r, lo, hi = ladder(elo, letter)
         if len(lv) < 2:
             continue
@@ -59,7 +61,7 @@ def skill_curve(elo, path):
         r2 = 1 - np.sum((r - line) ** 2) / np.sum((r - r.mean()) ** 2)
         a1.fill_between(lv, lo, hi, color=colour, alpha=0.14, lw=0)
         a1.plot(lv, line, color=colour, lw=0.9, alpha=0.6, ls=(0, (4, 3)))
-        a1.plot(lv, r, color=colour, lw=1.8, marker="o", ms=4, mfc=BG, mew=1.4)
+        a1.plot(lv, r, color=colour, lw=1.8, marker=mark, ms=4.5, mfc=colour if filled else BG, mew=1.4)
         labels.append((r[-1], f"{label}\n{slope:.0f} Elo/level\nR\u00b2 = {r2:.3f}", colour))
         gaps = [g for g in elo["gaps"] if g["to"][:1] == letter and g["from"][:1] == letter
                 and int(g["from"][1:]) in LEVELS]
@@ -69,7 +71,7 @@ def skill_curve(elo, path):
         shift = -0.07 if letter == "L" else 0.07
         a2.errorbar(gx + shift, gap, yerr=[gap - glo, ghi - gap], fmt="none", ecolor=colour,
                     elinewidth=0.9, alpha=0.5)
-        a2.plot(gx + shift, gap, color=colour, lw=1.2, marker="o", ms=4, mfc=BG, mew=1.4)
+        a2.plot(gx + shift, gap, color=colour, lw=1.2, marker=mark, ms=4.5, mfc=colour if filled else BG, mew=1.4)
         a2.text(1.01, 0.92 if letter == "L" else 0.80, f"mean {gap.mean():.0f}", color=colour,
                 va="center", fontsize=9, transform=a2.transAxes)
     for y, (_, text, colour) in zip((0.85, 0.55), sorted(labels, reverse=True)):
@@ -93,13 +95,13 @@ def skill_curve(elo, path):
 def style_curve(style, path):
     fig, ax = plt.subplots(figsize=(10, 4.5), facecolor=BG)
     clean(ax)
-    for letter, label, colour in STYLES:
+    for letter, label, colour, mark, filled in STYLES:
         levels = [k for k in LEVELS if f"{letter}{k}" in style]
         if not levels:
             continue
         aggression = [style[f"{letter}{k}"]["aggression"] for k in levels]
         checks = [style[f"{letter}{k}"]["checks"] for k in levels]
-        ax.plot(levels, aggression, color=colour, lw=1.8, marker="o", ms=4, mfc=BG, mew=1.4)
+        ax.plot(levels, aggression, color=colour, lw=1.8, marker=mark, ms=4.5, mfc=colour if filled else BG, mew=1.4)
         ax.plot(levels, checks, color=colour, lw=0.9, alpha=0.6, ls=(0, (4, 3)))
         ax.text(1.01, aggression[-1], f"{label}\n{np.mean(aggression):.0f} on average",
                 color=colour, va="center", fontsize=9, transform=ax.get_yaxis_transform())

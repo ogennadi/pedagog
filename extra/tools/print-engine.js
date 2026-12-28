@@ -483,7 +483,7 @@ code, pre { font-family: Consolas, "Courier New", monospace; }
 .hexnum { font: 0.88em "Cascadia Mono", Consolas, monospace; font-feature-settings: "zero"; } /* slashed 0, as in Consolas */
 .q { font-family: "Century Schoolbook", Georgia, serif; }
 code { font-size: 0.9em; }
-:not(pre) > code { background: #e8e8e8; color: #000; padding: 0.05em 0.25em; border-radius: 2pt;
+:not(pre) > code { background: #f0f0f0; color: #000; padding: 0.05em 0.25em; border-radius: 2pt;
   -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 section.chapter, section.index { break-before: page; }
 .prose, h3 { margin-left: var(--gutter); max-width: 39em; }

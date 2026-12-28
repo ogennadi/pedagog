@@ -364,14 +364,14 @@ that square destroys, so <code>makeMove()</code> updates the rights with two AND
     const pieces = [[1, "P", "Pawn"], [2, "N", "Knight"], [3, "B", "Bishop"], [4, "R", "Rook"], [5, "Q", "Queen"], [6, "K", "King"]];
     const squares = Array.from({ length: 64 }, (_, i) => [i % 8, Math.floor(i / 8)]);
     const valid = (type, r) => type !== 1 || (r > 0 && r < 7);
-    const blend = ([r, g, b], t) => `rgb(${[r, g, b].map((c) => Math.round(255 + (c - 255) * t)).join(",")})`;
     const heat = (type, phase, scale) => {
       const values = squares.map(([f, r]) => ({ f, r, v: valid(type, r) ? psqBonus(type, f, r)[phase] : null }));
       const top = Math.max(...values.filter((s) => s.v !== null).map((s) => s.v));
       const best = values.filter((s) => s.v === top);
       const cells = values.map(({ f, r, v }) => {
-        const fill = v === null ? "#f2f2f2" : v === 0 ? "#fff" : blend(v > 0 ? [26, 128, 60] : [200, 40, 40], 0.12 + 0.68 * Math.abs(v) / scale);
-        const ink = v !== null && Math.abs(v) / scale > 0.6 ? "#fff" : "#111";
+        const grey = Math.round(237 - 92 * Math.abs(v) / scale);
+        const fill = v === null ? "#f2f2f2" : v === 0 ? "#fff" : `rgb(${grey},${grey},${grey})`;
+        const ink = "#111";
         const text = v === null ? "" : `<text x="${f + 0.5}" y="${7 - r + 0.63}" fill="${ink}">${v}</text>`;
         const hatch = v !== null && v < 0
           ? `<path d="M${f} ${8 - r - 0.5}L${f + 0.5} ${7 - r}M${f} ${8 - r}L${f + 1} ${7 - r}M${f + 0.5} ${8 - r}L${f + 1} ${8 - r - 0.5}" stroke="${ink}" stroke-width="0.025" opacity="0.6"/>`
@@ -402,7 +402,7 @@ that square destroys, so <code>makeMove()</code> updates the rights with two AND
 for the endgame. <code>evaluate()</code> adds it to the piece&rsquo;s <code>VALUE</code> and uses one table, never a blend.
 It uses the endgame table when the knights, bishops, rooks, and queens of both sides are worth <code>ENDGAME_MATERIAL</code>
 (2200) or less. At the start they are worth 6200.
-Plain green squares add and hatched red squares subtract; the deeper the shade, the bigger the number (on one scale per piece);
+Plain squares add and hatched squares subtract; the deeper the grey, the bigger the number (on one scale per piece);
 outlined squares are where the piece most wants to be. Black uses the same tables upside down.</p>
 <div class="psq">${groups.join("")}</div>
 <p class="small">Pawns never stand on rank 1 or 8, so those squares are left grey. In the middlegame, the king gets 20 on files a&ndash;c and f&ndash;h and loses 20 for each rank above rank 1, at most 40.
@@ -1056,7 +1056,7 @@ section.note h3 { margin: 1em 0 0.2em; font-size: 11pt; font-style: italic; font
 section.note ul { margin: 0.2em 0 0; padding-left: 1.1em; }
 section.note li { margin: 0.25em 0; }
 .tree { display: block; margin: 0.6em auto 0.5em; font: 9pt Cambria, Georgia, serif; }
-.tree .band.b0 { fill: #fdf3ec; stroke: #c8c8c8; stroke-width: 0.5; } .tree .band.b1 { fill: #b9c9e4; }
+.tree .band.b0 { fill: none; stroke: #c8c8c8; stroke-width: 0.5; } .tree .band.b1 { fill: #e6e6e6; }
 .tree .band.past { fill: #f2f2f2; }
 .tree rect.stm-black { fill: #111; stroke: #111; stroke-width: 0.6; }
 .tree line { stroke: #888; stroke-width: 0.9; }
@@ -1101,8 +1101,8 @@ table.x88 td b { display: block; font: bold 8pt "Cascadia Mono", Consolas, monos
 table.x88 th { font: 8pt "Segoe UI", Helvetica, Arial, sans-serif; color: #222; font-weight: normal; }
 table.x88 th.rank { padding-right: 4pt; text-align: right; } table.x88 th.file { padding-top: 2pt; }
 table.x88 th.file.off { color: #999; font-style: italic; }
-table.x88 td.l { background: #f4f4f4; } table.x88 td.d { background: #d6d6d6; }
-table.x88 td.off { background: #ececec; color: #999; }
+table.x88 td.l { background: #fff; } table.x88 td.d { background: #e6e6e6; }
+table.x88 td.off { background: #fff; color: #999; border-style: dashed; }
 .diagrams { display: grid; grid-template-columns: repeat(4, max-content); justify-content: center; gap: 0.6em 1em; margin: 0.7em 0 0.3em; }
 .diagrams figure { margin: 0; text-align: center; }
 .diagrams figcaption { font-size: 8pt; color: #444; margin-top: 0.2em; max-width: 100pt; }

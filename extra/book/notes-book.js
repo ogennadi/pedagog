@@ -28,7 +28,7 @@ div.edges figure { margin: 0; }
 div.edges figcaption { text-align: center; font-size: 8pt; margin-top: 0.25em; }
 table.edge { border-collapse: collapse; font: 5.8pt Consolas, monospace; }
 table.edge td { width: 22pt; height: 21pt; padding: 0; text-align: center; border: 0.4pt solid #aaa; color: #999; line-height: 1.1; }
-table.edge td.l { background: #f4f4f4; } table.edge td.d { background: #d6d6d6; }
+table.edge td.l { background: #fff; } table.edge td.d { background: #e6e6e6; }
 table.edge td.off { background: #fff; border-style: dashed; }
 table.edge td b { display: block; font: bold 7pt Consolas, monospace; color: #111; }
 table.edge td.t { color: #111; }
@@ -264,8 +264,8 @@ nodes and is kept for time control (${ref("deepening")}).</p>`,
 
   // The invariant of think() Step 4 as a strip: `bestDepth` holds each finished depth from its end until the next one
   // ends, or until `end`. Nothing is drawn before depth 1 ends: no limit is checked until then.
-  const BEST_CSS = `.tree rect.best-0 { fill: #e3d3a5; stroke: #8a7a4a; stroke-width: 0.5; }
-.tree rect.best-1 { fill: #f3ead0; stroke: #8a7a4a; stroke-width: 0.5; }`;
+  const BEST_CSS = `.tree rect.best-0 { fill: #e6e6e6; stroke: #555; stroke-width: 0.5; }
+.tree rect.best-1 { fill: #fff; stroke: #555; stroke-width: 0.5; }`;
   const bestTrack = (y, x, finished, end) => `<text x="${x(0) - 4}" y="${y + 3}" text-anchor="end" class="small-label">bestDepth</text>` +
     finished.map((d, i) => {
       const from = x(d.to), w = Math.max(0.8, x(i + 1 < finished.length ? finished[i + 1].to : end) - from);
@@ -309,7 +309,7 @@ nodes and is kept for time control (${ref("deepening")}).</p>`,
     const ticks = [-40, -20, 0, 20, 40, 60, 80, 100].map((v) =>
       `<line x1="${x(v)}" y1="${bottom}" x2="${x(v)}" y2="${bottom + 3}"/><text x="${x(v)}" y="${bottom + 12}" text-anchor="middle" class="small-label">${v}</text>`);
     const svg = `<svg class="tree" viewBox="0 0 ${W} ${bottom + 30}" width="${W}pt" height="${bottom + 30}pt">
-<style>.tree line.sw-ax { stroke: #bbb; stroke-width: 0.6; } .tree rect.sw-win { fill: #b9c9e4; stroke: #555; stroke-width: 0.5; }
+<style>.tree line.sw-ax { stroke: #bbb; stroke-width: 0.6; } .tree rect.sw-win { fill: #e6e6e6; stroke: #555; stroke-width: 0.5; }
 .tree circle.sw-sc { fill: #fff; stroke: #000; stroke-width: 1; } .tree circle.sw-up { fill: #000; stroke: #000; }</style>
 ${mark(ALPHA, "alpha")}${mark(BETA, "beta")}${body.join("\n")}
 <line x1="${x(LO)}" y1="${bottom}" x2="${x(HI)}" y2="${bottom}"/>${ticks.join("")}
@@ -373,8 +373,8 @@ not exact, but enough to rank the move.`)}`,
     const ticks = [0, 50000, 100000, 150000, 200000, 250000].map((n) =>
       `<line x1="${x(n)}" y1="${axisY}" x2="${x(n)}" y2="${axisY + 4}"/><text x="${x(n)}" y="${axisY + 14}" text-anchor="middle" class="small-label">${thousands(n)}</text>`);
     const svg = `<svg class="tree" viewBox="0 0 ${W} ${axisY + 40}" width="${W}pt" height="${axisY + 40}pt">
-<style>.tree rect.id-done { fill: #b9c9e4; stroke: #555; stroke-width: 0.6; }
-.tree rect.id-cut { fill: #f2f2f2; stroke: #888; stroke-width: 0.8; stroke-dasharray: 3 2; }
+<style>.tree rect.id-done { fill: #d9d9d9; stroke: #555; stroke-width: 0.6; }
+.tree rect.id-cut { fill: #fff; stroke: #888; stroke-width: 0.8; stroke-dasharray: 3 2; }
 ${BEST_CSS}</style>
 ${rows.join("\n")}
 ${track}
@@ -729,7 +729,7 @@ ${reply}, stands in for the opponent. Replies are this engine&rsquo;s own, witho
     const lastA = late.at(-1), lastB = early.at(-1);
     const next = { depth: 7, from: lastB.to, to: lastB.to + 3 * (lastB.to - lastB.from) };
     if (next.to <= hard || late.at(-1).to >= hard) throw new Error("time limits: the sketch no longer straddles the limits");
-    // The soft check before each depth after the first: a triangle on the depth just finished, red where it stops.
+    // The soft check before each depth after the first: a triangle on the depth just finished, filled where it stops.
     const checks = (y, finished) => finished.map((d) =>
       `<path d="M${x(d.to) - 3},${y - 13} L${x(d.to) + 3},${y - 13} L${x(d.to)},${y - 8} z" class="${d.to > soft ? "chk-stop" : "chk-go"}"/>`).join("");
     const axisY = rowB + 40;
@@ -738,10 +738,10 @@ ${reply}, stands in for the opponent. Replies are this engine&rsquo;s own, witho
     const limit = (ms, name) => `<line x1="${x(ms)}" y1="6" x2="${x(ms)}" y2="${axisY}" class="horizon"/>` +
       `<text x="${x(ms) + 3}" y="10" class="call">${name} ${thousands(ms)}</text>`;
     const svg = `<svg class="tree" viewBox="0 0 ${W} ${axisY + 40}" width="${W}pt" height="${axisY + 40}pt">
-<style>.tree rect.id-done { fill: #b9c9e4; stroke: #555; stroke-width: 0.6; }
-.tree rect.id-cut { fill: #f2f2f2; stroke: #888; stroke-width: 0.8; stroke-dasharray: 3 2; }
+<style>.tree rect.id-done { fill: #d9d9d9; stroke: #555; stroke-width: 0.6; }
+.tree rect.id-cut { fill: #fff; stroke: #888; stroke-width: 0.8; stroke-dasharray: 3 2; }
 .tree rect.id-ghost { fill: none; stroke: #bbb; stroke-width: 0.6; stroke-dasharray: 1.5 2; }
-.tree path.chk-go { fill: #555; } .tree path.chk-stop { fill: #c33; }
+.tree path.chk-go { fill: #fff; stroke: #333; stroke-width: 0.7; } .tree path.chk-stop { fill: #000; stroke: #000; stroke-width: 0.7; }
 ${BEST_CSS}</style>
 ${limit(soft, "softMs")}${limit(hard, "hardMs")}
 <text x="8" y="${rowA + 4}">case A</text>${late.map((d) => bar(rowA, d, "id-done")).join("")}
@@ -774,7 +774,7 @@ is ${thousands(fewQuarter)}, so both limits are ${thousands(few.hardMs)}.</li>
 ${svg}
 ${figcap("timelimits", `The two limits on that clock, as computed by ${code("limitsFor()")}. The bars are a sketch, not a
 measured search: each depth takes three times as long as the one before. A triangle is the softMs check before the
-next depth (red: past it, so stop). Under each case, <code>bestDepth</code>: the last finished depth, the move
+next depth (filled: past it, so stop). Under each case, <code>bestDepth</code>: the last finished depth, the move
 <code>think()</code> would play if stopped then. In case A depth 6 ends after softMs, so
 depth 7 is never started. In case B depth 6 ends before softMs, so depth 7 starts; it would need until the dotted
 end, is cut off at hardMs, and depth 6&rsquo;s move is played. With <code>go movetime</code> the two limits are
@@ -792,16 +792,19 @@ the same.`)}`,
     const name = (file, rank) => "abcdefgh"[file] + (rank + 1);
     const shade = (file, rank) => (file + rank) % 2 ? "mk-l" : "mk-d";
     const style = `<style>
-.tree rect.mk-l { fill: #f4f4f4; stroke: #999; stroke-width: 0.4; } .tree rect.mk-d { fill: #d9d9d9; stroke: #999; stroke-width: 0.4; }
+.tree rect.mk-l { fill: #fff; stroke: #999; stroke-width: 0.4; } .tree rect.mk-d { fill: #e6e6e6; stroke: #999; stroke-width: 0.4; }
 .tree rect.mk-off { fill: #fff; stroke: #aaa; stroke-width: 0.4; stroke-dasharray: 2 1.5; }
-.tree rect.mk-from { stroke: #000; stroke-width: 1.4; } .tree rect.mk-hit { fill: #f6c9c4; stroke: #a33; stroke-width: 1; }
+.tree rect.mk-from { stroke: #000; stroke-width: 1.4; } .tree rect.mk-hit { fill: url(#mk-hatch); stroke: #000; stroke-width: 0.8; }
 .tree text.mk-n { font: bold 7.5pt Consolas, monospace; fill: #111; } .tree text.mk-s { font: 7pt Consolas, monospace; fill: #555; }
 .tree text.mk-o { font: 7pt Consolas, monospace; fill: #888; } .tree text.mk-hd { font: bold 8pt Consolas, monospace; fill: #333; }
-.tree text.mk-big { fill: #a33; } .tree text.mk-note { font-size: 8pt; fill: #333; }
-.tree text.mk-tag { font: bold 7pt Consolas, monospace; fill: #a33; }
-.tree line.mk-brace { stroke: #a33; stroke-width: 0.8; }
+.tree .mk-big { fill: #000; text-decoration: underline; } .tree text.mk-note { font-size: 8pt; fill: #333; }
+.tree text.mk-tag { font: bold 7pt Consolas, monospace; fill: #000; }
+.tree line.mk-brace { stroke: #000; stroke-width: 0.8; }
 </style>`;
-    const svg = (w, h, body) => `<svg class="tree" viewBox="0 0 ${w} ${h}" width="${w}pt" height="${h}pt">${style}${body}</svg>`;
+    // A step that lands wrongly is hatched: thin grey lines, so the number on top stays legible.
+    const hatch = `<defs><pattern id="mk-hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">` +
+      `<rect width="4" height="4" fill="#fff"/><rect width="0.9" height="4" fill="#aaa"/></pattern></defs>`;
+    const svg = (w, h, body) => `<svg class="tree" viewBox="0 0 ${w} ${h}" width="${w}pt" height="${h}pt">${style}${hatch}${body}</svg>`;
     // A cell at column `col`, row `row` of a grid whose top left is (x0, y0).
     // Up to three lines, top to bottom: the number, then each of `subs` (a [text, class] pair).
     const cell = (x0, y0, cw, ch, col, row, cls, main, subs = [], mainCls = "mk-n") => {
@@ -900,21 +903,21 @@ ${note(0, ["above rank 8:", "80 and up"])}${note(4, ["the board:", "both digits"
 off the edge should be caught by one cheap test. <b>1. Number the squares 8 &times; rank + file</b>, 0 to 63. Right is +1 and up is +8, but a step off the right
 edge lands on the left of the next rank.</p>
 ${a}
-${figcap("mk8", "On a board 8 wide, steps off the edge land on real squares (red). The bold outline is the piece on h1.")}
+${figcap("mk8", "On a board 8 wide, steps off the edge land on real squares (hatched). The bold outline is the piece on h1.")}
 <p><b>2. Make each rank 16 wide</b> and leave the right half empty: 16 &times; rank + file. Up is now +16. A step off
 either side lands in the empty half, as long as no step moves more than 8 files; a knight moves 2.</p>
 ${b}
-${figcap("mk16", "On a board 16 wide, steps off the sides land in the empty half (dashed). The bold outlines are the pieces on h1 and a2.")}
+${figcap("mk16", "On a board 16 wide, steps off the sides land in the empty half (dashed); the steps drawn are hatched. The bold outlines are the pieces on h1 and a2.")}
 <p><b>3. Read each square as two hex digits</b>: the rank, then the file. On the board both digits are 0 to 7.
 Off the right, the file digit is 8 to F. Off the top, the rank digit is 8 or more; off the bottom the number is
 negative, and its last two hex digits start with F or E.</p>
 ${d}
-${figcap("mkhex", "Every number a step from the board can reach, as two hex digits. A square is on the board exactly when neither digit is 8 or more.")}
+${figcap("mkhex", "Every number a step from the board can reach, as two hex digits. A square is on the board exactly when neither digit is 8 or more (underlined).")}
 <p><b>4. Test both digits at once.</b> A hex digit is 8 or more exactly when its top bit is 1, so
 ${code("onBoard()")} is one AND with 0x88, the number that has only those two bits. No table, no comparisons. The
 square&rsquo;s bits are drawn in ${ref("square")}, and real steps from the edge in ${ref("edges")}.</p>
 ${e}
-${figcap("mkbits", "The 16 hex digits and their bits: the top bit is 1 for 8 to F.")}
+${figcap("mkbits", "The 16 hex digits and their bits: the top bit is 1 (underlined) for 8 to F.")}
 <p class="small">Robert Hyatt saw the scheme in a program from about 1970 and used it in Cray Blitz until 1982; Jan Kuipers
 printed <code>TEST DI,88H ;OFF BOARD?</code> in 1981. The name came from Bruce Moreland in the 1990s, after the
 constant. (Chess Programming Wiki, <a href="https://www.chessprogramming.org/0x88">0x88</a>.)</p>`,
