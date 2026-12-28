@@ -230,9 +230,9 @@ ${diff.map((d) => `<pre class="diff">${d}</pre>`).join("\n")}
 function readingCode() {
   return page(`<h2>Reading the listing</h2>
 <p>The code is set in full, in the order of the file, in three sections; the notes on a section follow its code.
-Each section opens on a right-hand page with its call tree and a list of its figures and tables. The numbers in the margin are line numbers; the prose between <code>/*</code> and
-<code>*/</code> is the file&rsquo;s own comments. The index at the back lists every type, class, and function, with its
-page.</p>`);
+Each section opens on a right-hand page with an index of what it declares and a list of its notes. The numbers in the margin are line numbers; the prose between <code>/*</code> and
+<code>*/</code> is the file&rsquo;s own comments. The index at the back lists every type, class, constant, and function, with its
+line.</p>`);
 }
 
 function quickStart() {
@@ -250,9 +250,8 @@ bun run web                         # the web app on localhost:8080`)}
 <p><code>setoption name Skill_Level value N</code> sets its strength, from 1 (random moves) to 10 (about 1755 Elo).</p>
 <h3>This book</h3>
 <p>The code follows, in three sections: S1 Search, S2 Chess Rules, and S3 UCI. Each opens on a right-hand page with
-its call tree and a list of its figures; the notes on a section come after its code. A note&rsquo;s
-&ldquo;line N&rdquo; is a link to that line, and a section heading&rsquo;s &ldquo;notes p. N&rdquo; to its first
-note. The appendices cover using the engine (Appendix A), the development tools and names (B), features it leaves out (C), and the
+an index of what it declares and a list of its notes; the notes on a section come after its code. A note&rsquo;s
+&ldquo;line N&rdquo; is a link to that line. The appendices cover using the engine (Appendix A), the development tools and names (B), features it leaves out (C), and the
 JavaScript and TypeScript it is written in (D).</p>`);
 }
 

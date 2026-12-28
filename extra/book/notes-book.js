@@ -158,8 +158,6 @@ export function noproseSheets({ lines, figcap, ref, escape, thousands, enginePat
   // ---- Glossary: each term once, with the line where the code first uses it.
   function glossary() {
     const terms = [
-      ["call tree", lines.findIndex((line) => /^ {3}S1\s{2}/.test(line)) + 1, `Opens each section with functions: its
-        functions, each under the one that calls it; a root is called by nothing in its section.`],
       ["0x88 board", at("type Square = number"), `A 16 &times; 8 array of which only the left half is the board: a square
         is off it when <code>sq &amp; 0x88</code> is nonzero (${code("onBoard()")}). How it is made: ${ref("mk8")}&ndash;${ref("mkbits")}.`],
       ["centipawn", at("type Score = number"), "A hundredth of a pawn, the unit of every score."],
@@ -198,12 +196,8 @@ export function noproseSheets({ lines, figcap, ref, escape, thousands, enginePat
     const window = `<pre class="out">-INF ---------- alpha ======== beta ---------- +INF
       no better than      worth      the opponent
       what we have       finding     won't allow</pre>`;
-    const treeKey = `<pre class="out">f()  &lt;- g(), h()   called by g, h in other sections
-f()  &lt;- start-up   runs when the file loads
-f()  (above)       shown earlier, with its calls
-f()  (recursive)   calls back up this branch</pre>`;
     const rows = [...terms].sort((a, b) => a[1] - b[1]).map(([term, line, def]) =>
-      `<tr><td class="ln">${line}</td><td class="term">${term}</td><td class="def">${def}${term === "call tree" ? treeKey : ""}${term === "alpha, beta" ? window +
+      `<tr><td class="ln">${line}</td><td class="term">${term}</td><td class="def">${def}${term === "alpha, beta" ? window +
         `alpha: the best score already assured, by a move tried here or by an ancestor. beta: the most the opponent will
         allow, as they already have a line that holds us to it.` : ""}</td></tr>`);
     return {

@@ -300,6 +300,12 @@ function declarations() {
       addLocals(statement.name.text, statement.body);
     } else if (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) {
       add(statement.name.text, statement.name);
+    } else if (ts.isVariableStatement(statement)
+      && !statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword)) {
+      // Top-level constants, each name destructured from one too.
+      const names = (name) => ts.isIdentifier(name) ? [name]
+        : name.elements.flatMap((e) => ts.isOmittedExpression(e) ? [] : names(e.name));
+      statement.declarationList.declarations.flatMap((d) => names(d.name)).forEach((n) => add(n.text, n));
     } else if (ts.isClassDeclaration(statement) && statement.name) {
       add(statement.name.text, statement.name);
       for (const member of statement.members) {
@@ -404,7 +410,7 @@ ${PAGE.sideways ? `<h1 class="illum"><b>P</b>edagog</h1>` : "<h1>P&#8202;E&#8202
 ${rows}${withNotes ? `
 <tr><td></td><td><a href="#figures">Figures</a></td><td class="about"><a href="#figures">Every other figure</a></td><td></td></tr>
 <tr><td></td><td><a href="#positions">Positions</a></td><td class="about"><a href="#positions">Every board diagram, with its FEN</a></td><td></td></tr>` : ""}
-<tr><td></td><td><a href="#index">Index</a></td><td class="about"><a href="#index">Types, classes, and functions</a></td><td></td></tr></table>
+<tr><td></td><td><a href="#index">Index</a></td><td class="about"><a href="#index">Types, constants, and functions</a></td><td></td></tr></table>
 </section>`;
 }
 
@@ -435,7 +441,7 @@ function indexPage() {
     `<li><a href="#L${d.line}"><span class="name">${escape(d.name)}</span>${d.within ? `<span class="in">&nbsp;in ${escape(d.within)}()</span>` : ""}<span class="dots"></span><span class="at">${d.line}</span></a></li>`]);
   return `<section class="index" style="page: index">
 <h2 id="index">Index</h2>
-<p class="intro">Types, classes, methods, and functions; numbers are lines of engine.ts.</p>
+<p class="intro">Types, classes, constants, methods, and functions; numbers are lines of engine.ts.</p>
 <div class="cols">${"<span>line</span>".repeat(3)}</div>
 <ul>${items.join("\n")}</ul>
 </section>`;

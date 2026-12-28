@@ -24,8 +24,8 @@ export function partPages({ heads, openers }) {
   return { css, sections };
 }
 
-// The notes on each section, listed under its call tree by their headings: sectionNoteList(...)(id) is the list's
-// HTML, inside the comment the call tree is in. pages[k] is note k's printed page (blank on the first pass).
+// The notes on each section, listed under its index by their headings: sectionNoteList(...)(id) is the list's
+// HTML, inside the comment the index is in. pages[k] is note k's printed page (blank on the first pass).
 export function sectionNoteList({ toc, lines, section, notesData, pages }) {
   const starts = toc.map((t) => ({ id: t.id, at: lines.findIndex((line, i) => section.test(line) &&
     line.trim().startsWith(t.id) && i > 0 && /^\/\* =+/.test(lines[i - 1])) }));
@@ -42,8 +42,8 @@ export function sectionNoteList({ toc, lines, section, notesData, pages }) {
   return (id) => {
     const own = all.filter((n) => ownerOf(n.k) === id);
     if (own.length === 0) return "";
-    const rows = own.map((n) => `<tr><td class="cap">${noteLink(n.k, n.title)}</td><td class="pg">${pages[n.k] ?? "00"}</td></tr>`).join("");
-    return `<p>Notes on this section:</p><table class="secnotes">${rows}</table>`;
+    const rows = own.map((n) => `<tr><td class="cap">${noteLink(n.k, n.title)}</td><td class="pg">p.&nbsp;${pages[n.k] ?? "00"}</td></tr>`).join("");
+    return `<p class="secnotes-head">Notes on this section, by page:</p><table class="secnotes">${rows}</table>`;
   };
 }
 
@@ -51,7 +51,8 @@ export const SECTION_NOTES_CSS = `table.secnotes { border-collapse: collapse; wi
   font-size: 8pt; line-height: 1.12; margin-top: 0.3em; }
 table.secnotes td { padding: 0 0.6em 0 0; vertical-align: baseline; }
 table.secnotes td.cap { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-table.secnotes td.pg { width: 1.8em; text-align: right; padding-right: 0; color: #555; }
+p.secnotes-head { margin-top: 0.7em; padding-top: 0.45em; border-top: 0.4pt solid #ccc; }
+table.secnotes td.pg { width: 3em; text-align: right; padding-right: 0; color: #555; }
 table.secnotes code { font-size: 0.92em; background: none; padding: 0; }`;
 
 // A sheet's "line N" or "lines N–M" (in a heading's .at, or a caption's or equation's .srcln) links to line N of the
@@ -68,19 +69,6 @@ export const lineTargets = (html, ids) => [...new Set([...html.matchAll(LINE_AT)
 
 // The lines a page of code's HTML sets as code.
 export const codeIds = (html) => new Set([...html.matchAll(/id="L(\d+)"/g)].map((m) => Number(m[1])));
-
-// The first note on each code section's lines (its page, and k, its index among the notes), by section id:
-// "S3" → { page: 31, k: 12 }.
-export function sectionNotes({ toc, lines, section, anchors, code, pages }) {
-  const starts = toc.map((t) => ({ id: t.id, at: lines.findIndex((line, i) => section.test(line) &&
-    line.trim().startsWith(t.id) && i > 0 && /^\/\* =+/.test(lines[i - 1])) }));
-  return code.reduce((found, k) => {
-    const at = lines.findIndex((line) => line.includes(anchors[k]));
-    const owner = starts.filter((s) => s.at <= at).at(-1);
-    return owner === undefined || pages[k] == null || (found[owner.id]?.page ?? Infinity) <= pages[k]
-      ? found : { ...found, [owner.id]: { page: pages[k], k } };
-  }, {});
-}
 
 // A link from a code page to note k: note-pages.py turns it into a link to the page the note lands on.
 export const NOTE_HREF = "https://pedagog.invalid/note/";

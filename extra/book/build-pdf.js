@@ -72,8 +72,8 @@ table.bits { border-collapse: collapse;`],
 table.bits td.a0 { background: #d9d9d9; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 table.bits td.a1 { background: #fff; }`],
 ];
-// The same for print-engine.js: the call-tree panel, and a name() in a monospace comment block (the call trees)
-// links to its declaration.
+// The same for print-engine.js: the section-index panel, and a name() in a monospace comment block links to its
+// declaration.
 const PRINTER_PATCHES = [
   // The source's header names its contents "CONTENTS", without rules.
   ["/TABLE OF CONTENTS/.test(line)", "/^\\s*(TABLE OF )?CONTENTS\\s*$/.test(line)"],
@@ -82,25 +82,29 @@ const PRINTER_PATCHES = [
   // On Letter (--letter), note pages zoomed to 1.1, prose ~12pt: their CSS height is the 6x9 pages', so they
   // break where those do, with room to spare across.
   ['code: 9, notesZoom: 1,', 'code: 9, notesZoom: 1.1,'],
-  // Each section's call tree typeset like a table of contents (call-tree-html.js). The trees are made from the code
-  // (call-trees.js) and added to the banner's lines here, so engine.ts, and its line numbers, are as printed.
-  ['import { notes } from "./print-notes.js";', 'import { notes } from "./print-notes.js";\n'
-    + 'import { callTreeCss, callTreeHtml } from "../book/call-tree-html.js";\n'
-    + 'import { treeBlocks } from "../book/call-trees.js";\n'
-    + 'let trees;\nconst treeOf = (id) => (trees ??= treeBlocks(source))[id] ?? [];'],
+  // Under each section's heading, an index of what the section declares (section-index.js), set like the book's Index.
+  ['import { notes } from "./print-notes.js";', `import { notes } from "./print-notes.js";
+import { sectionIndexCss, sectionIndexHtml } from "../book/section-index.js";
+function sectionIndex(id) {
+  const starts = toc.map((t) => lines.findIndex((line, i) => SECTION.test(line) && line.trim().startsWith(t.id) &&
+    i > 0 && /^\\/\\* =+/.test(lines[i - 1])));
+  const k = toc.findIndex((t) => t.id === id);
+  const from = starts[k] + 1, to = k + 1 < starts.length ? starts[k + 1] + 1 : Infinity;
+  return sectionIndexHtml(declared.filter((d) => d.line >= from && d.line < to), escape);
+}`],
   ['parts.push(`<div class="prose">${proseHtml(s.rest)}</div>`);',
-    'parts.push(`<div class="prose">${callTreeHtml([...s.rest, ...treeOf(s.id)], { proseHtml, escape, indentOf, declarationLine })}</div>`);'],
+    'parts.push(`<div class="prose">${proseHtml(s.rest) + sectionIndex(s.id)}</div>`);'],
   // Code pages read as TypeScript: a comment set as prose opens with a pale "/*" hanging in the line-number gutter
   // and closes with "*/" after its last word; the running head is a // comment.
-  // A section's comment closes after its call tree, or after its heading if it has none.
+  // A section's comment closes after its index, or after its heading if it has none.
   ['      parts.push(`<h2 id="${s.id}"><span class="sid">${s.id}</span> ${escape(s.name)}<span class="at">line ${seg.start + 1}</span></h2>`);\n'
-    + '      parts.push(`<div class="prose">${callTreeHtml([...s.rest, ...treeOf(s.id)], { proseHtml, escape, indentOf, declarationLine })}</div>`);',
-    '      const tree = callTreeHtml([...s.rest, ...treeOf(s.id)], { proseHtml, escape, indentOf, declarationLine });\n'
-    + '      const bare = tree.replace(/<[^>]*>/g, "").trim() === "";\n'
+    + '      parts.push(`<div class="prose">${proseHtml(s.rest) + sectionIndex(s.id)}</div>`);',
+    '      const banner = proseHtml(s.rest) + sectionIndex(s.id);\n'
+    + '      const bare = banner.replace(/<[^>]*>/g, "").trim() === "";\n'
     + '      parts.push(`<h2 id="${s.id}">${OPEN}<span class="sid">${s.id}</span><span>${escape(s.name)}</span>'
     + '<span class="at">line ${seg.start + 1}</span></h2>`);\n'
     + '      parts.push(sourceBar(s.id, bare));\n'
-    + '      if (!bare) parts.push(`<div class="prose">${closeComment(tree)}</div>`);'],
+    + '      if (!bare) parts.push(`<div class="prose">${closeComment(banner)}</div>`);'],
   ["      parts.push(`<h3>${inline(sub.title)}</h3>`);\n      const html = proseHtml(sub.rest);\n"
     + '      if (html !== "") parts.push(`<div class="prose">${html}</div>`);',
   "      const html = proseHtml(sub.rest);\n"
@@ -130,7 +134,7 @@ function inline(text) {`],
   [".kw { font-weight: bold; }", `.kw { font-weight: normal; }
 .dn { font-weight: bold; background: #eee; padding: 0 0.15em;
   margin: 0 -0.15em; border-radius: 1.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-\${callTreeCss}
+\${sectionIndexCss}
 .cmt { font: normal normal \${PAGE.code}pt Consolas, monospace; color: #9a9a9a; letter-spacing: 0; }
 section.chapter h2 { display: flex; align-items: baseline; padding-left: var(--gutter); }
 section.chapter h2 .at { float: none; margin: 0 0 0 auto; }
@@ -206,7 +210,7 @@ function identifierUses() {
   "  return html.replace(/<code>([A-Za-z_][\\w.]*)(\\([^<]*\\))?<\\/code>/g, (whole, name, call) => {\n"
     + "    const line = call ? declarationLine(name) : topLevel.get(name) ?? null;"],
   ["a.def { color: inherit; text-decoration: none; }", "a.def, a.use { color: inherit; text-decoration: none; }"],
-  // The call tree under each section heading sits in a ruled panel, so it does not read as the first code.
+  // The index under each section heading sits in a ruled panel, so it does not read as the first code.
   [".prose { break-after: avoid; }", `.prose { break-after: avoid; }
 .srcbar + .prose { border: 0.5pt solid #bbb; border-radius: 2pt; padding: 0.1em 0.9em 0.55em;
   box-decoration-break: clone; -webkit-box-decoration-break: clone; }
@@ -228,8 +232,8 @@ function identifierUses() {
 function linkDefs(html, base = "") {`],
   // The appendix (appendix/engines-appendix.js): a page or more per engine, before the indexes. Appendix F, the worked
   // examples (appendix/study-appendix.js), traces another engine's search, so this book leaves it out.
-  ['import { callTreeCss, callTreeHtml } from "../book/call-tree-html.js";',
-    'import { callTreeCss, callTreeHtml } from "../book/call-tree-html.js";\n'
+  ['import { sectionIndexCss, sectionIndexHtml } from "../book/section-index.js";',
+    'import { sectionIndexCss, sectionIndexHtml } from "../book/section-index.js";\n'
     + 'import { engineAppendix } from "../book/appendix/engines-appendix.js";\n'
     + "const appendix = engineAppendix();"],
   ["<style>${CSS}</style></head><body>", "<style>${CSS}${appendix.css}</style></head><body>"],
@@ -477,22 +481,20 @@ const printerPatches = [
   // The engines' appendix follows Appendices A-D.
   ['<tr><td></td><td><a href="#appendix">Appendix</a></td>', '<tr><td class="sid"><a href="#appendix">E</a></td><td><a href="#appendix">Other Engines</a></td>'],
   ['@top-right { content: "Notes";', '@top-right { content: "Manual";'],
-  // Running heads by part (parts.js), and cross-references: a sheet's "line N" links to the code, and each code
-  // section's heading gives the page of its first note.
+  // Running heads by part (parts.js), and cross-references: a sheet's "line N" links to the code.
   ['import { notes } from "./print-notes.js";',
-    'import { notes } from "./print-notes.js";\nimport { partPages, linkLines, lineTargets, codeIds, sectionNotes, noteLink, sectionNoteList, SECTION_NOTES_CSS }'
+    'import { notes } from "./print-notes.js";\nimport { partPages, linkLines, lineTargets, codeIds, noteLink, sectionNoteList, SECTION_NOTES_CSS }'
     + ' from "../book/parts.js";'],
   ["function render() {", "function render(pages = []) {\n"
-    + "  const noted = sectionNotes({ toc, lines, section: SECTION, anchors: notesData.anchors, code: notesData.code, pages });\n"
     + "  const notesOf = sectionNoteList({ toc, lines, section: SECTION, notesData, pages });"],
-  // Under each section's call tree, its notes.
-  ['parts.push(`<div class="prose">${closeComment(tree)}</div>`);', 'parts.push(`<div class="prose">${closeComment(tree + notesOf(s.id))}</div>`);'],
+  // Under each section's index, its notes.
+  ['parts.push(`<div class="prose">${closeComment(banner)}</div>`);', 'parts.push(`<div class="prose">${closeComment(banner + notesOf(s.id))}</div>`);'],
   ["a.def, a.use { color: inherit; text-decoration: none; }", "a.def, a.use { color: inherit; text-decoration: none; }\n${SECTION_NOTES_CSS}\n" + NOTES_CSS + "\n" + TOC_CSS],
   ['<span class="at">line ${seg.start + 1}</span></h2>',
-    '<span class="at">${noted[s.id] ? noteLink(noted[s.id].k, `notes p.&nbsp;${noted[s.id].page}`) : ""}</span></h2>'],
+    '</h2>'],
   ["${linkDefs(render())}", "${linkDefs(render(pages))}"],
-  ['Types, classes, and functions</a></td><td></td></tr></table>',
-    'Types, classes, and functions</a></td><td></td></tr></table>${lineTargets(notesData.html, codeIds(render()))}'],
+  ['Types, constants, and functions</a></td><td></td></tr></table>',
+    'Types, constants, and functions</a></td><td></td></tr></table>${lineTargets(notesData.html, codeIds(render()))}'],
   ["${curlyProse(linkDefs(notesBody, NOTE_LINK)).replace(/<section class=\"note\">/g,\n"
     + "  '$&<div class=\"note-mark\">NOTESTARTMARK</div>')}",
   "${curlyProse(linkDefs(linkLines(notesBody, NOTE_LINK, codeIds(render())), NOTE_LINK)).replace(/<section class=\"note\">/g,\n"
