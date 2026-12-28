@@ -21,6 +21,8 @@ test("limitsFor() turns go's numbers into depth, nodes and time limits", () => {
   expect(e.json("limitsFor({ movetime: 1000 }, WHITE, SKILL_MAX)"))
     .toEqual({ depth: 100, nodes: 0, softMs: 980, hardMs: 980 });
   expect(e.read("limitsFor({ movetime: 1000 }, WHITE, 5).hardMs")).toBe(e.read("NO_TIME_LIMIT"));
+  expect(e.read("limitsFor({ infinite: true, wtime: 1000 }, WHITE, SKILL_MAX).hardMs"))
+    .toBe(e.read("NO_TIME_LIMIT"));
   expect(e.read("limitsFor({ wtime: 60000, btime: 1000 }, BLACK, SKILL_MAX).hardMs"))
     .toBe(e.read("limitsFor({ wtime: 1000 }, WHITE, SKILL_MAX).hardMs"));
   // A search that runs to its hard limit never takes the clock below the

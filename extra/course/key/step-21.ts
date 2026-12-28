@@ -1140,13 +1140,15 @@ const MOVE_OVERHEAD: Millis = 20;
 const TIME_RESERVE: Millis = 1000;   // the first second is never spent
 
 /* Returns the search limits for a "go" command `go`, with `side` to
-   move, playing at `level`. */
+   move, playing at `level`. Below the top level, and on "go infinite",
+   the clock is ignored: the search runs until its depth, its nodes, or
+   "stop". */
 function limitsFor(go: Go, side: Colour, level: number): Limits {
   const untimed: Limits = {
     depth: go.depth || MAX_PLY, nodes: go.nodes ?? 0,
     softMs: NO_TIME_LIMIT, hardMs: NO_TIME_LIMIT,
   };
-  if (level < SKILL_MAX) return untimed;
+  if (level < SKILL_MAX || go.infinite) return untimed;
   if (go.movetime !== undefined) {
     const ms = Math.max(1, go.movetime - MOVE_OVERHEAD);
     return { ...untimed, softMs: ms, hardMs: ms };
