@@ -1,4 +1,4 @@
-/*                    P E D A G O G
+/*
 
    CONTENTS
    S1  Search              Constants, search, skill levels, evaluation
